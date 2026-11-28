@@ -1641,6 +1641,8 @@ dreamwork_load( "std/color.lua" )
 
 dreamwork_load( "std/math/types/vector2.lua" )
 dreamwork_load( "std/math/types/vector3.lua" )
+dreamwork_load( "std/math/types/vector4.lua" )
+dreamwork_load( "std/math/types/matrix3.lua" )
 
 dreamwork_load( "std/math/types/quaternion.lua" )
 dreamwork_load( "std/math/types/vmatrix.lua" )
