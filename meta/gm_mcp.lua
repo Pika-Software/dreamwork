@@ -1,15 +1,18 @@
 ---@meta gm_mcp
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Queued command dequeued by `mcp.pollCommand`.
 ---
---- Produced by the native bridge after an MCP tool request arrives on `127.0.0.1:17905`
---- (override with `GM_MCP_HOST` / `GM_MCP_PORT`).
+--- Produced by the native bridge after an MCP tool request arrives on the realm
+--- listen port (`127.0.0.1:17905` server / `:17906` menu / `:17907` client;
+--- override with `GM_MCP_HOST` / `GM_MCP_PORT` / `GM_MCP_MENU_PORT` /
+--- `GM_MCP_CLIENT_PORT`). When `GM_MCP_TOKEN` is set, every TCP JSON request must
+--- include a matching `"token"` field.
 ---
 ---@class gm_mcp.Command
----@field tool "exec_lua_code" | "gmod_players" | "gmod_entities" | "screenshot" | "gmod_status" | string The MCP tool that produced the command.
----@field state "server" | "client" | string Execution side. Screenshots are always `"client"`; listing tools are `"server"`.
+---@field tool "exec_lua_code" | "gmod_players" | "gmod_entities" | "screenshot" | "gmod_status" | string The MCP tool / bridge action that produced the command. The MCP tool is `gmod_screenshot`; the queued `tool` value is `"screenshot"`.
+---@field state "server" | "client" | "menu" | string Execution side. Screenshots are always `"client"`; listing tools are `"server"`. `"menu"` execs run only on a menu-realm bridge.
 ---@field code string Lua source for `exec_lua_code`, or a placeholder token for other tools (`"players"`, `"entities"`, `"screenshot"`).
 ---@field target string | nil Client nick, SteamID or SteamID64. Required for client `exec_lua_code` and `screenshot`.
 ---@field classFilter string | nil Optional case-insensitive substring for `gmod_entities`.
@@ -18,22 +21,29 @@
 ---@field requestId string | nil Correlation id for `respondLua` / `respondScreenshot` when the MCP client waits for a result.
 ---@field returnResult boolean `true` when the MCP client waits for a Lua / JSON result.
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Connection status snapshot from `mcp.getStatus`.
 ---
 ---@class gm_mcp.Status
 ---@field connected boolean `true` when Garry's Mod is advertised as ready.
 ---@field message string Human-readable status shown to the MCP client.
+---@field realm "server" | "menu" | "client" Lua realm detected for this bridge binary.
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Native MCP bridge from [unknown-gd/gm_mcp](https://github.com/unknown-gd/gm_mcp).
 ---
---- Available after `require( "mcp" )` (`gmsv_mcp_*`). Opens a localhost TCP JSON listener (default `127.0.0.1:17905`) for the Node / Bun MCP server, queues tool commands for Lua, and blocks the HTTP handlers until `respondLua` / `respondScreenshot` complete (or time out).
+--- Available after `require( "mcp" )` (`gmsv_mcp_*` / `gmcl_mcp_*`). Registers the
+--- library only — listening starts when the host calls `mcp.start()`, which binds
+--- the realm port so menu and server can stay active together on a listen server.
+--- Queues tool commands for Lua and blocks TCP handlers until `respondLua` /
+--- `respondScreenshot` complete (or time out).
 ---
 --- ```lua
 --- require( "mcp" )
+---
+--- if not mcp.start() then return end -- optional host, port overrides
 ---
 --- mcp.setStatus( true, "Garry's Mod is connected." )
 ---
@@ -53,7 +63,7 @@
 ---@class gm_mcp
 mcp = {}
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Publishes the connection status answered by the MCP `gmod_status` tool / `{"action":"status"}` probe.
 ---
@@ -61,15 +71,37 @@ mcp = {}
 ---@param message string Human-readable status shown to the MCP client.
 function mcp.setStatus( connected, message ) end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
---- Returns the last status published with `mcp.setStatus`.
+--- Returns the last status published with `mcp.setStatus`, plus the detected realm.
 ---
 ---@return gm_mcp.Status status
 ---@nodiscard
 function mcp.getStatus() end
 
---- [SERVER]
+--- [SERVER AND MENU]
+---
+--- Binds the localhost TCP listener for this binary's realm.
+---
+--- Defaults: host from `GM_MCP_HOST` (`127.0.0.1`), port from the realm env
+--- (`GM_MCP_PORT` / `GM_MCP_MENU_PORT` / `GM_MCP_CLIENT_PORT`, else `17905` /
+--- `17906` / `17907`). Idempotent when already listening. Does not run from
+--- `require( "mcp" )` — the host must call this.
+---
+---@param host string | nil Bind host override.
+---@param port integer | nil Bind port override (`1`–`65535`).
+---@return boolean ok `true` if listening (or already was).
+function mcp.start( host, port ) end
+
+--- [SERVER AND MENU]
+---
+--- Stops the localhost listener, clears the command queue and fails any pending screenshot / Lua-result waiters.
+---
+--- Also runs automatically from the module's `gmod13_close` destructor.
+---
+function mcp.stop() end
+
+--- [SERVER AND MENU]
 ---
 --- Returns whether the localhost TCP bridge listener is running.
 ---
@@ -77,15 +109,16 @@ function mcp.getStatus() end
 ---@nodiscard
 function mcp.isRunning() end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
---- Stops the localhost listener, clears the command queue and fails any pending screenshot / Lua-result waiters.
+--- Returns the bind endpoint from the last successful `mcp.start`, or the realm / env defaults when not listening.
 ---
---- Also runs automatically from the module's `gmod13_close` destructor.
----
-function mcp.shutdown() end
+---@return string host
+---@return integer port
+---@nodiscard
+function mcp.getEndpoint() end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Pops the next queued tool command, or returns `nil` when the queue is empty.
 ---
@@ -95,7 +128,7 @@ function mcp.shutdown() end
 ---@nodiscard
 function mcp.pollCommand() end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Completes a pending Lua / JSON tool result waited on by the bridge.
 ---
@@ -106,7 +139,7 @@ function mcp.pollCommand() end
 ---@param payload string Encoded success JSON, or an error message when `ok` is `false`.
 function mcp.respondLua( requestId, ok, payload ) end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Fails a waiting Lua exec with a console / runtime error (not a normal `respondLua` path).
 ---
@@ -121,7 +154,7 @@ function mcp.respondLua( requestId, ok, payload ) end
 ---@return boolean delivered
 function mcp.respondError( requestIdOrMessage, message ) end
 
---- [SERVER]
+--- [SERVER AND MENU]
 ---
 --- Completes a pending screenshot waited on by the bridge.
 ---

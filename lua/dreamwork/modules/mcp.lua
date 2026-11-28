@@ -117,8 +117,10 @@ local PAYLOAD_LENGTH_BITS = 32
 --- Dreamwork MCP: bridges the native [`mcp`](https://github.com/unknown-gd/gm_mcp) module to Garry's Mod
 --- and shuttles client-side exec / screenshot traffic over `std.Network`.
 ---
---- In the menu state the bridge runs standalone: `state = "server"` execs run in the menu state,
---- screenshots capture the game window, client execs and player / entity snapshots are unavailable.
+--- Listening starts only after `mcp.enable` / `mcp.sync` calls the native `mcp.start()` (realm ports
+--- `17905` server / `17906` menu). In the menu state the bridge runs standalone: `state = "menu"`
+--- execs run in the menu state, screenshots capture the game window, client execs and player /
+--- entity snapshots are unavailable.
 ---
 
 --- Native `require( "mcp" )` library, captured before `dreamwork.mcp` shadows the global name.
@@ -151,6 +153,28 @@ local enabled = ""
 ---@type dreamwork.std.console.Variable<string>
 local enabled_variable
 
+--- Default MCP bind host when the `mcp_host` override is empty.
+local DEFAULT_BIND_HOST = "127.0.0.1"
+
+--- Default MCP bind port for this realm (`17905` server, `17906` menu).
+local DEFAULT_BIND_PORT = LUA_MENU and 17906 or 17905
+
+--- Server and menu: bind host for `mcp.start`.
+---@type string
+local bind_host = DEFAULT_BIND_HOST
+
+--- Server and menu: bind port for `mcp.start`.
+---@type integer
+local bind_port = DEFAULT_BIND_PORT
+
+--- Server and menu only.
+---@type dreamwork.std.console.Variable<string>
+local host_variable
+
+--- Server and menu only.
+---@type dreamwork.std.console.Variable<integer>
+local port_variable
+
 --- Client: allow remote Lua execution from the MCP bridge.
 local allow_exec = true
 
@@ -172,6 +196,30 @@ do
         } )
 
         enabled = enabled_variable.value
+
+        host_variable = console_Variable( {
+            name = dreamwork.selectVariableName( "mcp_host" ),
+            description = "Bind host for the MCP TCP bridge. Empty falls back to 127.0.0.1.",
+            type = "string",
+            default = DEFAULT_BIND_HOST,
+            archive = true,
+            hidden = true
+        } )
+
+        bind_host = host_variable.value
+
+        port_variable = console_Variable( {
+            name = dreamwork.selectVariableName( "mcp_port" ),
+            description = string_format( "Bind port for the MCP TCP bridge (default %d for this realm).", DEFAULT_BIND_PORT ),
+            type = "integer",
+            default = DEFAULT_BIND_PORT,
+            min = 1,
+            max = 65535,
+            archive = true,
+            hidden = true
+        } )
+
+        bind_port = port_variable.value
     end
 
     if LUA_CLIENT then
@@ -603,16 +651,8 @@ end
 
 if LUA_HOST then
 
-    if bridge == nil or
-        raw_type( bridge.setStatus ) ~= "function" or
-        raw_type( bridge.getStatus ) ~= "function" or
-        raw_type( bridge.pollCommand ) ~= "function" or
-        raw_type( bridge.shutdown ) ~= "function" or
-        raw_type( bridge.isRunning ) ~= "function" or
-        raw_type( bridge.respondLua ) ~= "function" or
-        raw_type( bridge.respondError ) ~= "function" or
-        raw_type( bridge.respondScreenshot ) ~= "function" then
-        report_error( "native bridge API is unavailable (require('mcp') did not export setStatus/pollCommand/respondLua/respondError/respondScreenshot)." )
+    if bridge == nil then
+        report_error( "native bridge API is unavailable (require('mcp') did not export start/stop/setStatus/pollCommand/respondLua/respondError/respondScreenshot)." )
         return
     end
 
@@ -1177,7 +1217,7 @@ if LUA_HOST then
             end
 
             if tool == "exec_lua_code" and command.state == "client" then
-                error( "client state is unavailable from the menu bridge, use state 'server' to run code in the menu state", 2 )
+                error( "client state is unavailable from the menu bridge, use state 'menu' to run code in the menu state", 2 )
             end
         end
 
@@ -1221,7 +1261,8 @@ if LUA_HOST then
 
         local code_length = #code
 
-        if command.state == "server" then
+        -- Native bridge: `server` on the server realm, `menu` on the menu realm.
+        if command.state == "server" or command.state == "menu" then
             set_active_exec( request_id )
 
             local executed, execute_error = compile_and_run( code, "dreamwork.mcp:" .. HOST_REALM, request_id )
@@ -1371,10 +1412,42 @@ if LUA_HOST then
 
     engine_timer_create( POLL_TIMER_NAME, POLL_INTERVAL, 0, poll_commands )
 
+    ---@return string host
+    ---@return integer port
+    local function resolve_bind_endpoint()
+        local host = string_trimSpaces( bind_host )
+        if host == "" then
+            host = DEFAULT_BIND_HOST
+        end
+
+        local port = bind_port
+        if raw_type( port ) ~= "number" or port < 1 or port > 65535 then
+            port = DEFAULT_BIND_PORT
+        else
+            port = math_floor( port )
+        end
+
+        return host, port
+    end
+
     ---@param active boolean
     ---@return boolean success
     local function set_bridge_active( active )
         if active then
+            if bridge.isRunning() ~= true then
+                local host, port = resolve_bind_endpoint()
+                local start_ok, started = pcall( bridge.start, host, port )
+                if not start_ok then
+                    report_error( "failed to start native bridge listener on %s:%d: %s", host, port, started )
+                    return false
+                end
+
+                if started ~= true then
+                    report_error( "failed to start native bridge listener on %s:%d (bind rejected).", host, port )
+                    return false
+                end
+            end
+
             if not bridge_running then
                 local status_ok, status_error = pcall( bridge.setStatus, true, "Garry's Mod is connected." )
                 if not status_ok then
@@ -1385,7 +1458,13 @@ if LUA_HOST then
                 bridge_running = true
 
                 engine_timer_start( POLL_TIMER_NAME )
-                dreamwork_Logger:info( "MCP: bridge enabled (polling every %.2fs).", POLL_INTERVAL )
+
+                local endpoint_ok, host, port = pcall( bridge.getEndpoint )
+                if endpoint_ok and raw_type( host ) == "string" then
+                    dreamwork_Logger:info( "MCP: bridge enabled on %s:%s (polling every %.2fs).", host, tostring( port ), POLL_INTERVAL )
+                else
+                    dreamwork_Logger:info( "MCP: bridge enabled (polling every %.2fs).", POLL_INTERVAL )
+                end
             else
                 pcall( bridge.setStatus, true, "Garry's Mod is connected." )
                 dreamwork_Logger:info( "MCP: bridge already running, status set to connected." )
@@ -1454,7 +1533,7 @@ if LUA_HOST then
 
     --- [SERVER AND MENU]
     ---
-    --- Tears down the bridge and timers.
+    --- Tears down the bridge and timers, and stops the native TCP listener.
     ---
     function mcp.shutdown()
         set_bridge_active( false )
@@ -1475,11 +1554,11 @@ if LUA_HOST then
             flush_errors( request_id )
         end
 
-        local shutdown_ok, shutdown_error = pcall( bridge.shutdown )
-        if not shutdown_ok then
-            report_error( "failed to shut down native bridge: %s", shutdown_error )
+        local stop_ok, stop_error = pcall( bridge.stop )
+        if not stop_ok then
+            report_error( "failed to stop native bridge: %s", stop_error )
         else
-            dreamwork_Logger:info( "MCP: native bridge shut down." )
+            dreamwork_Logger:info( "MCP: native bridge stopped." )
         end
     end
 
@@ -1555,14 +1634,28 @@ if LUA_HOST then
         end
     end )
 
+    -- Applied on the next `mcp start` / `mcp restart` (or enable/sync that binds).
+    host_variable:attach( function( _, value )
+        bind_host = value
+    end )
+
+    port_variable:attach( function( _, value )
+        bind_port = value
+    end )
+
     mcp.sync()
 
     local status_ok, status = pcall( bridge.getStatus )
-    local running = false
+    local endpoint_ok, host, port = pcall( bridge.getEndpoint )
+    local running = bridge.isRunning() == true
 
     if status_ok and raw_type( status ) == "table" then
-        running = bridge.isRunning() == true
-        dreamwork_Logger:info( "MCP: bridge module ready (listener %s, status='%s').", running and "running" or "stopped", tostring( status.message or "" ) )
+        local realm = tostring( status.realm or HOST_REALM )
+        if endpoint_ok and raw_type( host ) == "string" then
+            dreamwork_Logger:info( "MCP: bridge module ready (realm=%s, listener %s on %s:%s, status='%s').", realm, running and "running" or "stopped", host, tostring( port ), tostring( status.message or "" ) )
+        else
+            dreamwork_Logger:info( "MCP: bridge module ready (realm=%s, listener %s, status='%s').", realm, running and "running" or "stopped", tostring( status.message or "" ) )
+        end
     else
         dreamwork_Logger:info( "MCP: bridge module ready (unknown-gd/gm_mcp)." )
     end
