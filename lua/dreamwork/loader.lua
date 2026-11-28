@@ -3248,6 +3248,7 @@ dreamwork_load( "std/menu/init.lua" )
 
 dreamwork_load( "std/game/types/game.lua" )
 dreamwork_load( "std/game/init.lua" )
+dreamwork_load( "std/futures.ext.lua" )
 
 dreamwork_load( "modules/engine/network.lua", false, LUA_MENU )
 dreamwork_load( "modules/engine/http.lua" )
