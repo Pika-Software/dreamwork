@@ -132,62 +132,108 @@
 ---| "YUV"
 
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
---- https://developer.valvesoftware.com/wiki/Category:Shader_parameters
+--- Shader parameters of a material, see `Material.create` and [Shader parameters](https://developer.valvesoftware.com/wiki/Category:List_of_Shader_Parameters).
 ---
----@class dreamwork.std.Material.Shader.parameters
-local shader_parameters = {}
+--- Keys are `$`-prefixed parameter names ( which apply depends on the shader ) and the `Proxies` table,
+--- see `garrysmod.Material.KeyValues` for the common ones.
+---
+--- Values can be numbers, strings, booleans ( `1` / `0` ), `dreamwork.std.Texture` ( or texture names ),
+--- `dreamwork.std.Vector3` and `dreamwork.std.Vector4`; `Material:getParameters` also returns `dreamwork.std.VMatrix`.
+---
+---@class dreamwork.std.Material.Parameters
+---@field ["$basetexture"] ( dreamwork.std.Texture | string | nil ) The base ( albedo ) texture.
+---@field ["$bumpmap"] ( dreamwork.std.Texture | string | nil ) The normal map.
+---@field ["$envmap"] ( dreamwork.std.Texture | string | nil ) The environment map, `"env_cubemap"` for the cubemap of the map.
+---@field ["$detail"] ( dreamwork.std.Texture | string | nil ) The detail texture.
+---@field ["$texture1"] ( dreamwork.std.Texture | string | nil ) The second texture of `screenspace_general`.
+---@field ["$texture2"] ( dreamwork.std.Texture | string | nil ) The third texture of `screenspace_general`.
+---@field ["$texture3"] ( dreamwork.std.Texture | string | nil ) The fourth texture of `screenspace_general`.
+---@field ["$pixshader"] ( string | nil ) The pixel shader `.vcs` name of `screenspace_general`.
+---@field ["$vertexshader"] ( string | nil ) The vertex shader `.vcs` name of `screenspace_general`.
+---@field ["$color"] ( dreamwork.std.Vector3 | string | nil ) The color tint, `0` - `1` channels.
+---@field ["$color2"] ( dreamwork.std.Vector3 | string | nil ) The second color tint, applied on top of `$color`.
+---@field ["$alpha"] ( number | nil ) The opacity, `0` - `1`.
+---@field ["$translucent"] ( boolean | integer | nil ) Uses the alpha channel of `$basetexture` for per-pixel opacity.
+---@field ["$additive"] ( boolean | integer | nil ) Adds the color of the material to the pixels beneath it.
+---@field ["$vertexcolor"] ( boolean | integer | nil ) Uses the vertex color.
+---@field ["$vertexalpha"] ( boolean | integer | nil ) Uses the vertex alpha.
+---@field ["$nocull"] ( boolean | integer | nil ) Draws both sides of the surface.
+---@field ["$ignorez"] ( boolean | integer | nil ) Draws the material ignoring depth.
+---@field ["$model"] ( boolean | integer | nil ) The material is used on models.
+---@field Proxies ( table<string, table<string, any>> | nil ) The material proxies by name, each with its own settings.
+---@field [string] any
 
----@type string | nil
-shader_parameters[ "$basetexture" ] = nil
+--- [CLIENT AND MENU]
+---
+--- Image loading flags of `Material( name, parameters )`, `Material.fromFile` and `Texture.fromFile`, a sum of:
+---
+---@alias dreamwork.std.MaterialParameters integer
+---| 0 # No flags: `UnlitGeneric`, culled, `$vertexalpha`, no mipmaps, clamped, point sampling.
+---| 1 # `vertexlitgeneric`: makes the material `VertexLitGeneric`, so models can use it and it receives lighting, ignored in the menu.
+---| 2 # `nocull`: sets `$nocull`, both sides are drawn.
+---| 4 # `alphatest`: sets `$alphatest` instead of `$vertexalpha`, alpha is fully opaque or fully transparent.
+---| 8 # `mips`: generates mipmaps ( resizes the image to a power of two ).
+---| 16 # `noclamp`: lets the texture tile.
+---| 32 # `smooth`: linear sampling instead of point sampling.
+---| 64 # `ignorez`: sets `$ignorez`, for render targets and 3D2D.
 
----@type string | nil
-shader_parameters[ "$basetexture2" ] = nil
+--- [CLIENT AND MENU]
+---
+--- Render target options of `Texture( name, width, height, options )`, see [GetRenderTargetEx](https://wiki.facepunch.com/gmod/Global.GetRenderTargetEx).
+---
+---@class dreamwork.std.Texture.RenderTargetOptions
+---@field size_mode dreamwork.std.Texture.SizeMode | nil How the size is chosen, `8` ( literal ) by default.
+---@field depth_mode dreamwork.std.Texture.DepthMode | nil The depth buffer, `0` ( shared ) by default.
+---@field texture_flags integer | nil The texture flags, see [TEXTUREFLAGS](https://wiki.facepunch.com/gmod/Enums/TEXTUREFLAGS), `0` by default.
+---@field render_target_flags integer | nil The render target flags: `1` HDR, `2` automatic mipmaps ( render targets have no mipmaps in practice ), `4` unfilterable formats allowed, `0` by default.
+---@field format dreamwork.std.Texture.Format | nil The pixel format, `0` ( RGBA8888 ) by default.
 
----@type garrysmod.VMatrix | nil
-shader_parameters[ "$basetexturetransform" ] = nil
+---@alias dreamwork.std.Texture.SizeMode integer
+---| 0 # RT_SIZE_NO_CHANGE: the size is kept as it is.
+---| 1 # RT_SIZE_DEFAULT: the size is the nearest power of two.
+---| 2 # RT_SIZE_PICMIP: the size is reduced by the texture quality setting.
+---| 3 # RT_SIZE_HDR: a quarter of the frame buffer.
+---| 4 # RT_SIZE_FULL_FRAME_BUFFER: the size of the frame buffer.
+---| 5 # RT_SIZE_OFFSCREEN: the size is limited by the frame buffer.
+---| 6 # RT_SIZE_FULL_FRAME_BUFFER_ROUNDED_UP: the size of the frame buffer rounded up to a power of two.
+---| 7 # RT_SIZE_REPLAY_SCREENSHOT: the size of replay screenshots.
+---| 8 # RT_SIZE_LITERAL: the given size.
+---| 9 # RT_SIZE_LITERAL_PICMIP: the given size, reduced by the texture quality setting.
 
----@type garrysmod.VMatrix | nil
-shader_parameters[ "$basetexturetransform2" ] = nil
+---@alias dreamwork.std.Texture.DepthMode integer
+---| 0 # MATERIAL_RT_DEPTH_SHARED: the depth buffer of the frame buffer, becomes separate with MSAA enabled.
+---| 1 # MATERIAL_RT_DEPTH_SEPARATE: an own depth buffer.
+---| 2 # MATERIAL_RT_DEPTH_NONE: no depth buffer.
+---| 3 # MATERIAL_RT_DEPTH_ONLY: only a depth buffer.
 
----@type integer | nil
-shader_parameters[ "$frame" ] = nil
+---@alias dreamwork.std.Texture.Format integer
+---| -1 # IMAGE_FORMAT_DEFAULT
+---| 0 # IMAGE_FORMAT_RGBA8888
+---| 1 # IMAGE_FORMAT_ABGR8888
+---| 2 # IMAGE_FORMAT_RGB888
+---| 3 # IMAGE_FORMAT_BGR888
+---| 4 # IMAGE_FORMAT_RGB565
+---| 11 # IMAGE_FORMAT_ARGB8888
+---| 12 # IMAGE_FORMAT_BGRA8888
+---| 24 # IMAGE_FORMAT_RGBA16161616F
+---| 25 # IMAGE_FORMAT_RGBA16161616
+---| 27 # IMAGE_FORMAT_R32F
+---| 29 # IMAGE_FORMAT_RGBA32323232F
 
----@type integer | nil
-shader_parameters[ "$frame2" ] = nil
+--- [CLIENT]
+---
+--- The callbacks of a `dreamwork.std.MaterialProxy`.
+---
+---@class dreamwork.std.MaterialProxy.Options
+---@field bind fun( state: table, material: dreamwork.std.Material, entity: garrysmod.Entity ) Called every time a material with the proxy is drawn.
+---@field init ( fun( state: table, material: dreamwork.std.Material, values: table<string, any> ) | nil ) Called once per material, with the settings of the proxy in the `.vmt` file.
 
----@type string | nil
-shader_parameters[ "$surfaceprop" ] = nil
-
--- TODO: https://developer.valvesoftware.com/wiki/Category:Shader_parameters ->>
-
-shader_parameters[ "$decal" ] = nil
-shader_parameters[ "$decalscale" ] = nil
-shader_parameters[ "$modelmaterial" ] = nil
-shader_parameters[ "$decalfadeduration" ] = nil
-shader_parameters[ "$decalfadetime" ] = nil
-shader_parameters[ "$decalsecondpass" ] = nil
-shader_parameters[ "$fogscale" ] = nil
-shader_parameters[ "$splatter" ] = nil
-shader_parameters[ "$detail" ] = nil
-shader_parameters[ "$detailtexturetransform" ] = nil
-shader_parameters[ "$detailscale" ] = nil
-shader_parameters[ "$detailblendfactor" ] = nil
-shader_parameters[ "$detailblendmode" ] = nil
-shader_parameters[ "$detailtint" ] = nil
-shader_parameters[ "$detailframe" ] = nil
-shader_parameters[ "$detail_alpha_mask_base_texture" ] = nil
-shader_parameters[ "$detail2" ] = nil
-shader_parameters[ "$detailscale2" ] = nil
-shader_parameters[ "$detailblendfactor2" ] = nil
-shader_parameters[ "$detailframe2" ] = nil
-shader_parameters[ "$detailtint2" ] = nil
-
----@type boolean | nil
-shader_parameters[ "$model" ] = nil
-
-
----@class dreamwork.std.Material.Shader
----@field name dreamwork.std.Material.Shader.name | nil
----@field parameters dreamwork.std.Material.Shader.parameters | nil
+--- [CLIENT]
+---
+--- An active instance of a `dreamwork.std.MaterialProxy` for one material.
+---
+---@class dreamwork.std.MaterialProxy.Instance : garrysmod.MatProxyInstance
+---@field state table The state table of the material, passed to `init` and `bind`.
+---@field material dreamwork.std.Material The material of the instance, `Material` is the engine one.

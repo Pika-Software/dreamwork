@@ -51,6 +51,7 @@ local debug_getmetavalue = debug.getmetavalue
 ---@field sqrt1_2 number Square root of 1/2. [`0.70710678118655`]
 ---@field randomseed number Current PRNG seed; assign to reseed.
 ---@field ease dreamwork.std.math.ease Easing curves for `[0, 1]`.
+---@field bezier dreamwork.std.math.bezier Bézier curve functions, one axis per call.
 local math = {
     pi = glua_math.pi or 3.1415926535898,
     huge = glua_math.huge or (1 / 0),

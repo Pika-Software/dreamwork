@@ -2,7 +2,6 @@
 local dreamwork = dreamwork
 
 local dreamwork_engine = dreamwork.engine
-local engine_nextTick = dreamwork_engine.nextTick
 
 local engine_hook = dreamwork_engine.hook
 
@@ -51,6 +50,7 @@ local futures = std.futures
 local futures_run = futures.run
 local futures_wakeup = futures.wakeup
 local futures_pending = futures.pending
+local futures_pause = futures.pause
 
 local coroutine = std.coroutine
 local coroutine_running = coroutine.running
@@ -411,20 +411,6 @@ if LUA_SERVER then
     --- `true` while the change notification is scheduled.
     local update_scheduled = false
 
-    --- Waits for the next tick.
-    ---
-    ---@async
-    local function yield_tick()
-        local co = coroutine_running()
-        ---@cast co thread
-
-        engine_nextTick( function()
-            futures_wakeup( co )
-        end )
-
-        futures_pending()
-    end
-
     --- Compresses the data with the stream compressor, a part every tick.
     ---
     ---@param compressor dreamwork.std.deflate.Compressor
@@ -437,10 +423,7 @@ if LUA_SERVER then
         for position = 1, #data, STREAM_SLICE do
             compressor:update( string_sub( data, position, position + (STREAM_SLICE - 1) ) )
 
-            if dreamwork_getUpTime() - started > TICK_BUDGET then
-                yield_tick()
-                started = dreamwork_getUpTime()
-            end
+            started = futures_pause( started, TICK_BUDGET )
         end
 
         return compressor:flush()

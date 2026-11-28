@@ -33,9 +33,9 @@ local uuid_unique = uuid.unique
 local coroutine_status = std.coroutine.status
 
 local futures = std.futures
+local futures_wakeup = futures.wakeup
 local futures_running = futures.running
 local futures_pending = futures.pending
-local futures_wakeup = futures.wakeup
 
 local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
