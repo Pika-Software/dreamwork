@@ -160,7 +160,12 @@ do
                 sv_allowcslua.value = false
             end
 
-            return (pcall( glua_require, name ))
+            local ok, err = pcall( glua_require, name )
+            if not ok then
+                dreamwork_Logger:warn( "binary module '%s' failed to load: %s", name, err )
+            end
+
+            return ok
         end
 
         return false
@@ -182,9 +187,15 @@ do
     for i = 1, 2, 1 do
         local name = queue[ i ]
         if std.loadbinary( name ) then
-            dreamwork_Logger:info( "'%s' was loaded & connected as async file system driver.", name )
-            driver_name = name
-            break
+            -- `require` reports success when dlopen fails, and leaves no global behind.
+            local ready = (name == "asyncio" and asyncio ~= nil) or (name == "async_write" and glua_file.AsyncWrite ~= nil)
+            if ready then
+                dreamwork_Logger:info( "'%s' was loaded & connected as async file system driver.", name )
+                driver_name = name
+                break
+            end
+
+            dreamwork_Logger:warn( "'%s' was found but did not load; async file writes stay synchronous.", name )
         end
     end
 
@@ -367,6 +378,17 @@ local file_AsyncWrite = glua_file.AsyncWrite
 ---@type nil | fun( relative_path: string, data: string, callback: gm_async_write.Callback ): garrysmod.file.AsyncStatus | gm_async_write.Callback
 local file_AsyncAppend = glua_file.AsyncAppend
 
+--- The menu opens files of the default file API read-only: opening one for writing only creates or truncates it,
+--- data is written with gm_asyncio from a coroutine.
+local SYNC_WRITE = not LUA_MENU or has_filesystem
+
+--- `true` if the data of memory files is held in RAM, files can not be written synchronously ( see `SYNC_WRITE` ).
+local MEMORY_IN_RAM = not SYNC_WRITE
+
+--- `true` if nothing can be written to the disk: the menu with only the default file API ( no HolyLib or gm_asyncio ),
+--- its `File` objects have no `Write` methods and `file.Write` leaves the file empty. `DATA` is read-only there, writes go to memory.
+local DATA_READ_ONLY = MEMORY_IN_RAM and file_AsyncWrite == nil
+
 if asyncio ~= nil then
     file_AsyncRead = asyncio.AsyncRead or file_AsyncRead
 
@@ -417,11 +439,28 @@ end
 ---@return boolean is_directory
 local function probe_listing( relative_path, search_path )
     local files, directories = driver_Find( relative_path, search_path )
-    if directories ~= nil and directories[ 1 ] ~= nil then
-        return true, true
+
+    -- a name without wildcards may list other entries ( `materials/vgui/white.vtf` in `MOD` lists `white_additive_vignette.vtf`,
+    -- `materials/vgu` lists `vgui` ), only the same name counts
+    local name = string_lower( string_match( relative_path, "[^/]*$" ) )
+
+    if directories ~= nil then
+        for index = 1, #directories, 1 do
+            if string_lower( directories[ index ] ) == name then
+                return true, true
+            end
+        end
     end
 
-    return files ~= nil and files[ 1 ] ~= nil, false
+    if files ~= nil then
+        for index = 1, #files, 1 do
+            if string_lower( files[ index ] ) == name then
+                return true, false
+            end
+        end
+    end
+
+    return false, false
 end
 
 ---@param relative_path string
@@ -576,6 +615,10 @@ end
 --- Their CRC-32 checksums stay in RAM, a memory file changed or swapped outside of `vfs` fails to be read,
 --- it is a guard against stray changes, not against a client that is set on cheating.
 ---
+--- The menu without HolyLib holds the data of memory files in RAM, it can not write files synchronously.
+--- With only the default file API ( no gm_asyncio either ) it can not write files at all: `DATA` is read-only there,
+--- everything written goes to the memory layer.
+---
 --- Memory files exist only for `vfs` and functions built on it, like `std.loadfile`, a memory `.lua` file under `/game/lua`
 --- is loaded by them instead of the real one. The engine, `include` and the `file` library never see memory files and whiteouts.
 ---
@@ -594,7 +637,7 @@ dreamwork.vfs = vfs
 ---@type table<string, dreamwork.vfs.MountInfo>
 local mount_points = {
     [ "DATA" ] = {
-        writable = true,
+        writable = not DATA_READ_ONLY,
         deletable = true,
         -- https://wiki.facepunch.com/gmod/file.Write
         extensions = {
@@ -768,6 +811,8 @@ gc_setTableRules( node_children, true, false )
 
 --- The mount roots, intermediate directories and memory files and directories attached to directories, they shadow the search path.
 ---
+--- Missing if the directory has none, directories without a search path have no other children.
+---
 ---@type table<dreamwork.vfs.Node, dreamwork.vfs.Node[]>
 local node_overlays = {}
 gc_setTableRules( node_overlays, true, false )
@@ -791,10 +836,6 @@ gc_setTableRules( node_modified, true, false )
 ---@type table<dreamwork.vfs.Node, boolean>
 local node_memory = {}
 gc_setTableRules( node_memory, true, false )
-
---- `true` if the data of memory files is held in RAM, the menu cannot write into `DATA`,
---- its `File` objects have no `Write` methods and `file.Write` leaves the file empty.
-local MEMORY_IN_RAM = LUA_MENU
 
 --- The files in `DATA` that keep the data of memory files, only the tree of the memory layer is held in RAM.
 ---
@@ -942,9 +983,13 @@ local function detach( node )
         children[ name ] = nil
     end
 
+    -- the empty list is dropped, `prune` checks for `nil`
     local overlays = node_overlays[ parent ]
     if overlays ~= nil then
-        table_removeByValue( overlays, node )
+        local count = #overlays
+        if table_removeByValue( overlays, node, count ) ~= nil and count == 1 then
+            node_overlays[ parent ] = nil
+        end
     end
 end
 
@@ -1230,7 +1275,8 @@ end
 ---
 ---@param directory dreamwork.vfs.Node | nil
 local function prune( directory )
-    while directory ~= nil and directory ~= root and node_mounts[ directory ] == nil and not node_memory[ directory ] and raw_next( node_children[ directory ] ) == nil do
+    -- an intermediate directory has no search path, so all of its children are overlays
+    while directory ~= nil and directory ~= root and node_mounts[ directory ] == nil and not node_memory[ directory ] and node_overlays[ directory ] == nil do
         local parent = node_parents[ directory ]
         detach( directory )
         directory = parent
@@ -1332,9 +1378,15 @@ function attach_at( vfs_path, node )
         -- merged into the existing directory, the content is moved there
         local nodes, paths, count = {}, {}, 0
 
-        for name, child in raw_pairs( node_children[ node ] ) do
-            count = count + 1
-            nodes[ count ], paths[ count ] = child, child_path( vfs_path, name )
+        -- a memory directory has no search path, so all of its children are overlays
+        local overlays = node_overlays[ node ]
+        if overlays ~= nil then
+            count = #overlays
+
+            for index = 1, count, 1 do
+                local child = overlays[ index ]
+                nodes[ index ], paths[ index ] = child, child_path( vfs_path, node_names[ child ] )
+            end
         end
 
         node_memory[ node ] = nil
@@ -1458,14 +1510,21 @@ end
 ---@param relative_path string
 ---@param data string
 ---@param append_mode boolean
----@return boolean success
+---@return boolean success `false` in the menu if `data` is not empty.
 local function write_data( search_path, relative_path, data, append_mode )
+    if not SYNC_WRITE and data ~= "" then
+        return false
+    end
+
     local handle = driver_Open( relative_path, append_mode and "ab" or "wb", search_path )
     if handle == nil then
         return false
     end
 
-    handle:Write( data )
+    if SYNC_WRITE then
+        handle:Write( data )
+    end
+
     handle:Close()
 
     return true
@@ -1475,6 +1534,8 @@ end
 ---
 --- Other search paths and paths rejected by the driver are written synchronously, async_write allows fewer extensions than `DATA`.
 ---
+--- The menu ignores `sync`, it can only write asynchronously.
+---
 ---@param search_path string
 ---@param relative_path string
 ---@param data string
@@ -1483,7 +1544,7 @@ end
 ---@return boolean success
 ---@async
 local function write_data_async( search_path, relative_path, data, append_mode, sync )
-    if sync or search_path ~= "DATA" or file_AsyncWrite == nil or not coroutine_isyieldable() then
+    if (sync and SYNC_WRITE) or search_path ~= "DATA" or file_AsyncWrite == nil or not coroutine_isyieldable() then
         return write_data( search_path, relative_path, data, append_mode )
     end
 
@@ -2399,6 +2460,40 @@ do
     ---@type string | nil
     local reported_path
 
+    local efsw_claimed = std.loadbinary( "efsw" )
+
+    --- The native file system watcher, see `meta/gm_efsw.lua`.
+    ---
+    --- It reports changes right away, polling is kept for what it misses:
+    --- renames inside of a directory, other directories of search paths like `GAME` and recreated directories.
+    ---
+    ---@type gm_efsw | nil
+    local efsw = efsw_claimed and efsw or nil
+
+    if efsw ~= nil then
+        dreamwork_Logger:info( "'efsw' was loaded & connected as file system watcher." )
+    elseif efsw_claimed then
+        dreamwork_Logger:warn( "'efsw' was found but did not load; file watching stays on polling." )
+    end
+
+    --- The minimal delay between checks of the same path in seconds, if it is watched natively.
+    local WATCH_NATIVE_INTERVAL = 10
+
+    --- The watched paths by native watch IDs, files share the ID of their directory, the count is at index `0`.
+    ---
+    ---@type table<integer, string[]>
+    local native_paths = {}
+
+    --- The watched paths with native events not processed yet, with lowercase names of the changed files.
+    ---
+    ---@type table<string, table<string, boolean>>
+    local native_changes = {}
+
+    --- The paths of `native_changes` in the order of events, the count is at index `0`.
+    ---
+    ---@type string[]
+    local native_change_list = { [ 0 ] = 0 }
+
     ---@param event_name string
     ---@param vfs_path string
     ---@param is_directory boolean
@@ -2408,35 +2503,35 @@ do
         end
     end
 
+    --- The names and kinds of the last listing, reused by `list_directory` to compare listings without allocations.
+    ---
+    ---@type string[]
+    local listing_names = {}
+
+    ---@type boolean[]
+    local listing_directories = {}
+
+    --- The names hidden by whiteouts in the last listing.
+    ---
+    ---@type string[]
+    local listing_hidden = {}
+
+    --- The listed and hidden names of the listing in progress, cleared after it.
+    ---
+    ---@type table<string, boolean>
+    local listing_seen = {}
+
     --- Lists the directory content, files keep the times and sizes of the old content and new files are not checked yet.
+    ---
+    --- An unchanged listing returns the old content itself, so polling allocates nothing while nothing changes.
     ---
     ---@param directory dreamwork.vfs.Node
     ---@param old_content dreamwork.vfs.WatchContent | nil
     ---@return dreamwork.vfs.WatchContent content
     local function list_directory( directory, old_content )
-        ---@type string[]
-        local names = {}
-
-        ---@type boolean[]
-        local directories = {}
-
-        ---@type integer[]
-        local times = {}
-
-        ---@type integer[]
-        local sizes = {}
-
-        ---@type table<string, integer>
-        local indexes = {}
-
-        local count = 0
+        local count, hidden_count = 0, 0
 
         -- mount roots, intermediate directories and memory files go first, they shadow the search path
-        --- The names hidden by whiteouts.
-        ---
-        ---@type table<string, boolean>
-        local hidden = {}
-
         local overlays = node_overlays[ directory ]
         if overlays ~= nil then
             for index = 1, #overlays, 1 do
@@ -2444,15 +2539,14 @@ do
                 local name = node_names[ overlay ]
 
                 if node_whiteout[ overlay ] then
-                    hidden[ name ] = true
+                    hidden_count = hidden_count + 1
+                    listing_hidden[ hidden_count ] = name
                 else
                     count = count + 1
-
-                    names[ count ], directories[ count ] = name, node_children[ overlay ] ~= nil
-                    times[ count ], sizes[ count ] = 0, 0
-
-                    indexes[ name ] = count
+                    listing_names[ count ], listing_directories[ count ] = name, node_children[ overlay ] ~= nil
                 end
+
+                listing_seen[ name ] = true
             end
         end
 
@@ -2470,23 +2564,12 @@ do
             local files, folders = driver_Find( join_path( relative_path, "*" ), search_path )
 
             if files ~= nil then
-                local previous = old_content or no_content
-                local old_indexes, old_directories, old_times, old_sizes = previous.indexes, previous.directories, previous.times, previous.sizes
-
                 for index = 1, #files, 1 do
                     local name = files[ index ]
-                    if indexes[ name ] == nil and not hidden[ name ] and not restricted_names[ name ] then
+                    if listing_seen[ name ] == nil and not restricted_names[ name ] then
                         count = count + 1
-                        names[ count ], directories[ count ] = name, false
-
-                        local old_index = old_indexes[ name ]
-                        if old_index == nil or old_directories[ old_index ] then
-                            times[ count ], sizes[ count ] = -1, -1
-                        else
-                            times[ count ], sizes[ count ] = old_times[ old_index ], old_sizes[ old_index ]
-                        end
-
-                        indexes[ name ] = count
+                        listing_names[ count ], listing_directories[ count ] = name, false
+                        listing_seen[ name ] = true
                     end
                 end
             end
@@ -2494,14 +2577,72 @@ do
             if folders ~= nil then
                 for index = 1, #folders, 1 do
                     local name = folders[ index ]
-                    if indexes[ name ] == nil and not hidden[ name ] and not restricted_names[ name ] then
+                    if listing_seen[ name ] == nil and not restricted_names[ name ] then
                         count = count + 1
-
-                        names[ count ], directories[ count ] = name, true
-                        times[ count ], sizes[ count ] = 0, 0
-
-                        indexes[ name ] = count
+                        listing_names[ count ], listing_directories[ count ] = name, true
+                        listing_seen[ name ] = true
                     end
+                end
+            end
+        end
+
+        for index = 1, count, 1 do
+            listing_seen[ listing_names[ index ] ] = nil
+        end
+
+        for index = 1, hidden_count, 1 do
+            listing_seen[ listing_hidden[ index ] ] = nil
+            listing_hidden[ index ] = nil
+        end
+
+        local previous = old_content or no_content
+        local old_names, old_directories = previous.names, previous.directories
+
+        if old_content ~= nil and old_content.count == count and old_content.overlay_count == overlay_count and old_content.search_path == search_path and old_content.relative_path == relative_path then
+            local is_changed = false
+
+            for index = 1, count, 1 do
+                if old_names[ index ] ~= listing_names[ index ] or old_directories[ index ] ~= listing_directories[ index ] then
+                    is_changed = true
+                    break
+                end
+            end
+
+            if not is_changed then
+                return old_content
+            end
+        end
+
+        local old_indexes, old_times, old_sizes = previous.indexes, previous.times, previous.sizes
+
+        ---@type string[]
+        local names = {}
+
+        ---@type boolean[]
+        local directories = {}
+
+        ---@type integer[]
+        local times = {}
+
+        ---@type integer[]
+        local sizes = {}
+
+        ---@type table<string, integer>
+        local indexes = {}
+
+        for index = 1, count, 1 do
+            local name, is_directory = listing_names[ index ], listing_directories[ index ]
+            names[ index ], directories[ index ] = name, is_directory
+            indexes[ name ] = index
+
+            if is_directory or index <= overlay_count then
+                times[ index ], sizes[ index ] = 0, 0
+            else
+                local old_index = old_indexes[ name ]
+                if old_index == nil or old_directories[ old_index ] then
+                    times[ index ], sizes[ index ] = -1, -1
+                else
+                    times[ index ], sizes[ index ] = old_times[ old_index ], old_sizes[ old_index ]
                 end
             end
         end
@@ -2524,8 +2665,9 @@ do
     ---@param vfs_path string The path of the directory.
     ---@param content dreamwork.vfs.WatchContent
     ---@param index integer
+    ---@param old_content dreamwork.vfs.WatchContent | nil The content before a native event of the file, a file of it that was not checked yet is reported as modified.
     ---@return boolean is_checked `true` if the file was checked, `false` for directories and memory files.
-    local function check_child( vfs_path, content, index )
+    local function check_child( vfs_path, content, index, old_content )
         -- memory files are changed only through `vfs`, the changes are reported right away
         if index <= content.overlay_count or content.directories[ index ] then
             return false
@@ -2546,7 +2688,18 @@ do
         local old_time, old_size = times[ index ], sizes[ index ]
         times[ index ], sizes[ index ] = file_time, file_size
 
-        if old_time ~= -1 and (file_time ~= old_time or file_size ~= old_size) then
+        local is_modified = false
+        if old_time == -1 then
+            -- nothing to compare with, but the native event of a file that existed before is its change
+            if old_content ~= nil then
+                local old_index = old_content.indexes[ name ]
+                is_modified = old_index ~= nil and not old_content.directories[ old_index ]
+            end
+        else
+            is_modified = file_time ~= old_time or file_size ~= old_size
+        end
+
+        if is_modified then
             local child_vfs_path = child_path( vfs_path, name )
 
             -- watched children report changes by themselves
@@ -2680,7 +2833,8 @@ do
         watch.content = content
         watch.checked = dreamwork_getUpTime()
 
-        if silent then
+        -- the old content is returned only if nothing changed
+        if silent or content == old_content then
             return
         end
 
@@ -2796,23 +2950,225 @@ do
         end
     end
 
+    --- Stops watching the path natively.
+    ---
+    ---@param vfs_path string
+    ---@param watch dreamwork.vfs.Watch
+    local function native_unbind( vfs_path, watch )
+        watch.native_key = nil
+
+        local watch_id = watch.native_id
+        if watch_id == nil then
+            return
+        end
+
+        watch.native_id = nil
+
+        ---@cast efsw gm_efsw
+        efsw.Unwatch( watch_id )
+
+        local paths = native_paths[ watch_id ]
+        if paths ~= nil then
+            local count = paths[ 0 ]
+            if count == 1 then
+                native_paths[ watch_id ] = nil
+            elseif table_removeByValue( paths, vfs_path, count ) ~= nil then
+                paths[ 0 ] = count - 1
+            end
+        end
+    end
+
+    --- Watches the path natively if it is stored in a search path, a directory is watched itself and a file by its directory.
+    ---
+    --- Memory files, intermediate directories and missing paths are left to polling.
+    ---
+    ---@param vfs_path string
+    ---@param watch dreamwork.vfs.Watch
+    ---@param node dreamwork.vfs.Node | nil
+    ---@param is_directory boolean
+    local function native_bind( vfs_path, watch, node, is_directory )
+        ---@type string | nil
+        local key
+
+        local search_path = ""
+        local file_name = ""
+
+        local mount = node ~= nil and node_mounts[ node ] or nil
+        if mount ~= nil then
+            ---@cast node dreamwork.vfs.Node
+            file_name = node_relative_paths[ node ]
+
+            -- efsw watches the directory of the path, so directories end with a slash,
+            -- an empty path watches the root of the search path
+            if is_directory and file_name ~= "" then
+                file_name = file_name .. "/"
+            end
+
+            search_path = mount.search_path
+            key = search_path .. "\0" .. file_name
+        end
+
+        -- `efsw.Watch` resolves the path on disk, so it is called only when the path changes
+        if key == watch.native_key then
+            return
+        end
+
+        native_unbind( vfs_path, watch )
+        watch.native_key = key
+
+        if key == nil then
+            return
+        end
+
+        ---@cast efsw gm_efsw
+        local watch_id = efsw.Watch( file_name, search_path )
+        if watch_id < 0 then
+            return
+        end
+
+        watch.native_id = watch_id
+
+        -- a path is bound to one ID at a time, so it is never listed twice
+        local paths = native_paths[ watch_id ]
+        if paths == nil then
+            native_paths[ watch_id ] = { [ 0 ] = 1, vfs_path }
+        else
+            local count = paths[ 0 ] + 1
+            paths[ 0 ], paths[ count ] = count, vfs_path
+        end
+    end
+
+    --- Drops the native watch of the path after polling found a change without its events.
+    ---
+    --- gm_efsw keeps a watch of a deleted and created again directory alive without events and drops renames,
+    --- the path is polled like without efsw until the next update binds it again.
+    ---
+    ---@param vfs_path string
+    ---@param watch dreamwork.vfs.Watch
+    local function native_suspect( vfs_path, watch )
+        native_unbind( vfs_path, watch )
+        watch.native_seen = false
+    end
+
     --- Checks the watched path.
     ---
     ---@param vfs_path string
     ---@param watch dreamwork.vfs.Watch
     ---@param silent boolean `true` to take the snapshot without events.
     local function watch_update( vfs_path, watch, silent )
+        local old_content = watch.content
+
         local node = lookup( vfs_path )
-        if node ~= nil and node_children[ node ] ~= nil then
+        local is_directory = node ~= nil and node_children[ node ] ~= nil
+
+        -- bound before events, handlers can unwatch the path
+        if efsw ~= nil and watches[ vfs_path ] == watch then
+            native_bind( vfs_path, watch, node, is_directory )
+        end
+
+        if is_directory then
+            ---@cast node dreamwork.vfs.Node
             watch_update_directory( vfs_path, watch, node, silent )
         else
             watch_update_file( vfs_path, watch, node, silent )
         end
 
-        -- the content was replaced, the scan starts over
-        if watch == scan_watch then
+        -- the content was replaced, the scan starts over, an unchanged listing keeps it going
+        if watch == scan_watch and watch.content ~= old_content then
             scan_index = 1
         end
+    end
+
+    --- Checks the natively watched path after its events.
+    ---
+    ---@param vfs_path string
+    ---@param watch dreamwork.vfs.Watch
+    ---@param names table<string, boolean> The lowercase names of the changed files, `""` if a name is unknown.
+    local function native_apply( vfs_path, watch, names )
+        -- polling of the path keeps the native watch, see the `Tick` hook
+        watch.native_seen = true
+
+        -- gm_efsw cannot convert paths outside of the game directory, e.g. of mounted games, their events have no name
+        local is_unknown = names[ "" ] == true
+
+        if watch.content == nil then
+            -- a file is watched by its directory, events of other files are skipped
+            local _, name = path_split( vfs_path, false )
+            if is_unknown or names[ string_lower( name ) ] then
+                watch_update( vfs_path, watch, false )
+            end
+
+            return
+        end
+
+        if is_unknown then
+            -- the listing reports created and deleted files, the next poll checks all of them
+            watch_update( vfs_path, watch, false )
+            watch.checked = 0
+            return
+        end
+
+        -- the listing reports created and deleted files, then the changed ones are checked
+        local old_content = watch.content
+        watch_update( vfs_path, watch, false )
+
+        local content = watch.content
+        if content == nil or watches[ vfs_path ] ~= watch then
+            return
+        end
+
+        local content_names, indexes = content.names, content.indexes
+        local missed = false
+
+        for name in raw_pairs( names ) do
+            local index = indexes[ name ]
+            if index == nil then
+                missed = true
+            else
+                check_child( vfs_path, content, index, old_content )
+            end
+        end
+
+        -- efsw lowercases names, files with uppercase letters are found by comparing lowercase names
+        if missed then
+            for index = content.overlay_count + 1, content.count, 1 do
+                local name = content_names[ index ]
+                local lower_name = string_lower( name )
+
+                if lower_name ~= name and names[ lower_name ] then
+                    check_child( vfs_path, content, index, old_content )
+                end
+            end
+        end
+    end
+
+    if efsw ~= nil then
+
+        ---@param watch_id integer
+        ---@param file_path string The lowercase path relative to the game directory.
+        hook_catch( "FileWatchEvent", "modules.vfs.watchdog", function( _, watch_id, file_path )
+            local paths = native_paths[ watch_id ]
+            if paths == nil then return end
+
+            -- empty if gm_efsw could not convert the path, see `native_apply`
+            local name = string_match( file_path, "[^/]+$" ) or ""
+
+            for index = 1, paths[ 0 ], 1 do
+                local vfs_path = paths[ index ]
+
+                local names = native_changes[ vfs_path ]
+                if names == nil then
+                    names = {}
+                    native_changes[ vfs_path ] = names
+
+                    local count = native_change_list[ 0 ] + 1
+                    native_change_list[ 0 ], native_change_list[ count ] = count, vfs_path
+                end
+
+                names[ name ] = true
+            end
+        end )
+
     end
 
     function watchdog_change( event_name, vfs_path, is_directory )
@@ -2897,6 +3253,30 @@ do
     hook_catch( "Tick", "modules.vfs.watchdog", function()
         if watch_count == 0 then return end
 
+        -- native events are applied without the budget, they come only for real changes
+        local change_count = native_change_list[ 0 ]
+        if change_count ~= 0 then
+            -- the tables are reused, efsw collects events only in `Think`, so nothing is added while they are applied
+            for index = 1, change_count, 1 do
+                ---@type string
+                ---@diagnostic disable-next-line: assign-type-mismatch
+                local vfs_path = native_change_list[ index ]
+                native_change_list[ index ] = nil
+
+                -- `nil` if the path was unwatched after its events
+                local names = native_changes[ vfs_path ]
+                native_changes[ vfs_path ] = nil
+
+                -- errors of event handlers must not stop the loop, the rest of the paths would never be applied
+                local watch = watches[ vfs_path ]
+                if names ~= nil and watch ~= nil then
+                    exceptions_call( native_apply, vfs_path, watch, names )
+                end
+            end
+
+            native_change_list[ 0 ] = 0
+        end
+
         -- the scanned directory could be unwatched by an event handler
         if scan_watch ~= nil and watches[ scan_path ] ~= scan_watch then
             scan_watch = nil
@@ -2919,13 +3299,23 @@ do
                 local vfs_path = watch_list[ watch_index ]
                 local watch = watches[ vfs_path ]
 
-                if (uptime - watch.checked) < WATCH_INTERVAL then
+                if (uptime - watch.checked) < (watch.native_id == nil and WATCH_INTERVAL or WATCH_NATIVE_INTERVAL) then
                     skipped = skipped + 1
                 else
                     skipped = 0
                     budget = budget - 1
 
+                    local old_content, old_exists, old_time, old_size = watch.content, watch.exists, watch.time, watch.size
+
                     watch_update( vfs_path, watch, false )
+
+                    if watch.native_id ~= nil and watches[ vfs_path ] == watch then
+                        if not watch.native_seen and (watch.content ~= old_content or watch.exists ~= old_exists or watch.time ~= old_time or watch.size ~= old_size) then
+                            native_suspect( vfs_path, watch )
+                        end
+
+                        watch.native_seen = false
+                    end
 
                     if watch.content ~= nil and watches[ vfs_path ] == watch then
                         scan_watch, scan_path, scan_index = watch, vfs_path, 1
@@ -2939,8 +3329,16 @@ do
                     local index = scan_index
                     scan_index = index + 1
 
+                    local times, sizes = content.times, content.sizes
+                    local old_time, old_size = times[ index ], sizes[ index ]
+
                     if check_child( scan_path, content, index ) then
                         budget = budget - 1
+
+                        local watch = scan_watch
+                        if watch.native_id ~= nil and not watch.native_seen and old_time ~= -1 and (times[ index ] ~= old_time or sizes[ index ] ~= old_size) then
+                            native_suspect( scan_path, watch )
+                        end
                     end
                 end
             end
@@ -2956,6 +3354,9 @@ do
     ---
     --- Changes made through `vfs` are always reported right away, watching is needed only for changes made by anything else,
     --- they are found by listing directories and checking modification times and sizes of a few files per tick.
+    ---
+    --- With the [gm_efsw](https://github.com/Pika-Software/gm_efsw) binary module paths stored in search paths
+    --- are also watched natively, their changes are reported on the next tick and polling of them is slower.
     ---
     --- Directories are watched without descending into subdirectories, a missing path is reported once it is created.
     ---
@@ -2986,9 +3387,13 @@ do
                 checked = 0
             }
 
+            -- registered before the update, it binds only watched paths
+            watches[ vfs_path ] = watch
+
             watch_update( vfs_path, watch, true )
 
-            watches[ vfs_path ] = watch
+            -- times and sizes of files are not known until the scan, changes of them are not reported before it
+            watch.checked = 0
 
             watch_count = watch_count + 1
             watch_list[ watch_count ] = vfs_path
@@ -3016,6 +3421,13 @@ do
         local count = watch.count - 1
         if count == 0 then
             watches[ vfs_path ] = nil
+
+            -- the path stays in `native_change_list`, it is skipped without the names
+            native_changes[ vfs_path ] = nil
+
+            if efsw ~= nil then
+                native_unbind( vfs_path, watch )
+            end
 
             table_removeByValue( watch_list, vfs_path, watch_count )
             watch_count = watch_count - 1
@@ -3564,6 +3976,8 @@ end
 --- Writes synchronously where neither async_write nor gm_asyncio is installed or the file is outside of `DATA`,
 --- kept in memory where the search path is read-only or there is none.
 ---
+--- The menu writes files only with gm_asyncio from a coroutine ( `sync` is ignored ), it raises an error otherwise.
+---
 ---@param file_path string The path to the file.
 ---@param data string The new data.
 ---@param sync boolean? If `true`, the file is written synchronously even from a coroutine, `false` by default.
@@ -3584,6 +3998,8 @@ end
 ---
 --- Appends synchronously where neither async_write nor gm_asyncio is installed or the file is outside of `DATA`,
 --- kept in memory where the search path is read-only or there is none.
+---
+--- The menu writes files only with gm_asyncio from a coroutine ( `sync` is ignored ), it raises an error otherwise.
 ---
 ---@param file_path string The path to the file.
 ---@param data string The data to append.
