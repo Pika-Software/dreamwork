@@ -34,6 +34,9 @@
 ---@field size integer The size of the file in bytes.
 ---@field content dreamwork.vfs.WatchContent | nil The content of the directory, `nil` if the path is not a directory.
 ---@field checked number The uptime of the last check.
+---@field native_id integer | nil The `efsw` watch ID, `nil` if the path is not watched natively.
+---@field native_key string | nil The search path and file name passed to `efsw.Watch`, `nil` if the path cannot be watched natively.
+---@field native_seen boolean | nil `true` if native events of the path were applied since the last poll.
 
 ---@alias dreamwork.vfs.Storage
 ---| "mount" # Provided by the search path of a mount, the mount fields are set.

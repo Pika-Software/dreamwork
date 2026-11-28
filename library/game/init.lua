@@ -33,6 +33,40 @@ function game.getUpTime() end
 ---@nodiscard
 function game.getTimeScale() end
 
+--- [SHARED]
+---
+--- Called when the game is shutting down.
+---
+---@type Event
+game.ShutDown = nil
+
+--- [SERVER AND MENU]
+---
+--- Sets the game difficulty, also updates the `skill` convar and the engine skill level (`0` and `4` reach the engine as `1` and `3`).
+---
+--- ```lua
+--- game.setDifficulty( 3 ) -- hard
+--- ```
+---
+---@param level_value integer The difficulty level, `0` - none, `1` - easy, `2` - normal, `3` - hard, `4` - nightmare, clamped to this range.
+function game.setDifficulty(level_value) end
+
+--- [SHARED AND MENU]
+---
+--- Returns the game difficulty, replicated from the server to the clients.
+---
+---@return integer level_value The difficulty level, `0` - none, `1` - easy, `2` - normal, `3` - hard, `4` - nightmare.
+---@nodiscard
+function game.getDifficulty() end
+
+--- [SHARED AND MENU]
+---
+--- Returns the name of the game difficulty.
+---
+---@return string name The difficulty name, `"none"`, `"easy"`, `"normal"`, `"hard"` or `"nightmare"`.
+---@nodiscard
+function game.getDifficultyName() end
+
 --- [SHARED AND MENU]
 ---
 --- Called every tick, after `game.tick_count` is updated, the menu imitates a tick every frame.
@@ -41,13 +75,6 @@ function game.getTimeScale() end
 game.Tick = nil
 
 game.frames_per_second = 60
-
---- [SHARED]
----
---- Called when the game is shutting down.
----
----@type Event
-game.ShutDown = nil
 
 --- [SHARED AND MENU]
 ---
@@ -95,6 +122,8 @@ function game.connect(address) end
 --- Takes a JPEG screenshot via the `jpeg` console command and saves it to `/garrysmod/screenshots/` under a unique UUID file name.
 ---
 --- Waits until the engine writes the file, it takes a few frames after the command.
+---
+--- Screenshots are taken one by one, the engine keeps only the last `jpeg` command of a frame.
 ---
 --- > **NOTE**: On the client it fails while the main menu is open, because the screenshot would capture the menu instead of the game.
 ---

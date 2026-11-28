@@ -26,6 +26,8 @@
 ---@field is_bot boolean `true` if the client is a bot.
 ---@field is_initialized boolean `true` if the player entity of the client is valid on the client and it can send and receive network messages. On the server a client is initialized by its first user command that is not forced, which the client sends after `InitPostEntity`. On the client the local client is initialized in `InitPostEntity`, the others once the server reports them.
 ---@field is_connected boolean `true` until the client disconnects.
+---@field timeout number | nil The seconds since the last packet from the client, `nil` if it is not measured: bots, the listen server host, without HolyLib on the server and the other clients on the client.
+---@field is_timing_out boolean `true` if the client sent nothing for `dreamwork_client_timeout` seconds, see the `dreamwork.client.timing_out` and `dreamwork.client.responding` hooks.
 local __Client = {}
 
 --- [SHARED]

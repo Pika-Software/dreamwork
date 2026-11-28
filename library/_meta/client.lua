@@ -46,4 +46,7 @@
 ---@field is_local boolean `true` if the client is the local one, see `Client:isLocal`.
 ---@field stage integer The connection stage, an index of `Client.Stage`.
 ---@field announced boolean `true` once the `dreamwork.client.connected` hook is called for the client.
+---@field timeout number | nil The seconds since the last packet of the client, measured every tick, `nil` if it is not measured.
+---@field is_timing_out boolean `true` after the `dreamwork.client.timing_out` hook until the `dreamwork.client.responding` one.
+---@field timeout_start number | nil The `getUpTime` the timeout started at, only for sources without seconds ( `Player:IsTimingOut` ), `nil` while responding.
 ---@field initialize_pending boolean | nil `true` if the server reported the client as initialized before its entity arrived, client only.
