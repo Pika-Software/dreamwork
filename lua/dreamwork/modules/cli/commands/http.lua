@@ -28,7 +28,7 @@ local TOKEN_VARIABLE = dreamwork.selectVariableName( "github_token" )
 ---
 --- The http commands, `dreamwork_sci http <command>`.
 ---
-local http_group = dreamwork_cli.group( "http", "Http client and API commands." )
+local http_group = dreamwork_cli.group( "http", "HTTP client and API commands." )
 
 http_group:settings( {
     name = "client",

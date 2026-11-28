@@ -33,6 +33,7 @@ if player_GetAll == nil then
 end
 
 local dreamwork_Logger = dreamwork.Logger
+local dreamwork_getUpTime = dreamwork.getUpTime
 
 local engine_network = dreamwork_engine.network
 
@@ -179,7 +180,9 @@ local public_fields = {
     ip = true,
     port = true,
     name = true,
-    is_bot = true
+    is_bot = true,
+    timeout = true,
+    is_timing_out = true
 }
 
 --- The fields computed from `dreamwork.std.Client.Data` readable through the client object.
@@ -223,6 +226,8 @@ local computed_fields = {
 ---@field is_bot boolean `true` if the client is a bot.
 ---@field is_initialized boolean `true` if the player entity of the client is valid on the client and it can send and receive network messages. On the server a client is initialized by its first user command that is not forced, which the client sends after `InitPostEntity`. On the client the local client is initialized in `InitPostEntity`, the others once the server reports them.
 ---@field is_connected boolean `true` until the client disconnects.
+---@field timeout number | nil The seconds since the last packet from the client, `nil` if it is not measured: bots, the listen server host, without HolyLib on the server and the other clients on the client.
+---@field is_timing_out boolean `true` if the client sent nothing for `dreamwork_client_timeout` seconds, see the `dreamwork.client.timing_out` and `dreamwork.client.responding` hooks.
 local Client = class.base( "Client", true )
 
 --- [SHARED]
@@ -363,7 +368,8 @@ function Client:__fromProto( message )
         stage = STAGE_DISCONNECTED,
         announced = false,
         is_local = false,
-        is_bot = false
+        is_bot = false,
+        is_timing_out = false
     }
 end
 
@@ -746,7 +752,8 @@ local function ensure( user_id )
         stage = STAGE_NONE,
         announced = false,
         is_local = false,
-        is_bot = false
+        is_bot = false,
+        is_timing_out = false
     }
 
     client_data[ client ] = data
@@ -1065,6 +1072,73 @@ local function disconnect( user_id, reason )
     end
 end
 
+--- The seconds without packets after which a client is timing out, see `dreamwork_client_timeout`.
+local timeout_threshold = 4
+
+if LUA_CLIENT or LUA_SERVER then
+
+    -- each realm measures its own connections, so the variable is not replicated
+    ---@type dreamwork.std.console.Variable<number>
+    local timeout_variable = std.console.Variable( {
+        name = dreamwork.selectVariableName( "client_timeout" ),
+        description = "The seconds without packets after which a client is timing out, 4 by default like 'CONNECTION_PROBLEM_TIME' of the engine. On the server it applies to the clients, on the client to the connection to the server.",
+        type = "number",
+        default = 4,
+        min = 0.1,
+        max = 300,
+        archive = true,
+        hidden = true
+    } )
+
+    timeout_threshold = timeout_variable.value
+
+    timeout_variable:attach( function( _, value )
+        timeout_threshold = value
+    end )
+
+end
+
+--- The seconds without packets after which the engine reports a timeout, `CONNECTION_PROBLEM_TIME`.
+local CONNECTION_PROBLEM_TIME = 4
+
+--- Stores the measured timeout of the client, calls `dreamwork.client.timing_out` or `dreamwork.client.responding` when the state changes.
+---
+--- Without `seconds` ( `Player:IsTimingOut` only gives the state ) a timeout counts with `getUpTime` from its start,
+--- `CONNECTION_PROBLEM_TIME` seconds before the engine reports it.
+---
+---@param client dreamwork.std.Client
+---@param data dreamwork.std.Client.Data
+---@param seconds number | nil
+---@param is_timing_out boolean
+local function update_timeout( client, data, seconds, is_timing_out )
+    if seconds == nil and is_timing_out then
+        local uptime = dreamwork_getUpTime()
+
+        local start_time = data.timeout_start
+        if start_time == nil then
+            start_time = uptime - CONNECTION_PROBLEM_TIME
+            data.timeout_start = start_time
+        end
+
+        seconds = uptime - start_time
+    end
+
+    data.timeout = seconds
+
+    if data.is_timing_out == is_timing_out then return end
+    data.is_timing_out = is_timing_out
+
+    if not is_timing_out then
+        data.timeout_start = nil
+    end
+
+    if is_timing_out then
+        hook_call( "dreamwork.client.timing_out", client, seconds )
+    else
+        hook_call( "dreamwork.client.responding", client )
+    end
+end
+
 if LUA_CLIENT or LUA_SERVER then
 
     engine_hook.catch( "dreamwork.entity.client.spawn", "std.client", attach, 1000 )
@@ -1144,6 +1218,16 @@ if LUA_CLIENT or LUA_SERVER then
             end
         end
     end, true )
+
+    -- backwards, a handler can disconnect its client
+    engine_hook.catch( "Tick", "std.client.tick", function()
+        for i = client_count, 1, -1 do
+            local client = client_list[ i ]
+            if client ~= nil then
+                hook_call( "dreamwork.client.tick", client, client_data[ client ].is_local )
+            end
+        end
+    end )
 
 end
 
@@ -1367,6 +1451,56 @@ if LUA_SERVER then
 
     engine_hook.catch( "dreamwork.entity.client.destroy", hook_name, stop_waiting, -1000 )
 
+    ---@class holylib.gameserver
+    local glua_gameserver = dreamwork_engine.requireLibrary( "gameserver" )
+
+    local gameserver_GetClientByUserID = glua_gameserver.GetClientByUserID
+
+    --- Returns the seconds since the last packet of the client and if it is timing out.
+    ---
+    ---@type fun( data: dreamwork.std.Client.Data ): number | nil, boolean
+    local measure_timeout
+
+    if gameserver_GetClientByUserID == nil then
+
+        local Player_IsTimingOut = engine_Player.IsTimingOut or function() return false end
+
+        function measure_timeout( data )
+            local pl = data.entity
+            if pl == nil or not Entity_IsValid( pl ) then
+                return nil, false
+            end
+
+            return nil, Player_IsTimingOut( pl )
+        end
+
+    else
+
+        function measure_timeout( data )
+            local game_client = gameserver_GetClientByUserID( data.user_id )
+            if game_client == nil or not game_client:HasNetChannel() then
+                return nil, false
+            end
+
+            -- `net_time` is the connect time plus the connected time, the sum can round below the last receive
+            local seconds = math_max( 0, game_client:GetConnectTime() + game_client:GetTimeConnected() - game_client:GetLastReceived() )
+            return seconds, seconds >= timeout_threshold
+        end
+
+    end
+
+    -- the listen server host is the loopback, bots have no net channel
+    ---@param client dreamwork.std.Client
+    ---@param is_local boolean
+    engine_hook.catch( "dreamwork.client.tick", "std.client.timeout", function( client, is_local )
+        if is_local then return end
+
+        local data = client_data[ client ]
+        if data.is_bot then return end
+
+        update_timeout( client, data, measure_timeout( data ) )
+    end )
+
     local players = player_GetAll()
 
     for i = 1, #players, 1 do
@@ -1427,6 +1561,18 @@ elseif LUA_CLIENT then
 
     engine_hook.catch( "player_connect_client", "std.client", collect )
     engine_hook.catch( "player_info", "std.client", collect )
+
+    local GetTimeoutInfo = GetTimeoutInfo or function() return false, 0 end
+
+    -- the client knows only its own connection
+    ---@param client dreamwork.std.Client
+    ---@param is_local boolean
+    engine_hook.catch( "dreamwork.client.tick", "std.client.timeout", function( client, is_local )
+        if not is_local then return end
+
+        local _, seconds = GetTimeoutInfo()
+        update_timeout( client, client_data[ client ], seconds, seconds >= timeout_threshold )
+    end )
 
     ---@param event { message: string }
     engine_hook.catch( "client_disconnect", "std.client", function( event )
@@ -1498,8 +1644,6 @@ end
 -- https://holylib.raphaelit7.com/HolyLib:ProcessConnectionlessPacket
 --
 -- https://holylib.raphaelit7.com/HolyLib:OnNotifyClientConnect
---
--- Player:IsTimingOut
 --
 --
 --

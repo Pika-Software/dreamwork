@@ -663,6 +663,16 @@ event_handlers[ "dreamwork.client.renamed" ] = handler_two
 -- ( client: dreamwork.std.Client, reason: string | nil )
 event_handlers[ "dreamwork.client.disconnected" ] = handler_two
 
+-- every tick for every announced client
+-- ( client: dreamwork.std.Client, is_local: boolean )
+event_handlers[ "dreamwork.client.tick" ] = handler_two
+
+-- ( client: dreamwork.std.Client, seconds: number | nil )
+event_handlers[ "dreamwork.client.timing_out" ] = handler_two
+
+-- ( client: dreamwork.std.Client )
+event_handlers[ "dreamwork.client.responding" ] = handler_one
+
 do
 
     ---
