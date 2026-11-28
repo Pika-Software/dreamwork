@@ -39,6 +39,7 @@
 ---@field sqrt1_2 number Square root of 1/2. [`0.70710678118655`]
 ---@field randomseed number Current PRNG seed; assign to reseed.
 ---@field ease math.ease Easing curves for `[0, 1]`.
+---@field bezier math.bezier Bézier curve functions, one axis per call.
 math = {}
 
 --- [SHARED AND MENU]
