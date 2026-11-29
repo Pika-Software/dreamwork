@@ -1033,21 +1033,6 @@ local color_scheme = color_lib.Scheme or {
 
 color_lib.Scheme = color_scheme
 
--- Dynamic
-if LUA_CLIENT then
-    color_scheme.realm = color_scheme.dreamwork_client
-    color_scheme.message = color_scheme.client_message
-    color_scheme.error = color_scheme.client_error
-elseif LUA_MENU then
-    color_scheme.realm = color_scheme.dreamwork_menu
-    color_scheme.message = color_scheme.menu_message
-    color_scheme.error = color_scheme.menu_error
-else
-    color_scheme.realm = color_scheme.dreamwork_server
-    color_scheme.message = color_scheme.server_message
-    color_scheme.error = color_scheme.server_error
-end
-
 do
 
     local color_fromRGB = color_lib.fromRGB
@@ -1076,4 +1061,18 @@ do
     color_scheme.dreamwork_client = color_fromRGB( 225, 170, 10 )
     color_scheme.dreamwork_server = color_fromRGB( 5, 170, 250 )
 
+end
+
+if LUA_CLIENT then
+    color_scheme.realm = color_scheme.dreamwork_client
+    color_scheme.message = color_scheme.client_message
+    color_scheme.error = color_scheme.client_error
+elseif LUA_MENU then
+    color_scheme.realm = color_scheme.dreamwork_menu
+    color_scheme.message = color_scheme.menu_message
+    color_scheme.error = color_scheme.menu_error
+else
+    color_scheme.realm = color_scheme.dreamwork_server
+    color_scheme.message = color_scheme.server_message
+    color_scheme.error = color_scheme.server_error
 end
