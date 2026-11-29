@@ -1637,7 +1637,7 @@ end
 local represent = std.represent
 
 dreamwork_load( "std/path.lua" )
-dreamwork_load( "std/color.lua" )
+dreamwork_load( "std/gfx/color.lua" )
 
 dreamwork_load( "std/math/types/vector2.lua" )
 dreamwork_load( "std/math/types/vector3.lua" )
@@ -1668,138 +1668,7 @@ end
 
 ---@class dreamwork.std.color
 local color_lib = std.color
-
---- [SHARED AND MENU]
----
---- A table containing named colors.
----
---- Also takes colors from `resource/ClientScheme.res` if available. [CLIENT/MENU?]
----
---- If no color is found, a new empty color will be created and assigned to specified name.
----
---- Table key must be `string` or `integer`.
----
----@class dreamwork.std.color.Scheme
-local color_scheme = color_lib.Scheme or {}
-color_lib.Scheme = color_scheme
-
-do
-
-    local color_fromRGB = color_lib.fromRGB
-    local color_fromRGBA = color_lib.fromRGBA
-
-    do
-
-        local Scheme = std.getmetatable( color_scheme ) or {}
-        setmetatable( color_scheme, Scheme )
-
-        ---@return string
-        ---@protected
-        function Scheme:__tostring()
-            return string_format( "ColorScheme: %p", self )
-        end
-
-        local NamedColor = NamedColor or debug_fempty
-
-        local tmp = { r = 255, g = 255, b = 255, a = 255 }
-
-        ---@param name string | integer
-        ---@protected
-        function Scheme:__index( name )
-            local color
-
-            if raw_type( name ) == "string" then
-                ---@cast name string
-                local engine_color = NamedColor( name ) or tmp
-                color = color_fromRGBA( engine_color.r, engine_color.g, engine_color.b, engine_color.a )
-            elseif raw_type( name ) == "number" then
-                ---@cast name integer
-                color = color_fromRGB( name, name, name )
-            else
-                error( "color name must be string or integer to resolve color.", 3 )
-            end
-
-            self[ name ] = color
-            return color
-        end
-
-    end
-
-    -- Basic Colors
-    color_scheme.white = 0xFFFFFFFF
-    color_scheme.white_smoke = 0xF0F0F0FF
-
-    color_scheme.black = 0x000000FF
-
-    color_scheme.red = 0xFF0000FF
-    color_scheme.mona_lisa = 0xFF8A80FF
-
-    color_scheme.green = 0x00FF00FF
-
-    color_scheme.blue = 0x0000FFFF
-    color_scheme.spray = 0x7EC8E3FF
-    color_scheme.robin_egg_blue = 0x7EC8E3FF
-
-    color_scheme.yellow = 0xFFFF00FF
-    color_scheme.sandstone = 0xC9B896FF
-
-    color_scheme.cyan = 0x00FFFFFF
-    color_scheme.magenta = 0xFF00FFFF
-
-    color_scheme.gray = 0x808080FF
-    color_scheme.dark_gray = 0xA9A9A9FF
-    color_scheme.light_gray = 0xD0D0D0FF
-    color_scheme.suva_gray = 0x8A8A8AFF
-
-    color_scheme.turquoise = 0x40E0D0FF
-    color_scheme.dark_turquoise = 0x00D0D0FF
-
-    -- https://palettehex.com/palette/star-sky-color-palette/
-    color_scheme.starlight = 0x87CEEBFF
-
-    -- https://officialcolorregistry.com/colors/lists/space-and-galaxy-colors
-    color_scheme.moonlight = 0xF5DEB3FF
-
-    -- Garry's Mod
-    -- Thank you code_gs <3
-    -- https://discord.com/channels/565105920414318602/565108080300261398/905385921283756062
-    color_scheme.server_message = color_fromRGB( 156, 241, 255 )
-    color_scheme.server_error = color_fromRGB( 136, 221, 255 )
-
-    color_scheme.client_message = color_fromRGB( 255, 241, 122 )
-    color_scheme.client_error = color_fromRGB( 255, 221, 102 )
-
-    color_scheme.menu_message = color_fromRGB( 100, 220, 100 )
-    color_scheme.menu_error = color_fromRGB( 120, 220, 100 )
-
-    -- DreamWork
-    color_scheme.dreamwork_main = color_fromRGB( 180, 180, 255 )
-
-    color_scheme.dreamwork_info = color_fromRGB( 70, 135, 255 )
-    color_scheme.dreamwork_warn = color_fromRGB( 255, 130, 90 )
-    color_scheme.dreamwork_error = color_fromRGB( 250, 55, 40 )
-    color_scheme.dreamwork_debug = color_fromRGB( 0, 200, 150 )
-
-    color_scheme.dreamwork_menu = color_fromRGB( 75, 175, 80 )
-    color_scheme.dreamwork_client = color_fromRGB( 225, 170, 10 )
-    color_scheme.dreamwork_server = color_fromRGB( 5, 170, 250 )
-
-    -- Dynamic
-    if LUA_CLIENT then
-        color_scheme.realm = color_scheme.dreamwork_client
-        color_scheme.message = color_scheme.client_message
-        color_scheme.error = color_scheme.client_error
-    elseif LUA_MENU then
-        color_scheme.realm = color_scheme.dreamwork_menu
-        color_scheme.message = color_scheme.menu_message
-        color_scheme.error = color_scheme.menu_error
-    else
-        color_scheme.realm = color_scheme.dreamwork_server
-        color_scheme.message = color_scheme.server_message
-        color_scheme.error = color_scheme.server_error
-    end
-
-end
+local color_scheme = color_lib.Scheme
 
 do
 
@@ -3242,10 +3111,10 @@ if LUA_SERVER then
 end
 
 dreamwork_load( "modules/engine/gui.lua", false, LUA_SERVER )
+dreamwork_load( "std/gfx/color.ext.lua" )
 
 dreamwork_load( "std/gfx/window.lua", false, LUA_SERVER )
 dreamwork_load( "std/gfx/types/viewport_layout.lua", false, LUA_SERVER )
-dreamwork_load( "std/gfx/types/font.lua", false, LUA_SERVER )
 
 dreamwork_load( "std/menu/init.lua" )
 

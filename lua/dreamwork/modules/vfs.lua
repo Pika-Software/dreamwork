@@ -385,10 +385,6 @@ local SYNC_WRITE = not LUA_MENU or has_filesystem
 --- `true` if the data of memory files is held in RAM, files can not be written synchronously ( see `SYNC_WRITE` ).
 local MEMORY_IN_RAM = not SYNC_WRITE
 
---- `true` if nothing can be written to the disk: the menu with only the default file API ( no HolyLib or gm_asyncio ),
---- its `File` objects have no `Write` methods and `file.Write` leaves the file empty. `DATA` is read-only there, writes go to memory.
-local DATA_READ_ONLY = MEMORY_IN_RAM and file_AsyncWrite == nil
-
 if asyncio ~= nil then
     file_AsyncRead = asyncio.AsyncRead or file_AsyncRead
 
@@ -426,9 +422,9 @@ if asyncio ~= nil then
     end
 end
 
-if file_AsyncWrite == nil or file_AsyncAppend == nil then
-    file_AsyncWrite, file_AsyncAppend = nil, nil
-end
+--- `true` if nothing can be written to the disk: the menu with only the default file API ( no HolyLib or gm_asyncio ),
+--- its `File` objects have no `Write` methods and `file.Write` leaves the file empty. `DATA` is read-only there, writes go to memory.
+local DATA_READ_ONLY = MEMORY_IN_RAM and file_AsyncWrite == nil
 
 -- the engine reports directories that have no files of their own as missing even though they are listed,
 -- top level ones of some search paths ('materials' in 'cstrike') and vpk ones ('materials/games' in 'MOD'),
