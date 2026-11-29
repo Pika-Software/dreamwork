@@ -241,11 +241,14 @@ local function normalize_headers( headers )
     for name, value in raw_pairs( headers ) do
         local lower_name = string_lower( name )
 
-        local previous = normalized[ lower_name ]
-        if previous == nil then
-            normalized[ lower_name ] = value
-        else
-            normalized[ lower_name ] = previous .. ", " .. value
+        -- `HTTP()` reports every header twice, in its original case and lowercased, only the lowercase copy is kept
+        if lower_name == name or headers[ lower_name ] == nil then
+            local previous = normalized[ lower_name ]
+            if previous == nil then
+                normalized[ lower_name ] = value
+            else
+                normalized[ lower_name ] = previous .. ", " .. value
+            end
         end
     end
 
@@ -665,6 +668,16 @@ local function send_request( options, redirects )
     ---@type string | nil
     local etag_content
 
+    ---@type integer
+    local etag_size
+
+    if etag_caching then
+        etag_size = options.etag_size
+        if raw_type( etag_size ) ~= "number" then
+            etag_size = cache_size.value * 1024
+        end
+    end
+
     if etag_caching and not has_if_none_match then
         local stored = http_storage_read( url_string )
         if stored ~= nil then
@@ -734,7 +747,7 @@ local function send_request( options, redirects )
                 local etag_value = response_headers.etag
 
                 -- too large bodies are just not cached
-                if etag_value ~= nil and #response_body <= cache_size.value * 1024 then
+                if etag_value ~= nil and #response_body <= etag_size then
                     http_storage_write( url_string, etag_value, response_body )
                 end
             end
