@@ -22,14 +22,19 @@
 --- and HSL / HSV / HWB getters / setters return a new packed color.
 --- Setters keep the alpha channel of the source color.
 ---
+--- Named colors live in `color.Scheme` ( CSS Color 4 names, DreamWork palette, and
+--- on client/menu also `NamedColor` / `ClientScheme.res` ).
+---
 --- ```lua
 --- local orange = color.fromRGBA( 255, 128, 0 )
 --- local r, g, b, a = color.toRGBA( orange )
 --- print( r .. ", " .. g .. ", " .. b .. ", " .. a ) -- 255, 128, 0, 255
 --- print( orange == 0xFF8000FF ) -- true
+--- print( color.Scheme.orange == 0xFFA500FF ) -- true
 --- ```
 ---
 ---@class color
+---@field Scheme color.Scheme Named color table.
 color = {}
 
 --- [SHARED AND MENU]
@@ -423,3 +428,54 @@ function color.setBlackness(color, blackness) end
 ---@return number luminance The luminance as integer [0, 255].
 ---@nodiscard
 function color.getLuminance(color) end
+
+--- [SHARED AND MENU]
+---
+--- Named packed colors (`0xRRGGBBAA`), keyed by lowercase name.
+---
+--- Built-ins:
+--- * CSS Color 4 names (`red`, `aliceblue`, …)
+--- * DreamWork palette (`dreamwork_main`, `dreamwork_error`, …)
+--- * GMod console colors (`server_message`, `client_error`, …)
+---
+--- Realm aliases set once at load:
+--- * `realm` — `dreamwork_server` / `dreamwork_client` / `dreamwork_menu`
+--- * `message` / `error` — matching `server_*` / `client_*` / `menu_*` console colors
+---
+--- Missing keys resolve through the metatable and are cached on the table:
+--- * `string` — `NamedColor( name )` from `resource/ClientScheme.res` when that global
+---   exists (client / menu); otherwise opaque white `0xFFFFFFFF`
+--- * `integer` — grayscale `fromRGB( n, n, n )`
+--- * anything else — error
+---
+--- ```lua
+--- local scheme = color.Scheme
+--- print( scheme.red == 0xFF0000FF ) -- true
+--- print( scheme.dreamwork_main ) -- DreamWork brand blue
+--- print( scheme[ 128 ] ) -- mid gray 0x808080FF
+--- ```
+---
+---@class color.Scheme
+---@field white_smoke Color Extra palette name (also `mona_lisa`, `sandstone`, `starlight`, …).
+---@field server_message Color GMod server console message color.
+---@field server_error Color GMod server console error color.
+---@field client_message Color GMod client console message color.
+---@field client_error Color GMod client console error color.
+---@field menu_message Color GMod menu console message color.
+---@field menu_error Color GMod menu console error color.
+---@field dreamwork_main Color DreamWork brand / logger title color.
+---@field dreamwork_info Color Info log color.
+---@field dreamwork_warn Color Warning log color.
+---@field dreamwork_error Color Error log color.
+---@field dreamwork_debug Color Debug log color.
+---@field dreamwork_menu Color Menu-realm accent.
+---@field dreamwork_client Color Client-realm accent.
+---@field dreamwork_server Color Server-realm accent.
+---@field realm Color Alias of `dreamwork_*` for the current Lua realm.
+---@field message Color Alias of `*_message` for the current Lua realm.
+---@field error Color Alias of `*_error` for the current Lua realm.
+---@field [string] Color Named / resolved color (CSS, palette, or `NamedColor`).
+---@field [integer] Color Grayscale from the integer channel value.
+local color_scheme = {}
+
+color.Scheme = color_scheme
