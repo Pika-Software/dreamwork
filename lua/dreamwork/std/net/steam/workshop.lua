@@ -48,6 +48,7 @@ local table_insert = table.insert
 local class = std.class
 
 local error = std.error
+local pcall = std.pcall
 local tostring = std.tostring
 
 local HTTPError = std.HTTPError
@@ -642,9 +643,9 @@ do
             error( HTTPError( http_response.status, url ), 2 )
         end
 
-        local json_data = json_deserialize( http_response.body or "" )
-        if json_data == nil then
-            error( "Wrong JSON format - wrong response format", 2 )
+        local success, json_data = pcall( json_deserialize, http_response.body or "" )
+        if not success then
+            error( "Wrong JSON format - " .. tostring( json_data ), 2 )
         end
 
         local steam_response = json_data.response
@@ -1226,9 +1227,9 @@ do
             error( HTTPError( http_response.status, url ), 2 )
         end
 
-        local json_data = json_deserialize( http_response.body or "" )
-        if json_data == nil then
-            error( "Wrong JSON format - wrong response format", 2 )
+        local success, json_data = pcall( json_deserialize, http_response.body or "" )
+        if not success then
+            error( "Wrong JSON format - " .. tostring( json_data ), 2 )
         end
 
         local steam_response = json_data.response
@@ -1287,9 +1288,9 @@ do
             error( HTTPError( http_response.status, url ), 2 )
         end
 
-        local json_data = json_deserialize( http_response.body or "" )
-        if json_data == nil then
-            error( "Wrong JSON format - wrong response format", 2 )
+        local success, json_data = pcall( json_deserialize, http_response.body or "" )
+        if not success then
+            error( "Wrong JSON format - " .. tostring( json_data ), 2 )
         end
 
         local steam_response = json_data.response
