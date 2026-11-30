@@ -2,6 +2,9 @@
 local dreamwork_engine = dreamwork.engine
 if dreamwork_engine.timer ~= nil then return end
 
+---@class garrysmod.timer
+local glua_timer = dreamwork_engine.requireLibrary( "timer" )
+
 local dreamwork_getUpTime = dreamwork.getUpTime
 local engine_hook = dreamwork_engine.hook
 
@@ -25,13 +28,83 @@ local math_huge = math.huge
 
 local LUA_MENU = std.LUA_MENU
 
+local detour = dreamwork.detour
 
+
+--- [SHARED AND MENU]
 ---
 --- Named timers ticked by garry's mod `timer` or the `Think` hook.
 ---
 ---@class dreamwork.engine.timer
 local engine_timer = {}
 dreamwork_engine.timer = engine_timer
+
+do
+
+    --- Callbacks last passed to the native `timer` / `systimer` `Create` / `Adjust`.
+    ---
+    --- Cleared on `Remove`. Lets callers grab e.g. `__chttpThinkTimer` without
+    --- installing their own detours.
+    ---
+    ---@type table<string, function>
+    local native_callbacks = {}
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns the callback last given to the native timer library for `name`.
+    ---
+    --- Tracks `timer.Create` / `timer.Adjust` ( and `systimer` when present ).
+    --- `nil` if the name was never seen or was `Remove`d.
+    ---
+    --- ```lua
+    --- local pump = dreamwork.engine.timer.getNativeCallback( "__chttpThinkTimer" )
+    --- if pump ~= nil then
+    ---     pump()
+    --- end
+    --- ```
+    ---
+    ---@param name string The native timer identifier.
+    ---@return function | nil fn The callback, or `nil` if unknown.
+    ---@nodiscard
+    function engine_timer.getNativeCallback( name )
+        return native_callbacks[ name ]
+    end
+
+    ---@param name string
+    ---@param _delay number?
+    ---@param _repetitions integer?
+    ---@param fn function?
+    local function remember_callback( name, _delay, _repetitions, fn )
+        if fn ~= nil then
+            native_callbacks[ name ] = fn
+        end
+    end
+
+    ---@param name string
+    local function forget_callback( name )
+        native_callbacks[ name ] = nil
+    end
+
+    ---@param library table?
+    local function watch_native_timer( library )
+        if library == nil then return end
+
+        if library.Create ~= nil then
+            detour.before( remember_callback, library, "Create" )
+        end
+
+        if library.Adjust ~= nil then
+            detour.before( remember_callback, library, "Adjust" )
+        end
+
+        if library.Remove ~= nil then
+            detour.before( forget_callback, library, "Remove" )
+        end
+    end
+
+    watch_native_timer( glua_timer )
+
+end
 
 ---@type table<string, number>
 local intervals = {}
@@ -258,10 +331,10 @@ do
         frame = timers_tick
     end
 
-    local timer_api = systimer or timer
+    local timer_api = systimer or glua_timer
     if timer_api == nil then
         engine_hook.catch( "Think", "modules.engine.timer.think", frame )
-    else
+    elseif timer_api.Create ~= nil then
         timer_api.Create( dreamwork.Prefix .. "::Timers", 0, 0, frame )
     end
 
@@ -680,8 +753,6 @@ end
 
 do
 
-    ---@class garrysmod.timer
-    local glua_timer = dreamwork_engine.requireLibrary( "timer" )
     local timer_Simple = glua_timer.Simple
 
     if timer_Simple == nil then

@@ -85,7 +85,10 @@ local colors = {
     name = std.color.Scheme.dreamwork_info,
     value = std.color.Scheme.light_gray,
     description = std.color.Scheme.suva_gray,
-    error = std.color.Scheme.dreamwork_warn
+    error = std.color.Scheme.dreamwork_warn,
+    ok = std.color.Scheme.lightgreen,
+    warn = std.color.Scheme.yellow,
+    bad = std.color.Scheme.red
 }
 
 cli.colors = colors
@@ -275,6 +278,105 @@ do
     ---@param border_color dreamwork.std.Color? The color of the border, `cli.colors.description` if `nil`.
     function cli.printHeader( lines, title, color, border_color )
         cli.printBox( lines, title, color, border_color )
+        write( "\n" )
+    end
+
+    ---@class dreamwork.cli.BoxField
+    ---@field label string
+    ---@field value string
+    ---@field color dreamwork.std.Color? The value color, `cli.colors.value` if `nil`.
+
+    --- [SHARED AND MENU]
+    ---
+    --- Like `printBox`, but each line is `label: value` with separate colors (value wrapped as one unit).
+    ---
+    ---@param fields dreamwork.cli.BoxField[]
+    ---@param title string?
+    ---@param border_color dreamwork.std.Color?
+    function cli.printFieldBox( fields, title, border_color )
+        border_color = border_color or colors.description
+
+        ---@type string[]
+        local plain = {}
+
+        for index = 1, #fields, 1 do
+            local field = fields[ index ]
+            plain[ index ] = field.label .. ": " .. field.value
+        end
+
+        ---@type string[][]
+        local sections = {}
+
+        if title ~= nil and title ~= "" then
+            sections[ #sections + 1 ] = wrap( title, BOX_WIDTH )
+        end
+
+        ---@type string[]
+        local wrapped = {}
+
+        for index = 1, #plain do
+            wrap( plain[ index ], BOX_WIDTH, wrapped )
+        end
+
+        if #wrapped ~= 0 then
+            sections[ #sections + 1 ] = wrapped
+        end
+
+        if #sections == 0 then
+            return
+        end
+
+        local scheme = ascii_art.scheme
+        local box_lines = ascii_art.box( sections, nil, scheme )
+        local vertical = scheme.box_vertical
+        local vertical_prefix = vertical .. " "
+        local vertical_suffix = " " .. vertical .. "\n"
+
+        local title_lines = (title ~= nil and title ~= "") and (select( 2, wrap( title, BOX_WIDTH ) )) or 0
+        local body_index = 0
+
+        for index = 1, #box_lines, 1 do
+            local item = box_lines[ index ]
+
+            if item.kind == "text" then
+                body_index = body_index + 1
+
+                if body_index <= title_lines then
+                    write( vertical_prefix, border_color )
+                    write( item.content .. string_rep( " ", item.width - ascii_art.width( item.content ) ), colors.name )
+                    write( vertical_suffix, border_color )
+                else
+                    local field_index = body_index - title_lines
+                    local field = fields[ field_index ]
+
+                    if field ~= nil then
+                        local prefix = field.label .. ": "
+
+                        write( vertical_prefix, border_color )
+                        write( prefix, colors.description )
+                        write( field.value .. string_rep( " ", item.width - ascii_art.width( prefix .. field.value ) ), field.color or colors.value )
+                        write( vertical_suffix, border_color )
+                    else
+                        write( vertical_prefix, border_color )
+                        write( item.content .. string_rep( " ", item.width - ascii_art.width( item.content ) ), colors.value )
+                        write( vertical_suffix, border_color )
+                    end
+                end
+            else
+                write( item.text .. "\n", border_color )
+            end
+        end
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Prints a `printFieldBox` and adds a blank line after it.
+    ---
+    ---@param fields dreamwork.cli.BoxField[]
+    ---@param title string?
+    ---@param border_color dreamwork.std.Color?
+    function cli.printFieldHeader( fields, title, border_color )
+        cli.printFieldBox( fields, title, border_color )
         write( "\n" )
     end
 
@@ -1339,6 +1441,7 @@ end
 dreamwork_load( "modules/cli/commands/vfs.lua" )
 dreamwork_load( "modules/cli/commands/http.lua" )
 dreamwork_load( "modules/cli/commands/mcp.lua" )
+dreamwork_load( "modules/cli/commands/worklets.lua", false, LUA_SERVER )
 dreamwork_load( "modules/cli/commands/transport.lua", false, LUA_MENU )
 dreamwork_load( "modules/cli/commands/package.lua" )
 dreamwork_load( "modules/cli/commands/client.lua", false, LUA_MENU )

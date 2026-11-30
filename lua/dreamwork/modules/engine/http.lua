@@ -2,15 +2,22 @@
 local dreamwork_engine = dreamwork.engine
 local engine_nextTick = dreamwork_engine.nextTick
 
+local engine_timer = dreamwork_engine.timer
+local engine_hook = dreamwork_engine.hook
+
 local exceptions_call = dreamwork.exceptions.call
 local dreamwork_Logger = dreamwork.Logger
 
 local std = dreamwork.std
+local debug_fempty = std.debug.fempty
 
 local raw = std.raw
 local raw_type = raw.type
 
 local loadbinary = std.loadbinary
+
+---@class garrysmod.timer
+local glua_timer = dreamwork_engine.requireLibrary( "timer" )
 
 
 --- [SHARED AND MENU]
@@ -55,6 +62,22 @@ if loadbinary( "reqwest" ) then
 elseif loadbinary( "chttp" ) then
     client_fn = CHTTP
     client_name = "chttp"
+
+    -- CHTTP pumps from `__chttpThinkTimer`. Keep the timer (Exists stays true so
+    -- CHTTP does not recreate it), swap its fn for `debug.fempty`, and run the
+    -- real pump on Tick (menu imitates Tick every frame) under exceptions_call.
+    local CHTTP_TIMER = "__chttpThinkTimer"
+    local pump = engine_timer.getNativeCallback( CHTTP_TIMER )
+
+    if pump ~= nil then
+        glua_timer.Adjust( CHTTP_TIMER, 30, 0, debug_fempty )
+
+        engine_hook.catch( "Tick", "dreamwork.engine.http.chttp", function()
+            exceptions_call( pump )
+        end )
+
+        dreamwork_Logger:debug( "CHTTP `%s` redirected to Tick.", CHTTP_TIMER )
+    end
 elseif raw_type( HTTP ) == "function" then
     client_fn = HTTP
     client_name = "garrysmod"

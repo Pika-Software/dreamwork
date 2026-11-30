@@ -5,6 +5,7 @@ local engine_hook = dreamwork_engine.hook
 
 local vfs = dreamwork.vfs
 local vfs_isFile = vfs.isFile
+local vfs_readFile = vfs.readFile
 local vfs_watch = vfs.watch
 local vfs_unwatch = vfs.unwatch
 
@@ -22,6 +23,14 @@ local debug_fempty = debug.fempty
 
 local math = std.math
 local math_clamp = math.clamp
+
+local string = std.string
+local string_sub = string.sub
+local string_match = string.match
+local string_indexOf = string.indexOf
+local string_contains = string.contains
+local string_hasPrefix = string.hasPrefix
+local string_trimSpaces = string.trimSpaces
 
 local console = std.console
 local console_Command = console.Command
@@ -65,8 +74,23 @@ local LUA_MENU = std.LUA_MENU
 ---@field ticks_per_second number The measured number of ticks per second, averaged over half a second, the menu imitates a tick every frame.
 ---@field tick_count integer The id of the last processed tick, the menu counts imitated ticks.
 ---@field frame_count integer The number of the current frame, updated every frame, matches `FrameNumber` where it exists.
-local game = {}
+---@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
+---@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
+---@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
+---@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
+---@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
+---@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
+---@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
+---@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
+---@field DXVKVersion string | nil The DXVK version string parsed from `d3d9.dll`, `nil` if DXVK is not present or the version marker is missing.
+local game = std.game or {
+    DGVoodoo = false,
+    DXVK = false,
+    ReShade = false,
+}
+
 std.game = game
+
 
 --- [SHARED AND MENU]
 ---
@@ -75,6 +99,85 @@ std.game = game
 ---@return number uptime The uptime of the game in seconds.
 ---@nodiscard
 game.getUpTime = dreamwork.getUpTime
+
+if LUA_CLIENT or LUA_MENU then
+
+    ---@type garrysmod.render
+    local glua_render = dreamwork_engine.requireLibrary( "render" )
+
+    game.PixelShaders1 = (glua_render.SupportsPixelShaders_1_4 or debug_fempty)() == true
+    game.PixelShaders2 = (glua_render.SupportsPixelShaders_2_0 or debug_fempty)() == true
+    game.VertexShaders = (glua_render.SupportsVertexShaders_2_0 or debug_fempty)() == true
+
+    do
+
+        local directx_version = ((glua_render.GetDXLevel or debug_fempty)() or 80) * 0.1
+        game.DirectX = directx_version
+        game.HDR = directx_version >= 8
+
+    end
+
+    do
+
+        local executable_prefixes = {
+            "/bin/" .. std.SYSTEM_NAME .. "/",
+            "/bin/"
+        }
+
+        ---@param name string
+        ---@return string | nil
+        local function find_executable_file( name )
+            for i = 1, #executable_prefixes do
+                local path = executable_prefixes[ i ] .. name
+                if vfs_isFile( path ) then
+                    return path
+                end
+            end
+        end
+
+        ---@async
+        futures.run( function()
+            game.DGVoodoo = find_executable_file( "dgVoodoo.conf" ) ~= nil
+
+            ---@type string
+            local d3d9 = ""
+
+            local d3d9_path = find_executable_file( "d3d9.dll" )
+            if d3d9_path ~= nil then
+                d3d9 = vfs_readFile( d3d9_path )
+            end
+
+            game.ReShade = string_contains( d3d9, "reshade" )
+
+            ---@type string | nil
+            local dxvk_version
+
+            if string_contains( d3d9, "10DxvkDeviceEEEEUlPNS" ) then
+                game.DXVK = true
+
+                local marker = "\0DXVK: \0"
+
+                local marker_pos = string_indexOf( d3d9, marker )
+                if marker_pos > 0 then
+                    local start_pos = marker_pos + #marker
+                    local end_pos = string_indexOf( d3d9, "\0", start_pos )
+                    if end_pos > 0 then
+                        local raw = string_trimSpaces( string_sub( d3d9, start_pos, end_pos - 1 ) )
+                        if string_hasPrefix( raw, "v" ) then
+                            raw = string_sub( raw, 2 )
+                        end
+
+                        dxvk_version = string_match( raw, "^(%d+%.%d+%.?%d*)" ) or raw
+                    end
+                end
+            end
+
+            game.DXVKVersion = dxvk_version
+        end )
+
+    end
+
+end
 
 if LUA_CLIENT or LUA_SERVER then
 

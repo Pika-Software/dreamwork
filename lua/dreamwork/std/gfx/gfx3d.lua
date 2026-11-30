@@ -45,25 +45,8 @@ end
 --- It can also be used to draw some 3D client-side effects such as beams, boxes and spheres.
 ---
 ---@class dreamwork.std.gfx3d
----@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
----@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
----@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
----@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
----@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
 local gfx3d = std.gfx3d or {}
 std.gfx3d = gfx3d
-
-gfx3d.PixelShaders1 = (glua_render.SupportsPixelShaders_1_4 or debug_fempty)() == true
-gfx3d.PixelShaders2 = (glua_render.SupportsPixelShaders_2_0 or debug_fempty)() == true
-gfx3d.VertexShaders = (glua_render.SupportsVertexShaders_2_0 or debug_fempty)() == true
-
-do
-
-    local directx_version = ((glua_render.GetDXLevel or debug_fempty)() or 80) * 0.1
-    gfx3d.DirectX = directx_version
-    gfx3d.HDR = directx_version >= 8
-
-end
 
 ---@alias dreamwork.std.gfx3d.ModelFlags
 ---| 1 STUDIO_RENDER # The current render is for opaque renderables only.
