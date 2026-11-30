@@ -49,8 +49,8 @@ local math_max = math.max
 local math_floor = math.floor
 
 local json = std.json
+local json_query = json.query
 local json_serialize = json.serialize
-local json_deserialize = json.deserialize
 
 local pcall = std.pcall
 local tostring = std.tostring
@@ -551,11 +551,9 @@ end
 ---@param realm string
 local function collect_payload( request_id, payload, realm )
     if string_find( payload, "\"errors\":", 1, true ) ~= nil then
-        local ok, batch = pcall( json_deserialize, payload )
-        if ok and raw_type( batch ) == "table" and raw_type( batch.errors ) == "table" then
-            ---@type dreamwork.mcp.ErrorEntry[]
-            ---@diagnostic disable-next-line: assign-type-mismatch
-            local entries = batch.errors
+        local ok, entries = pcall( json_query, payload, ".errors" )
+        if ok and raw_type( entries ) == "table" then
+            ---@cast entries dreamwork.mcp.ErrorEntry[]
             for index = 1, #entries, 1 do
                 local value = entries[ index ]
                 if raw_type( value ) == "table" then

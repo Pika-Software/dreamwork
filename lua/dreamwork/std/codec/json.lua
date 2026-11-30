@@ -663,3 +663,286 @@ function json.serialize( tbl, prettify, max_depth )
     local buffer = {}
     return table_concat( buffer, "", 1, serializeValue( buffer, 0, tbl, 0, max_depth or MAX_DEPTH, prettify == true ) )
 end
+
+--- Compiles a jq-style path into a list of steps: strings are object keys, integers are 0-based array indices (negative counts from the end).
+---
+---@param path string
+---@return ( string | integer )[] steps
+---@return integer step_count
+local function compilePath( path )
+    local steps, step_count = {}, 0
+    if path == "." then
+        return steps, step_count
+    end
+
+    local position, path_length = 1, #path
+
+    ::json_path_step::
+
+    if position <= path_length then
+        local key, stop = string_match( path, "^%.([%a_][%w_]*)()", position )
+        if key == nil then
+            key, stop = string_match( path, "^%.?%[(%-?%d+)%]()", position )
+            key = key and raw_tonumber( key, 10 )
+        end
+
+        if key == nil then
+            local quote_start = string_match( path, "^%.?%[()\"", position )
+            if quote_start ~= nil then
+                key, stop = parseString( path, quote_start )
+                stop = string_byte( path, stop ) == 0x5D and stop + 1 or nil
+            end
+        end
+
+        if stop == nil then
+            error( DecodeError( "invalid path", position ), 3 )
+        end
+
+        step_count = step_count + 1
+        steps[ step_count ] = key
+        position = stop
+        goto json_path_step
+    end
+
+    return steps, step_count
+end
+
+--- Moves past a string without decoding it, `position` points after the opening quote.
+---
+---@param json_str string
+---@param position integer
+---@return integer position The position after the closing quote.
+local function skipString( json_str, position )
+    ::json_skip_string::
+
+    local stop = string_find( json_str, "[\"\\]", position )
+    if stop == nil then
+        error( DecodeError( "unterminated string", #json_str + 1 ), 4 )
+    end
+
+    if string_byte( json_str, stop ) == 0x5C then
+        position = stop + 2
+        goto json_skip_string
+    end
+
+    return stop + 1
+end
+
+--- Moves past a value without decoding or validating it, only strings and brackets are tracked.
+---
+---@param json_str string
+---@param position integer
+---@return integer position The position after the value.
+local function skipValue( json_str, position )
+    local start = string_find( json_str, "[^ \t\r\n]", position )
+    if start == nil then
+        error( DecodeError( "unexpected end of input", #json_str + 1 ), 3 )
+    end
+
+    local uint8 = string_byte( json_str, start )
+
+    if uint8 == 0x22 then
+        return skipString( json_str, start + 1 )
+    end
+
+    if uint8 ~= 0x7B and uint8 ~= 0x5B then
+        return string_find( json_str, "[,}%] \t\r\n]", start ) or #json_str + 1
+    end
+
+    -- byte loop: compiled by the JIT, pattern calls are not
+    local depth, in_string = 1, false
+
+    for index = start + 1, #json_str do
+        uint8 = string_byte( json_str, index )
+
+        if in_string then
+            if uint8 == 0x22 then
+                -- count the backslashes before the quote
+                local backslash = index - 1
+                while string_byte( json_str, backslash ) == 0x5C do
+                    backslash = backslash - 1
+                end
+
+                in_string = (index - backslash) % 2 == 0
+            end
+        elseif uint8 == 0x22 then
+            in_string = true
+        elseif uint8 == 0x7B or uint8 == 0x5B then
+            depth = depth + 1
+        elseif uint8 == 0x7D or uint8 == 0x5D then
+            depth = depth - 1
+            if depth == 0 then
+                return index + 1
+            end
+        end
+    end
+
+    error( DecodeError( "unterminated container", start ), 3 )
+end
+
+--- Moves past the next comma, `position` points after a value.
+---
+---@param json_str string
+---@param position integer
+---@return integer | nil position The position after the comma, or `nil` at the end of the container.
+local function nextItem( json_str, position )
+    local separator = string_find( json_str, "[^ \t\r\n]", position )
+    if separator == nil or string_byte( json_str, separator ) ~= 0x2C then
+        return nil
+    end
+
+    return separator + 1
+end
+
+--- Finds the value of `key` in the object starting at `position`.
+---
+---@param json_str string
+---@param position integer
+---@param key string
+---@return integer | nil position The position of the member value, or `nil` if there is no such member.
+local function findMember( json_str, position, key )
+    local start = string_find( json_str, "[^ \t\r\n]", position )
+    if start == nil or string_byte( json_str, start ) ~= 0x7B then
+        return nil
+    end
+
+    position = start + 1
+
+    ::json_query_member::
+
+    local key_start = string_find( json_str, "[^ \t\r\n]", position )
+    if key_start == nil or string_byte( json_str, key_start ) ~= 0x22 then
+        return nil
+    end
+
+    local member_key
+    member_key, position = parseString( json_str, key_start )
+
+    local colon = string_find( json_str, "[^ \t\r\n]", position )
+    if colon == nil or string_byte( json_str, colon ) ~= 0x3A then
+        error( DecodeError( "expected ':'", colon or #json_str + 1 ), 3 )
+    end
+
+    if member_key == key then
+        return colon + 1
+    end
+
+    local next_position = nextItem( json_str, skipValue( json_str, colon + 1 ) )
+    if next_position == nil then
+        return nil
+    end
+
+    position = next_position
+    goto json_query_member
+end
+
+--- Finds the element at 0-based `index` (negative counts from the end) in the array starting at `position`.
+---
+---@param json_str string
+---@param position integer
+---@param index integer
+---@return integer | nil position The position of the element, or `nil` if the index is out of range.
+local function findElement( json_str, position, index )
+    local start = string_find( json_str, "[^ \t\r\n]", position )
+    if start == nil or string_byte( json_str, start ) ~= 0x5B then
+        return nil
+    end
+
+    local first = string_find( json_str, "[^ \t\r\n]", start + 1 )
+    if first == nil or string_byte( json_str, first ) == 0x5D then
+        return nil
+    end
+
+    position = start + 1
+
+    if index < 0 then
+        -- ring of the last `-index` element positions
+        local ring, ring_size, count = {}, -index, 0
+
+        ::json_query_tail::
+
+        ring[ count % ring_size + 1 ] = position
+        count = count + 1
+
+        local next_position = nextItem( json_str, skipValue( json_str, position ) )
+        if next_position ~= nil then
+            position = next_position
+            goto json_query_tail
+        end
+
+        if count < ring_size then
+            return nil
+        end
+
+        return ring[ count % ring_size + 1 ]
+    end
+
+    ::json_query_element::
+
+    if index == 0 then
+        return position
+    end
+
+    local next_position = nextItem( json_str, skipValue( json_str, position ) )
+    if next_position == nil then
+        return nil
+    end
+
+    position = next_position
+    index = index - 1
+    goto json_query_element
+end
+
+--- [SHARED AND MENU]
+---
+--- Decodes only the value at `path` from a JSON string, without converting the rest of the document.
+---
+--- `path` is a jq-style path: `.` (the root), `.name`, `["any key"]` and `[index]` steps, optionally prefixed with `.` (`.items[0]`, `.["a b"].c`, `.[-1]`).
+---
+--- Indices are 0-based like in jq, negative indices count from the end.
+---
+--- Returns `nil` if the path does not exist (missing key, index out of range, stepping into a non-container), JSON `null` becomes `std.null`.
+---
+--- The query is lazy: values before the target are skipped without validation and parsing stops after the target,
+--- so malformed JSON outside the target value is not always reported. Use `json.decode` to validate a whole document.
+---
+--- ```lua
+--- print( json.query( '{"players":[{"name":"a"},{"name":"b"}]}', ".players[-1].name" ) ) -- b
+--- ```
+---
+--- Raises a `DecodeError` on a malformed path or malformed JSON along the path.
+---
+---@see dreamwork.std.json.decode for the whole document.
+---
+---@param json_str string The JSON string to query.
+---@param path string The jq-style path, for example `.a.b[0]`.
+---@return dreamwork.std.json.Value | nil json_value The value at `path`, or `nil` if it does not exist.
+function json.query( json_str, path )
+    local steps, step_count = compilePath( path )
+
+    local uint8_1, uint8_2, uint8_3 = string_byte( json_str, 1, 3 )
+    local position = (uint8_1 == 0xEF and uint8_2 == 0xBB and uint8_3 == 0xBF) and 4 or 1 -- skip UTF-8 BOM
+
+    for step = 1, step_count, 1 do
+        local key = steps[ step ]
+
+        ---@type integer | nil
+        local next_position
+
+        if raw_type( key ) == "string" then
+            ---@cast key string
+            next_position = findMember( json_str, position, key )
+        else
+            ---@cast key integer
+            next_position = findElement( json_str, position, key )
+        end
+
+        if next_position == nil then
+            return nil
+        end
+
+        position = next_position
+    end
+
+    return (parseValue( json_str, position, 1, MAX_DEPTH ))
+end

@@ -5,6 +5,7 @@ local http = std.http
 local http_request = http.client.request
 
 local json = std.json
+local json_query = json.query
 local json_deserialize = json.deserialize
 
 local base64 = std.base64
@@ -32,6 +33,7 @@ local console_Variable = console.Variable
 
 local error = std.error
 local pairs = std.pairs
+local pcall = std.pcall
 local tostring = std.tostring
 
 local URL = std.URL
@@ -209,9 +211,10 @@ github.request = request
 local function failure( result, pathname )
     local message = ""
 
-    local data = json_deserialize( result.body or "" )
-    if data ~= nil and data.message ~= nil then
-        message = ": " .. tostring( data.message )
+    -- error bodies can be HTML or empty (proxies, outages), so a missing or broken message is not an error
+    local success, error_message = pcall( json_query, result.body or "", ".message" )
+    if success and error_message ~= nil then
+        message = ": " .. tostring( error_message )
     end
 
     return "failed to fetch data from Github API (" .. tostring( result.status ) .. ") (" .. tostring( pathname ) .. ")" .. message

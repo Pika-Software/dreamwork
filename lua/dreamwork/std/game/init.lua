@@ -26,7 +26,6 @@ local math_clamp = math.clamp
 
 local string = std.string
 local string_sub = string.sub
-local string_match = string.match
 local string_indexOf = string.indexOf
 local string_contains = string.contains
 local string_hasPrefix = string.hasPrefix
@@ -82,11 +81,11 @@ local LUA_MENU = std.LUA_MENU
 ---@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
 ---@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
 ---@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
----@field DXVKVersion string | nil The DXVK version string parsed from `d3d9.dll`, `nil` if DXVK is not present or the version marker is missing.
+---@field DXVKVersion string | nil The DXVK version string from `d3d9.dll` (e.g. `"3.2"` or `"2.7.1-509-g1676dcaf342a9b1"`), `nil` if DXVK is not present or the version marker is missing.
 local game = std.game or {
     DGVoodoo = false,
     DXVK = false,
-    ReShade = false,
+    ReShade = false
 }
 
 std.game = game
@@ -152,9 +151,10 @@ if LUA_CLIENT or LUA_MENU then
             ---@type string | nil
             local dxvk_version
 
-            if string_contains( d3d9, "10DxvkDeviceEEEEUlPNS" ) then
-                game.DXVK = true
+            local is_dxvk = string_contains( d3d9, "10DxvkDeviceEEEEUlPNS" )
+            game.DXVK = is_dxvk
 
+            if is_dxvk then
                 local marker = "\0DXVK: \0"
 
                 local marker_pos = string_indexOf( d3d9, marker )
@@ -167,7 +167,8 @@ if LUA_CLIENT or LUA_MENU then
                             raw = string_sub( raw, 2 )
                         end
 
-                        dxvk_version = string_match( raw, "^(%d+%.%d+%.?%d*)" ) or raw
+                        -- keep git-describe suffixes from Proton builds (e.g. `2.7.1-509-g…`)
+                        dxvk_version = raw
                     end
                 end
             end
