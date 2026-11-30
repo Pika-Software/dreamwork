@@ -15,6 +15,15 @@
 ---@field ticks_per_second number The measured number of ticks per second, averaged over half a second, the menu imitates a tick every frame.
 ---@field tick_count integer The id of the last processed tick, the menu counts imitated ticks.
 ---@field frame_count integer The number of the current frame, updated every frame, matches `FrameNumber` where it exists.
+---@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
+---@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
+---@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
+---@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
+---@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
+---@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
+---@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
+---@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
+---@field DXVKVersion string | nil The DXVK version string parsed from `d3d9.dll`, `nil` if DXVK is not present or the version marker is missing.
 game = {}
 
 --- [SHARED AND MENU]

@@ -314,6 +314,14 @@ Request.cache_ttl = nil
 Request.etag = false
 
 ---
+--- The largest body in bytes stored for ETag caching, larger ones are not stored.
+---
+--- Defaults to the `dreamwork_http_cache_size` console variable (`50` KB), for big downloads like `.wasm` modules.
+---
+---@type integer | nil
+Request.etag_size = nil
+
+---
 --- The credentials sent as the `Authorization` header, unless it is already in `headers`.
 ---
 ---@type http.Auth | nil

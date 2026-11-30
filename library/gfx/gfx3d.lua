@@ -7,11 +7,6 @@
 --- It can also be used to draw some 3D client-side effects such as beams, boxes and spheres.
 ---
 ---@class gfx3d
----@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
----@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
----@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
----@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
----@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
 gfx3d = {}
 
 ---@alias gfx3d.ModelFlags
