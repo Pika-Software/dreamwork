@@ -23,7 +23,7 @@
 ---@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
 ---@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
 ---@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
----@field DXVKVersion string | nil The DXVK version string parsed from `d3d9.dll`, `nil` if DXVK is not present or the version marker is missing.
+---@field DXVKVersion string | nil The DXVK version string from `d3d9.dll` (e.g. `"3.2"` or `"2.7.1-509-g1676dcaf342a9b1"`), `nil` if DXVK is not present or the version marker is missing.
 game = {}
 
 --- [SHARED AND MENU]

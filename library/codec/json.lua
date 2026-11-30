@@ -93,3 +93,29 @@ function json.encode(value, prettify, max_depth) end
 ---@return string json_str The JSON string.
 ---@nodiscard
 function json.serialize(tbl, prettify, max_depth) end
+
+--- [SHARED AND MENU]
+---
+--- Decodes only the value at `path` from a JSON string, without converting the rest of the document.
+---
+--- `path` is a jq-style path: `.` (the root), `.name`, `["any key"]` and `[index]` steps, optionally prefixed with `.` (`.items[0]`, `.["a b"].c`, `.[-1]`).
+---
+--- Indices are 0-based like in jq, negative indices count from the end.
+---
+--- Returns `nil` if the path does not exist (missing key, index out of range, stepping into a non-container), JSON `null` becomes `null`.
+---
+--- The query is lazy: values before the target are skipped without validation and parsing stops after the target,
+--- so malformed JSON outside the target value is not always reported. Use `json.decode` to validate a whole document.
+---
+--- ```lua
+--- print( json.query( '{"players":[{"name":"a"},{"name":"b"}]}', ".players[-1].name" ) ) -- b
+--- ```
+---
+--- Raises a `DecodeError` on a malformed path or malformed JSON along the path.
+---
+---@see json.decode for the whole document.
+---
+---@param json_str string The JSON string to query.
+---@param path string The jq-style path, for example `.a.b[0]`.
+---@return json.Value | nil json_value The value at `path`, or `nil` if it does not exist.
+function json.query(json_str, path) end
