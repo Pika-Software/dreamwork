@@ -13,7 +13,7 @@ game_group:settings( {
     settings = {
         {
             name = "difficulty",
-            variable = dreamwork.selectVariableName( "game_difficulty" ),
+            variable = "game_difficulty",
             type = "integer"
         }
     }

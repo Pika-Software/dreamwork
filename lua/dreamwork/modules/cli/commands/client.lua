@@ -13,7 +13,7 @@ client_group:settings( {
     settings = {
         {
             name = "timeout",
-            variable = dreamwork.selectVariableName( "client_timeout" ),
+            variable = "client_timeout",
             type = "number"
         }
     }

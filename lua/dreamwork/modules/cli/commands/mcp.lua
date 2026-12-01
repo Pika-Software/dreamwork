@@ -266,19 +266,19 @@ local settings = {}
 if LUA_HOST then
     settings[ #settings + 1 ] = {
         name = "enabled",
-        variable = ENABLED_VARIABLE,
+        variable = "mcp_enabled",
         type = "toggle"
     }
 
     settings[ #settings + 1 ] = {
         name = "host",
-        variable = HOST_VARIABLE,
+        variable = "mcp_host",
         type = "string"
     }
 
     settings[ #settings + 1 ] = {
         name = "port",
-        variable = PORT_VARIABLE,
+        variable = "mcp_port",
         type = "integer"
     }
 end
@@ -286,13 +286,13 @@ end
 if LUA_CLIENT then
     settings[ #settings + 1 ] = {
         name = "allow_exec",
-        variable = ALLOW_EXEC_VARIABLE,
+        variable = "mcp_allow_exec",
         type = "boolean"
     }
 
     settings[ #settings + 1 ] = {
         name = "allow_capture",
-        variable = ALLOW_CAPTURE_VARIABLE,
+        variable = "mcp_allow_capture",
         type = "boolean"
     }
 end

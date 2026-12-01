@@ -1034,7 +1034,7 @@ do
     ---
     ---@class dreamwork.cli.Setting
     ---@field name string The name typed in the command.
-    ---@field variable string The name of the console variable.
+    ---@field variable string The short name of the console variable, `dreamwork.selectVariableName` adds the prefix when the command is created.
     ---@field type dreamwork.cli.Setting.Type The type of the value, `toggle` is `true`, `false` or `nil` kept in a string variable as `"1"`, `"0"` or `""`.
     ---@field secret? boolean If `true`, the value is never printed.
     ---@field choices? string[] The values a `string` setting accepts, any string if `nil`, used for completion too.
@@ -1216,6 +1216,7 @@ do
     ---@protected
     function Settings:__init( path_to, options )
         local list = options.settings
+        local selectVariableName = dreamwork.selectVariableName
 
         ---@type string[]
         local names = {}
@@ -1226,6 +1227,7 @@ do
         for index = 1, #list, 1 do
             local setting = list[ index ]
             local setting_name = setting.name
+            setting.variable = selectVariableName( setting.variable )
 
             names[ index ] = setting_name
             by_name[ setting_name ] = setting

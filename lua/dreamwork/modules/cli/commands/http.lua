@@ -36,42 +36,42 @@ http_group:settings( {
     settings = {
         {
             name = "timeout",
-            variable = "dreamwork_http_timeout",
+            variable = "http_timeout",
             type = "number"
         },
         {
             name = "timeout_grace",
-            variable = "dreamwork_http_timeout_grace",
+            variable = "http_timeout_grace",
             type = "number"
         },
         {
             name = "cache_ttl",
-            variable = "dreamwork_http_cache_ttl",
+            variable = "http_cache_ttl",
             type = "number"
         },
         {
             name = "cache_entries",
-            variable = "dreamwork_http_cache_entries",
+            variable = "http_cache_entries",
             type = "integer"
         },
         {
             name = "max_redirects",
-            variable = "dreamwork_http_max_redirects",
+            variable = "http_max_redirects",
             type = "integer"
         },
         {
             name = "cache_size",
-            variable = "dreamwork_http_cache_size",
+            variable = "http_cache_size",
             type = "integer"
         },
         {
             name = "cache_total_size",
-            variable = "dreamwork_http_cache_total_size",
+            variable = "http_cache_total_size",
             type = "integer"
         },
         {
-            name = "cache_lifetime",
-            variable = "dreamwork_http_cache_lifetime",
+            name = "github_cache_size",
+            variable = "github_cache_size",
             type = "integer"
         }
     }

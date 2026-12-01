@@ -13,13 +13,13 @@ local transport_group = dreamwork_cli.group( "transport", "File transport from t
 local settings = {
     {
         name = "type",
-        variable = "dreamwork_transport",
+        variable = "transport",
         type = "string",
         choices = { "network", "http", "static" }
     },
     {
         name = "http_connections",
-        variable = "dreamwork_transport_http_connections",
+        variable = "transport_http_connections",
         type = "integer"
     }
 }
@@ -27,32 +27,32 @@ local settings = {
 if std.LUA_SERVER then
     settings[ 3 ] = {
         name = "http_port",
-        variable = "dreamwork_transport_http_port",
+        variable = "transport_http_port",
         type = "integer"
     }
 
     settings[ 4 ] = {
         name = "http_url",
-        variable = "dreamwork_transport_http_url",
+        variable = "transport_http_url",
         type = "string"
     }
 
     settings[ 5 ] = {
         name = "http_whitelist",
-        variable = "dreamwork_transport_http_whitelist",
+        variable = "transport_http_whitelist",
         type = "boolean"
     }
 
     settings[ 6 ] = {
         name = "compression",
-        variable = "dreamwork_transport_compression",
+        variable = "transport_compression",
         type = "string",
         choices = { "auto", "lzma", "deflate", "gzip", "none" }
     }
 
     settings[ 7 ] = {
         name = "segment_size",
-        variable = "dreamwork_transport_segment_size",
+        variable = "transport_segment_size",
         type = "integer"
     }
 end
