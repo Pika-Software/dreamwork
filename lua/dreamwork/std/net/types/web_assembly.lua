@@ -54,24 +54,24 @@ local ValueError = std.ValueError
 --- [CLIENT AND MENU]
 ---
 --- An error raised by the WebAssembly runtime (compile / link / trap / bad export access)
---- or by a request to a closed or collected `WASM` instance.
+--- or by a request to a closed or collected `WebAssembly` instance.
 ---
----@class dreamwork.std.WASMError : dreamwork.std.Error
----@field __class dreamwork.std.WASMErrorClass
+---@class dreamwork.std.WebAssemblyError : dreamwork.std.Error
+---@field __class dreamwork.std.WebAssemblyErrorClass
 ---@field __parent dreamwork.std.Error
 ---@field message string | nil The error message reported by the browser.
-local WASMError = class.base( "WASMError", false, std.Error )
+local WebAssemblyError = class.base( "WebAssemblyError", false, std.Error )
 
 --- [CLIENT AND MENU]
 ---
---- The class used to create new `WASMError` instances.
+--- The class used to create new `WebAssemblyError` instances.
 ---
----@class dreamwork.std.WASMErrorClass : dreamwork.std.WASMError, dreamwork.std.ErrorClass
----@field __base dreamwork.std.WASMError
+---@class dreamwork.std.WebAssemblyErrorClass : dreamwork.std.WebAssemblyError, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.WebAssemblyError
 ---@field __parent dreamwork.std.ErrorClass
----@overload fun( message: ( string | nil ) ): dreamwork.std.WASMError
-local WASMErrorClass = class.create( WASMError )
-std.WASMError = WASMErrorClass
+---@overload fun( message: ( string | nil ) ): dreamwork.std.WebAssemblyError
+local WebAssemblyErrorClass = class.create( WebAssemblyError )
+std.WebAssemblyError = WebAssemblyErrorClass
 
 
 --- Browser side of the runtime: loads one module per page and answers requests through `dwasm.*`.
@@ -144,7 +144,7 @@ set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.
 </script></head><body></body></html>]]
 
 
----@alias dreamwork.std.WASM.ValueType
+---@alias dreamwork.std.WebAssembly.ValueType
 ---| "i32"
 ---| "i64" # Arrives in Lua as `BigInteger`; accepts `BigInteger`, integers or decimal strings.
 ---| "f32"
@@ -160,64 +160,64 @@ set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.
 --- `params` / `results` are present for functions when the module type section could be parsed,
 --- never for `Module` functions of an Emscripten glue.
 ---
----@class dreamwork.std.WASM.Export
+---@class dreamwork.std.WebAssembly.Export
 ---@field name string The export name.
 ---@field kind "function" | "memory" | "global" | "table" The export kind.
----@field params dreamwork.std.WASM.ValueType[] | nil Function parameter types.
----@field results dreamwork.std.WASM.ValueType[] | nil Function result types.
+---@field params dreamwork.std.WebAssembly.ValueType[] | nil Function parameter types.
+---@field results dreamwork.std.WebAssembly.ValueType[] | nil Function result types.
 
 --- Lua side of an import: a Lua function (fire-and-forget, JS receives `undefined`)
 --- or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
 ---
----@alias dreamwork.std.WASM.Import fun( ...: any ) | string
+---@alias dreamwork.std.WebAssembly.Import fun( ...: any ) | string
 
----@alias dreamwork.std.WASM.Imports table<string, table<string, dreamwork.std.WASM.Import>>
+---@alias dreamwork.std.WebAssembly.Imports table<string, table<string, dreamwork.std.WebAssembly.Import>>
 
----@alias dreamwork.std.WASM.Decoder fun( values: any[] ): any
+---@alias dreamwork.std.WebAssembly.Decoder fun( values: any[] ): any
 
 --- Live instances by id, bridge callbacks resolve their owner through it so the
---- `WebClient` (kept alive by the engine panel) never holds the `WASM` object strongly.
+--- `WebClient` (kept alive by the engine panel) never holds the `WebAssembly` object strongly.
 ---
----@type table<integer, dreamwork.std.WASM>
+---@type table<integer, dreamwork.std.WebAssembly>
 local instances = {}
 gc_setTableRules( instances, false, true )
 
 ---@type integer
 local instance_count = 0
 
----@type table<dreamwork.std.WASM, dreamwork.std.WebClient>
+---@type table<dreamwork.std.WebAssembly, dreamwork.std.WebClient>
 local clients = {}
 gc_setTableRules( clients, true, false )
 
----@type table<dreamwork.std.WASM, dreamwork.std.Future>
+---@type table<dreamwork.std.WebAssembly, dreamwork.std.Future>
 local loads = {}
 gc_setTableRules( loads, true, false )
 
----@type table<dreamwork.std.WASM, dreamwork.std.WASM.Export[]>
+---@type table<dreamwork.std.WebAssembly, dreamwork.std.WebAssembly.Export[]>
 local export_lists = {}
 gc_setTableRules( export_lists, true, false )
 
----@type table<dreamwork.std.WASM, table<string, dreamwork.std.WASM.Export>>
+---@type table<dreamwork.std.WebAssembly, table<string, dreamwork.std.WebAssembly.Export>>
 local export_maps = {}
 gc_setTableRules( export_maps, true, false )
 
----@type table<dreamwork.std.WASM, dreamwork.std.WASM.Imports>
+---@type table<dreamwork.std.WebAssembly, dreamwork.std.WebAssembly.Imports>
 local import_tables = {}
 gc_setTableRules( import_tables, true, false )
 
----@type table<dreamwork.std.WASM, table<integer, dreamwork.std.Future>>
+---@type table<dreamwork.std.WebAssembly, table<integer, dreamwork.std.Future>>
 local pending_futures = {}
 gc_setTableRules( pending_futures, true, false )
 
----@type table<dreamwork.std.WASM, table<integer, dreamwork.std.WASM.Decoder>>
+---@type table<dreamwork.std.WebAssembly, table<integer, dreamwork.std.WebAssembly.Decoder>>
 local pending_decoders = {}
 gc_setTableRules( pending_decoders, true, false )
 
----@type table<dreamwork.std.WASM, integer>
+---@type table<dreamwork.std.WebAssembly, integer>
 local request_counts = {}
 gc_setTableRules( request_counts, true, false )
 
----@type table<dreamwork.std.WASM, table>
+---@type table<dreamwork.std.WebAssembly, table>
 local export_proxies = {}
 gc_setTableRules( export_proxies, true, false )
 
@@ -289,7 +289,7 @@ local function encode_value( value )
         return json_encode( value )
     end
 
-    error( ValueError( value, "WASM values must be numbers, BigIntegers, strings, booleans or nil" ), 2 )
+    error( ValueError( value, "WebAssembly values must be numbers, BigIntegers, strings, booleans or nil" ), 2 )
 end
 
 --- Encodes the export name and call arguments as `__dw.call` arguments.
@@ -342,13 +342,13 @@ end
 
 --- Fails every pending request (and the load) of `wasm` with `message`.
 ---
----@param wasm dreamwork.std.WASM
+---@param wasm dreamwork.std.WebAssembly
 ---@param message string
 local function fail_all( wasm, message )
     local load = loads[ wasm ]
     if load ~= nil and load:isPending() then
         ---@diagnostic disable-next-line: param-type-mismatch
-        load:setError( message, WASMErrorClass )
+        load:setError( message, WebAssemblyErrorClass )
     end
 
     local futures = pending_futures[ wasm ]
@@ -360,14 +360,14 @@ local function fail_all( wasm, message )
     for _, future in raw_pairs( futures ) do
         if future:isPending() then
             ---@diagnostic disable-next-line: param-type-mismatch
-            future:setError( message, WASMErrorClass )
+            future:setError( message, WebAssemblyErrorClass )
         end
     end
 end
 
 --- Returns `true` while the hosting client of `wasm` is alive.
 ---
----@param wasm dreamwork.std.WASM
+---@param wasm dreamwork.std.WebAssembly
 ---@return boolean
 local function is_alive( wasm )
     local client = clients[ wasm ]
@@ -376,11 +376,11 @@ end
 
 --- Returns the live client of `wasm`; throws when closed.
 ---
----@param wasm dreamwork.std.WASM
+---@param wasm dreamwork.std.WebAssembly
 ---@return dreamwork.std.WebClient
 local function require_client( wasm )
     if not is_alive( wasm ) then
-        error( WASMErrorClass( "WASM instance is closed" ), 2 )
+        error( WebAssemblyErrorClass( "WebAssembly instance is closed" ), 2 )
     end
 
     return clients[ wasm ]
@@ -388,8 +388,8 @@ end
 
 --- Sends `__dw.<method>( id, <arguments> )` to the page and returns the reply future.
 ---
----@param wasm dreamwork.std.WASM
----@param decoder dreamwork.std.WASM.Decoder
+---@param wasm dreamwork.std.WebAssembly
+---@param decoder dreamwork.std.WebAssembly.Decoder
 ---@param method string
 ---@param arguments string Already encoded JS arguments, after the request id.
 ---@return dreamwork.std.Future<any>
@@ -447,11 +447,11 @@ exceptions_hide( encode_value, encode_call, require_client, request )
 --- for the MVP feature set (+ sign-ext, non-trapping float-to-int, bulk memory, mutable globals),
 --- a compile error names the missing feature.
 ---
----@class dreamwork.std.WASM : dreamwork.std.Object
----@field __class dreamwork.std.WASMClass
+---@class dreamwork.std.WebAssembly : dreamwork.std.Object
+---@field __class dreamwork.std.WebAssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Async callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
 ---@field client ( dreamwork.std.WebClient | nil ) The hosting `WebClient`, `nil` once closed.
-local WASM = class.base( "WASM", true, nil )
+local WebAssembly = class.base( "WebAssembly", true, nil )
 
 ---@type table<string, function>
 local exports_metatable = {}
@@ -465,7 +465,7 @@ function exports_metatable.__index( proxy, name )
     local fn = function( ... )
         local wasm = holder[ 1 ]
         if wasm == nil then
-            error( WASMErrorClass( "WASM instance was collected" ), 2 )
+            error( WebAssemblyErrorClass( "WebAssembly instance was collected" ), 2 )
         end
 
         return wasm:call( name, ... )
@@ -478,7 +478,7 @@ end
 ---@param key string
 ---@return any
 ---@protected
-function WASM:__index( key )
+function WebAssembly:__index( key )
     if key == "exports" then
         local proxy = export_proxies[ self ]
         if proxy == nil then
@@ -501,12 +501,12 @@ function WASM:__index( key )
         return nil
     end
 
-    return raw_index( WASM, key )
+    return raw_index( WebAssembly, key )
 end
 
 ---@return string
 ---@protected
-function WASM:__represent()
+function WebAssembly:__represent()
     local load = loads[ self ]
 
     local status
@@ -524,9 +524,9 @@ function WASM:__represent()
 end
 
 ---@param binary string The raw `.wasm` module bytes, `""` for a `-sSINGLE_FILE` Emscripten glue.
----@param imports ( dreamwork.std.WASM.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
+---@param imports ( dreamwork.std.WebAssembly.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
 ---@protected
-function WASM:__init( binary, imports )
+function WebAssembly:__init( binary, imports )
     ---@type table<string, table<string, boolean | string>>
     local spec = {}
 
@@ -537,11 +537,11 @@ function WASM:__init( binary, imports )
         ---@cast imports string
         glue, imports = imports, nil
     elseif imports ~= nil then
-        ---@cast imports dreamwork.std.WASM.Imports
+        ---@cast imports dreamwork.std.WebAssembly.Imports
 
         for module_name, entries in raw_pairs( imports ) do
             if not (raw_type( module_name ) == "string" and raw_type( entries ) == "table") then
-                error( ValueError( module_name, "WASM import modules must map names to tables" ), 4 )
+                error( ValueError( module_name, "WebAssembly import modules must map names to tables" ), 4 )
             end
 
             local module_spec = {}
@@ -580,9 +580,9 @@ function WASM:__init( binary, imports )
 
         local list = json_deserialize( exports_json )
 
-        ---@cast list dreamwork.std.WASM.Export[]
+        ---@cast list dreamwork.std.WebAssembly.Export[]
 
-        ---@type table<string, dreamwork.std.WASM.Export>
+        ---@type table<string, dreamwork.std.WebAssembly.Export>
         local map = {}
 
         for i = 1, #list, 1 do
@@ -606,7 +606,7 @@ function WASM:__init( binary, imports )
         local load = loads[ wasm ]
         if load:isPending() then
             ---@diagnostic disable-next-line: param-type-mismatch
-            load:setError( message, WASMErrorClass )
+            load:setError( message, WebAssemblyErrorClass )
         end
     end )
 
@@ -630,7 +630,7 @@ function WASM:__init( binary, imports )
             future:setResult( decoder( (decode_values( payload )) ) )
         else
             ---@diagnostic disable-next-line: param-type-mismatch
-            future:setError( payload, WASMErrorClass )
+            future:setError( payload, WebAssemblyErrorClass )
         end
     end )
 
@@ -651,16 +651,21 @@ function WASM:__init( binary, imports )
     client:attach( "destroy", function()
         local wasm = instances[ uid ]
         if wasm ~= nil then
-            fail_all( wasm, "WASM instance was closed" )
+            fail_all( wasm, "WebAssembly instance was closed" )
         end
     end )
 
     client.html = RUNTIME_HTML
-    client:run( string_format( "__dw.load(%s,%s,%s)", json_encode( base64_encode( binary ) ), json_serialize( spec ), glue == nil and "null" or json_encode( glue ) ) )
+    -- old browsers (Awesomium) have no WebAssembly and don't run the runtime script, the load fails here instead of never settling
+    client:run( string_format(
+        "if(typeof WebAssembly!=='object')dwasm.fail('WebAssembly is not supported by this browser, Chromium is required ('+navigator.userAgent+')');" ..
+        "else if(!window.__dw)dwasm.fail('the WebAssembly runtime script failed to start ('+navigator.userAgent+')');" ..
+        "else __dw.load(%s,%s,%s)",
+        json_encode( base64_encode( binary ) ), json_serialize( spec ), glue == nil and "null" or json_encode( glue ) ) )
 end
 
 ---@protected
-function WASM:__gc()
+function WebAssembly:__gc()
     local client = clients[ self ]
     if client ~= nil then
         client:close()
@@ -669,7 +674,7 @@ end
 
 ---@return boolean is_valid
 ---@protected
-function WASM:__isvalid()
+function WebAssembly:__isvalid()
     return is_alive( self )
 end
 
@@ -679,29 +684,29 @@ end
 ---
 ---@return boolean is_ready
 ---@nodiscard
-function WASM:isReady()
+function WebAssembly:isReady()
     local load = loads[ self ]
     return load:isFinished() and load:error() == nil and is_alive( self )
 end
 
 --- [CLIENT AND MENU]
 ---
---- Returns the `Future` resolved once the module is instantiated, failed with a `WASMError`
+--- Returns the `Future` resolved once the module is instantiated, failed with a `WebAssemblyError`
 --- on compile / link errors.
 ---
 ---@return dreamwork.std.Future<boolean> future
 ---@nodiscard
-function WASM:getLoadFuture()
+function WebAssembly:getLoadFuture()
     return loads[ self ]
 end
 
 --- [CLIENT AND MENU]
 ---
---- Waits until the module is instantiated; throws a `WASMError` if compiling or linking failed.
+--- Waits until the module is instantiated; throws a `WebAssemblyError` if compiling or linking failed.
 ---
----@return dreamwork.std.WASM self
+---@return dreamwork.std.WebAssembly self
 ---@async
-function WASM:await()
+function WebAssembly:await()
     loads[ self ]:await()
     return self
 end
@@ -710,9 +715,9 @@ end
 ---
 --- Returns the module exports, `nil` until ready. Do not modify the returned tables.
 ---
----@return dreamwork.std.WASM.Export[] | nil exports
+---@return dreamwork.std.WebAssembly.Export[] | nil exports
 ---@nodiscard
-function WASM:getExports()
+function WebAssembly:getExports()
     return export_lists[ self ]
 end
 
@@ -721,9 +726,9 @@ end
 --- Returns the description of the export `name`, `nil` if missing or not ready yet.
 ---
 ---@param name string
----@return dreamwork.std.WASM.Export | nil export
+---@return dreamwork.std.WebAssembly.Export | nil export
 ---@nodiscard
-function WASM:getExport( name )
+function WebAssembly:getExport( name )
     local map = export_maps[ self ]
     if map ~= nil then
         return map[ name ]
@@ -742,7 +747,7 @@ end
 ---@param name string The export name.
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return dreamwork.std.Future<any> future
-function WASM:invoke( name, ... )
+function WebAssembly:invoke( name, ... )
     return request( self, decode_results, "call", encode_call( name, ... ) )
 end
 
@@ -760,7 +765,7 @@ end
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return any ... The results, multi-value returns are unpacked.
 ---@async
-function WASM:call( name, ... )
+function WebAssembly:call( name, ... )
     local result = request( self, decode_results, "call", encode_call( name, ... ) ):await()
 
     local export = self:getExport( name )
@@ -782,7 +787,7 @@ end
 ---
 ---@param code string The JavaScript code.
 ---@return dreamwork.std.Future<any> future
-function WASM:evaluateFuture( code )
+function WebAssembly:evaluateFuture( code )
     return request( self, decode_first, "eval", json_encode( code ) )
 end
 
@@ -800,7 +805,7 @@ end
 ---@param code string The JavaScript code: an expression, or a function body that `return`s; `Module` and `exports` are in scope.
 ---@return any result
 ---@async
-function WASM:evaluate( code )
+function WebAssembly:evaluate( code )
     return request( self, decode_first, "eval", json_encode( code ) ):await()
 end
 
@@ -813,7 +818,7 @@ end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return dreamwork.std.Future<string> future
 ---@nodiscard
-function WASM:readFuture( offset, length, memory )
+function WebAssembly:readFuture( offset, length, memory )
     return request( self, decode_bytes, "read", string_format( "%s,%d,%d", encode_memory( memory ), offset, length ) )
 end
 
@@ -827,7 +832,7 @@ end
 ---@return string data
 ---@nodiscard
 ---@async
-function WASM:read( offset, length, memory )
+function WebAssembly:read( offset, length, memory )
     return request( self, decode_bytes, "read", string_format( "%s,%d,%d", encode_memory( memory ), offset, length ) ):await()
 end
 
@@ -839,7 +844,7 @@ end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return dreamwork.std.Future<nil> future
-function WASM:writeFuture( offset, data, memory )
+function WebAssembly:writeFuture( offset, data, memory )
     return request( self, decode_nothing, "write", string_format( "%s,%d,%s", encode_memory( memory ), offset, json_encode( base64_encode( data ) ) ) )
 end
 
@@ -851,7 +856,7 @@ end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@async
-function WASM:write( offset, data, memory )
+function WebAssembly:write( offset, data, memory )
     request( self, decode_nothing, "write", string_format( "%s,%d,%s", encode_memory( memory ), offset, json_encode( base64_encode( data ) ) ) ):await()
 end
 
@@ -863,7 +868,7 @@ end
 ---@return integer size
 ---@nodiscard
 ---@async
-function WASM:getMemorySize( memory )
+function WebAssembly:getMemorySize( memory )
     return request( self, decode_first, "size", encode_memory( memory ) ):await()
 end
 
@@ -875,7 +880,7 @@ end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return integer previous_pages
 ---@async
-function WASM:growMemory( pages, memory )
+function WebAssembly:growMemory( pages, memory )
     return request( self, decode_first, "grow", string_format( "%s,%d", encode_memory( memory ), pages ) ):await()
 end
 
@@ -887,7 +892,7 @@ end
 ---@return number | dreamwork.std.BigInteger value
 ---@nodiscard
 ---@async
-function WASM:getGlobal( name )
+function WebAssembly:getGlobal( name )
     return request( self, decode_first, "get", json_encode( name ) ):await()
 end
 
@@ -898,29 +903,29 @@ end
 ---@param name string The global export name.
 ---@param value number | string | dreamwork.std.BigInteger The new value, strings are decimal `i64` values.
 ---@async
-function WASM:setGlobal( name, value )
+function WebAssembly:setGlobal( name, value )
     request( self, decode_nothing, "set", json_encode( name ) .. "," .. encode_value( value ) ):await()
 end
 
 --- [CLIENT AND MENU]
 ---
---- Destroys the hosting client, pending requests fail with a `WASMError`.
+--- Destroys the hosting client, pending requests fail with a `WebAssemblyError`.
 ---
-function WASM:close()
+function WebAssembly:close()
     local client = clients[ self ]
     if client ~= nil then
         client:close()
     end
 
-    fail_all( self, "WASM instance was closed" )
+    fail_all( self, "WebAssembly instance was closed" )
 end
 
 --- [CLIENT AND MENU]
 ---
---- The class used to create new `WASM` instances.
+--- The class used to create new `WebAssembly` instances.
 ---
 --- ```lua
---- local wasm = std.WASM( file.read( "add.wasm" ), {
+--- local wasm = std.WebAssembly( file.read( "add.wasm" ), {
 ---     env = {
 ---         log = function( value ) print( "wasm says", value ) end, -- Lua, fire-and-forget
 ---         now = "() => Date.now()" -- JavaScript expression
@@ -934,7 +939,7 @@ end
 --- end )
 --- ```
 ---
----@class dreamwork.std.WASMClass : dreamwork.std.WASM, dreamwork.std.Class
----@field __base dreamwork.std.WASM
----@overload fun( binary: string, imports: ( dreamwork.std.WASM.Imports | string )? ): dreamwork.std.WASM
-std.WASM = class.create( WASM )
+---@class dreamwork.std.WebAssemblyClass : dreamwork.std.WebAssembly, dreamwork.std.Class
+---@field __base dreamwork.std.WebAssembly
+---@overload fun( binary: string, imports: ( dreamwork.std.WebAssembly.Imports | string )? ): dreamwork.std.WebAssembly
+std.WebAssembly = class.create( WebAssembly )
