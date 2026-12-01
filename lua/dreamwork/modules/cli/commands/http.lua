@@ -65,11 +65,6 @@ http_group:settings( {
             type = "integer"
         },
         {
-            name = "cache_total_size",
-            variable = "http_cache_total_size",
-            type = "integer"
-        },
-        {
             name = "github_cache_size",
             variable = "github_cache_size",
             type = "integer"

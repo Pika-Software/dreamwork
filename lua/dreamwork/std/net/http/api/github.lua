@@ -58,6 +58,18 @@ local token = console_Variable( {
     hidden = true
 } )
 
+---@type dreamwork.std.console.Variable<integer>
+local cache_size = console_Variable( {
+    name = dreamwork.selectVariableName( "github_cache_size" ),
+    description = "The maximum size of a Github API response kept on disk for revalidation in KB, revalidated responses don't use the rate limit.",
+    type = "integer",
+    default = 10240,
+    min = 0,
+    max = 65536,
+    archive = true,
+    hidden = true
+} )
+
 -- https://docs.github.com/en/rest/overview/resources-in-the-rest-api#rate-limiting
 local next_mutation_time = 0
 local ratelimit_reset_time = 0
@@ -167,7 +179,9 @@ local function request( method, pathname, headers, body, do_cache, extra )
         body = body,
         json = extra ~= nil and extra.json or nil,
         parameters = extra ~= nil and extra.parameters or nil,
-        etag = use_cache,
+        store = use_cache,
+        -- release lists outgrow the http client limit, an unstored body is downloaded again and costs a request of the rate limit
+        store_size = cache_size.value * 1024,
         cache = use_cache
     } )
 

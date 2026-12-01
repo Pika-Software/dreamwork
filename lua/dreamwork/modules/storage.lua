@@ -147,32 +147,43 @@ do
 
     --- [SHARED AND MENU]
     ---
-    --- A cache of HTTP responses, keyed by URL and validated by ETag.
+    --- The records of the HTTP responses kept by `store` requests of `http.client`, keyed by URL.
     ---
-    --- The size and lifetime limits are owned by the caller, see `http.client`.
+    --- The bodies are files named by the SHA-256 hashes of their URLs, owned by `http.client`,
+    --- the records keep the validators, the freshness, the CRC-32 to check the bodies and their last use.
+    ---
+    --- The lifetime is owned by the caller, see `http.client`.
     ---
     ---@class dreamwork.storage.http
     local http = {}
     storage.http = http
 
-    ---@class dreamwork.storage.http.Record
-    ---@field etag string The ETag of the cached response.
-    ---@field content string The cached response body.
-
     ---@type table<string, dreamwork.std.sqlite.ColumnType>
-    local record_types = { content = "blob" }
+    local record_types = { lifetime = "number", expires = "number", checksum = "number" }
 
     ---@type table<string, dreamwork.storage.http.Record>
     local cache = {}
 
+    --- Missing text values are stored as empty strings.
+    ---
+    ---@param value string
+    ---@return string | nil
+    local function optional( value )
+        if value == "" then
+            return nil
+        end
+
+        return value
+    end
+
     --- [SHARED AND MENU]
     ---
-    --- Returns the cached response for the specified URL.
+    --- Returns the record of the cached response for the specified URL.
     ---
     --- The returned record is shared with the in-memory cache, do not modify it.
     ---
     ---@param url string The URL of the cached response.
-    ---@return dreamwork.storage.http.Record | nil record The cached record, or `nil` if the URL is not cached.
+    ---@return dreamwork.storage.http.Record | nil record The record, or `nil` if the URL is not cached.
     ---@nodiscard
     function http.read( url )
         ---@type dreamwork.storage.http.Record | nil
@@ -181,36 +192,76 @@ do
             return record
         end
 
-        record = sqlite_cast( sqlite_queryFirst( "SELECT etag, hex( content ) AS content FROM 'dreamwork.storage.http' WHERE url=? LIMIT 1", url ), record_types )
-        if record ~= nil then
-            cache[ url ] = record
+        local row = sqlite_cast( sqlite_queryFirst( "SELECT etag, modified, content_type, lifetime, expires, checksum FROM 'dreamwork.storage.http' WHERE url=? LIMIT 1", url ), record_types )
+        if row == nil then
+            return nil
         end
 
+        ---@cast row dreamwork.storage.http.Row
+
+        record = {
+            etag = optional( row.etag ),
+            modified = optional( row.modified ),
+            content_type = optional( row.content_type ),
+            lifetime = row.lifetime,
+            expires = row.expires,
+            checksum = row.checksum
+        }
+
+        cache[ url ] = record
         return record
     end
 
     --- [SHARED AND MENU]
     ---
-    --- Caches the response for the specified URL, replacing the previous one.
+    --- Stores the record of the response for the specified URL, replacing the previous one, marked as used now.
+    ---
+    --- The record is kept by the in-memory cache, do not modify it after.
     ---
     ---@param url string The URL of the response.
-    ---@param etag string The ETag of the response.
-    ---@param content string The response body.
-    function http.write( url, etag, content )
+    ---@param record dreamwork.storage.http.Record The record of the response.
+    function http.write( url, record )
         sqlite_query(
-            "INSERT INTO 'dreamwork.storage.http' (url, etag, timestamp, content) VALUES (?, ?, ?, ?) ON CONFLICT( url ) DO UPDATE SET etag = excluded.etag, timestamp = excluded.timestamp, content = excluded.content",
-            url, etag, time_now( "ms", false ), SQLiteBlob( content )
+            "INSERT INTO 'dreamwork.storage.http' (url, etag, modified, content_type, lifetime, expires, timestamp, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT( url ) DO UPDATE SET etag = excluded.etag, modified = excluded.modified, content_type = excluded.content_type, lifetime = excluded.lifetime, expires = excluded.expires, timestamp = excluded.timestamp, checksum = excluded.checksum",
+            url, record.etag or "", record.modified or "", record.content_type or "", record.lifetime, record.expires, time_now( "ms", false ), record.checksum
         )
 
-        cache[ url ] = {
-            etag = etag,
-            content = content,
-        }
+        cache[ url ] = record
     end
 
     --- [SHARED AND MENU]
     ---
-    --- Removes the cached response for the specified URL, does nothing if the URL is not cached.
+    --- Marks the cached response as used now, so `prune` keeps it.
+    ---
+    ---@param url string The URL of the cached response.
+    function http.touch( url )
+        sqlite_query( "UPDATE 'dreamwork.storage.http' SET timestamp=? WHERE url=?", time_now( "ms", false ), url )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Updates the validators and the freshness of the cached response confirmed by `304`, marked as used now.
+    ---
+    ---@param url string The URL of the cached response.
+    ---@param etag string | nil The `ETag` of the response.
+    ---@param modified string | nil The `Last-Modified` of the response.
+    ---@param lifetime integer The freshness lifetime in seconds.
+    ---@param expires integer The unix time in seconds the response is fresh until.
+    function http.revalidate( url, etag, modified, lifetime, expires )
+        sqlite_query(
+            "UPDATE 'dreamwork.storage.http' SET etag=?, modified=?, lifetime=?, expires=?, timestamp=? WHERE url=?",
+            etag or "", modified or "", lifetime, expires, time_now( "ms", false ), url
+        )
+
+        local record = cache[ url ]
+        if record ~= nil then
+            record.etag, record.modified, record.lifetime, record.expires = etag, modified, lifetime, expires
+        end
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Removes the record for the specified URL, does nothing if the URL is not cached.
     ---
     ---@param url string The URL of the cached response.
     function http.delete( url )
@@ -228,28 +279,17 @@ do
 
     --- [SHARED AND MENU]
     ---
-    --- Removes entries older than `lifetime`, then the oldest ones until the total size fits `total_size`.
+    --- Removes the records not used for `lifetime`, their files are deleted by `dreamwork.cleanup`.
     ---
-    --- Clears the in-memory cache, so the remaining entries are reloaded from the database on demand.
-    ---
-    ---@param lifetime integer The time an entry is kept for, in milliseconds, `0` keeps it forever.
-    ---@param total_size integer The size of all entries in bytes.
-    function http.prune( lifetime, total_size )
-        if lifetime > 0 then
-            sqlite_query( "DELETE FROM 'dreamwork.storage.http' WHERE timestamp < ?", time_now( "ms", false ) - lifetime )
+    ---@param lifetime integer The time a record is kept for since its last use, in milliseconds, `0` keeps them forever.
+    function http.prune( lifetime )
+        if lifetime <= 0 then
+            return
         end
 
-        -- running total from the newest entry, everything past the limit goes
-        sqlite_query( string.unindentLines( [[
-            DELETE FROM 'dreamwork.storage.http' WHERE url IN (
-                SELECT url FROM (
-                    SELECT url, SUM( length( CAST( content AS BLOB ) ) ) OVER ( ORDER BY timestamp DESC, url ) AS total_size
-                    FROM 'dreamwork.storage.http'
-                ) WHERE total_size > ?
-            )
-        ]], 12 ), total_size )
+        sqlite_query( "DELETE FROM 'dreamwork.storage.http' WHERE timestamp < ?", time_now( "ms", false ) - lifetime )
 
-        -- rows were removed in bulk, so the cache cannot be trusted anymore
+        -- records were removed in bulk, so the cache cannot be trusted anymore
         cache = {}
     end
 
@@ -265,12 +305,6 @@ do
     ---@class dreamwork.storage.transport
     local transport = {}
     storage.transport = transport
-
-    ---@class dreamwork.storage.transport.Record
-    ---@field hash string The SHA-256 hash of the file, lowercase hex, the name of the cached file.
-    ---@field size integer The size of the file in bytes.
-    ---@field checksum integer The CRC-32 of the file.
-    ---@field timestamp integer The last use of the file, unix time in milliseconds.
 
     ---@type table<string, dreamwork.std.sqlite.ColumnType>
     local record_types = { size = "number", checksum = "number", timestamp = "number" }
@@ -371,17 +405,6 @@ do
     ---@class dreamwork.storage.cookies
     local cookies = {}
     storage.cookies = cookies
-
-    ---@class dreamwork.storage.cookies.Record
-    ---@field name string The cookie name.
-    ---@field value string The cookie value.
-    ---@field domain string The domain of the cookie.
-    ---@field path string The path of the cookie.
-    ---@field host_only boolean `true` if the cookie is sent only to `domain` itself.
-    ---@field secure boolean `true` if the cookie is sent only over HTTPS.
-    ---@field http_only boolean `true` if the cookie was set with `HttpOnly`.
-    ---@field same_site string | nil The `SameSite` attribute.
-    ---@field expires number The expiration time, unix time in seconds.
 
     ---@type table<string, dreamwork.std.sqlite.ColumnType>
     local record_types = { host_only = "boolean", secure = "boolean", http_only = "boolean", expires = "number" }
@@ -611,10 +634,6 @@ end
 
 do
 
-    ---@class dreamwork.storage.Migration
-    ---@field name string The unique name/version of the migration.
-    ---@field queries string[] The SQL queries of the migration, executed in order inside a single transaction.
-
     ---@type dreamwork.storage.Migration[]
     local migrations = {
         {
@@ -627,9 +646,13 @@ do
                 [[
                     CREATE TABLE 'dreamwork.storage.http' (
                         url TEXT PRIMARY KEY,
-                        etag TEXT,
-                        timestamp INTEGER,
-                        content BLOB
+                        etag TEXT NOT NULL,
+                        modified TEXT NOT NULL,
+                        content_type TEXT NOT NULL,
+                        lifetime INTEGER NOT NULL,
+                        expires INTEGER NOT NULL,
+                        timestamp INTEGER NOT NULL,
+                        checksum INTEGER NOT NULL
                     )
                 ]],
 

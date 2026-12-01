@@ -65,7 +65,7 @@ local cache_lifetime = console_Variable( {
     name = dreamwork.selectVariableName( "cache_lifetime" ),
     description = "The number of days cached files ( e.g. materials ) are kept for since their last use, '0' keeps them forever.",
     type = "integer",
-    default = 30,
+    default = 14,
     min = 0,
     max = 3650,
     archive = true,
@@ -95,6 +95,16 @@ function cleanup.register( file_path, lifetime )
 end
 
 local cleanup_register = cleanup.register
+
+--- [SHARED AND MENU]
+---
+--- Returns the time cached files are kept for since their last use, `dreamwork_cache_lifetime`.
+---
+---@return integer seconds The lifetime in seconds, `0` keeps them forever.
+---@nodiscard
+function cleanup.getCacheLifetime()
+    return cache_lifetime.value * 86400
+end
 
 --- [SHARED AND MENU]
 ---

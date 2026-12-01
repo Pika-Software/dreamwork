@@ -42,13 +42,22 @@
 ---| "OPTIONS" # Describe communication options for the target resource.
 
 ---
---- An in-memory cache entry of a request made with `Request.cache`.
+--- An in-memory entry of a request made with `Request.cache`, or of a **GET** or **HEAD** request while it is sent.
 ---
 ---@class dreamwork.std.http.client.SessionCache
----@field identifier string The cache key, a JSON of the request's method, url (with query parameters), body, content type and headers (without the cookie jar and etag ones).
----@field future dreamwork.std.Future The future of the cached request, awaited by repeated identical requests.
----@field start number The time (in seconds, `time.elapsed`) when the request was cached.
----@field age number The lifetime of the cache entry in seconds, may be shortened by the response's `max-age`.
+---@field identifier string The cache key, a JSON of the request's method, url (with query parameters), body, content type and headers (without the cookie jar and validator ones).
+---@field future dreamwork.std.Future The final response of the request (after redirects and `store`), awaited by identical requests.
+---@field start number The time (in seconds, `dreamwork.getUpTime`) when the request was sent.
+---@field age number The lifetime of the entry in seconds, `0` ends it with its request, may be shortened by the response's `max-age`.
+
+---
+--- The disk cache state of one `Request.store` request.
+---
+---@class dreamwork.std.http.client.DiskState
+---@field url string The URL of the request, the key of the stored body.
+---@field size integer The largest body in bytes that is stored.
+---@field record dreamwork.storage.http.Record | nil The record of the stored body, `nil` if there is none.
+---@field content string | nil The stored body, sent for revalidation.
 
 ---
 --- Credentials for `http.Request.auth`.
@@ -257,7 +266,7 @@ Request.parameters = nil
 ---
 --- Body string for POST data.
 ---
---- If set, will override parameters.
+--- If set, `parameters` are not sent as the body, they still go into the URL query of **GET**, **HEAD** and **OPTIONS**.
 ---
 ---@type string?
 Request.body = nil
@@ -271,13 +280,18 @@ Request.body = nil
 Request.json = nil
 
 ---
---- Content type for body.
+--- Content type for body, only sent with a body.
+---
+--- Defaults to the `Content-Type` of `headers`, then to `"application/json; charset=utf-8"` with `json`,
+--- `"application/x-www-form-urlencoded"` with `parameters` as the body, otherwise `"text/plain; charset=utf-8"`.
 ---
 ---@type dreamwork.std.http.ContentType | nil
-Request.content_type = "text/plain; charset=utf-8"
+Request.content_type = nil
 
 ---
 --- KeyValue table for headers.
+---
+--- A `Content-Type` header is used as `content_type` (unless it is set), so it is never sent twice.
 ---
 ---@type dreamwork.std.http.RequestHeaders | nil
 Request.headers = nil
@@ -287,39 +301,74 @@ Request.headers = nil
 ---
 --- Defaults to the `dreamwork_http_timeout` console variable, set by `http client timeout` (`60` seconds).
 ---
---- `0` means no timeout.
+--- `0` means no timeout (a day for the engine client, `HTTP` fails at once with `0`).
 ---
---- The request also fails on the Lua side one second after the timeout,
---- so a client that never calls back can't hang the coroutine.
+--- The request also fails on the Lua side after the timeout and `dreamwork_http_timeout_grace` seconds
+--- (set by `http client timeout_grace`), so a client that never calls back can't hang the coroutine.
 ---
 ---@type number | nil
-Request.timeout = 10
+Request.timeout = 60
 
 ---
---- Whether to cache the Response.
+--- Whether to keep the response in memory, so identical requests get it without sending one.
+---
+--- Identical means the same method, URL (with query parameters), body, content type and headers,
+--- the `Cookie` header from `cookies` and the validators of `store` are not part of it.
+---
+--- Only `2xx` responses are kept, for `cache_ttl` seconds, shortened by `Cache-Control: max-age`, `no-cache` and `no-store`.
+--- `stale` responses are not kept. Every caller gets its own copy of the response.
+---
+--- At most `dreamwork_http_cache_entries` responses are kept (set by `http client cache_entries`, `256`), the oldest go first.
+---
+--- Without `cache`, identical **GET** and **HEAD** requests without `cookies` still share one request while it is sent.
 ---
 ---@type boolean | nil
 Request.cache = false
 
 ---
---- The cache time to live for the Request.
+--- The time in seconds `cache` keeps the response.
+---
+--- Defaults to the `dreamwork_http_cache_ttl` console variable, set by `http client cache_ttl`, which is in **minutes** (`1` minute).
 ---
 ---@type number | nil
 Request.cache_ttl = nil
 
 ---
---- Whether to use ETag caching, only applies to `GET` requests.
+--- How many times a failed request or a `429`, `502`, `503`, `504` answer is sent again.
 ---
----@type boolean | nil
-Request.etag = false
-
+--- The wait before each try is the `Retry-After` of the answer in seconds, otherwise `1`, `2`, `4`... seconds (up to a minute).
+--- A `Retry-After` longer than a minute is not waited for, the answer is returned.
 ---
---- The largest body in bytes stored for ETag caching, larger ones are not stored.
----
---- Defaults to the `dreamwork_http_cache_size` console variable (`50` KB), for big downloads like `.wasm` modules.
+--- `store` returns its stale body only after all tries.
 ---
 ---@type integer | nil
-Request.etag_size = nil
+Request.retries = 0
+
+---
+--- Whether to keep the response on disk, only applies to `GET` requests.
+---
+--- A response fresh by `Cache-Control: max-age` is returned without a request,
+--- an outdated one is revalidated by its `ETag` or `Last-Modified` (`If-None-Match`, `If-Modified-Since`).
+---
+--- When the request fails, times out or the server answers `5xx`, `429` or `403` with no rate limit left,
+--- the stored body is returned with `stale` set. Any other `3xx` or `4xx` answer drops the stored body.
+---
+--- `no-store` responses are not kept, `no-cache` ones are always revalidated.
+--- A `304` keeps the stored `max-age` unless it brings its own `Cache-Control`, and updates the `ETag` and `Last-Modified`.
+---
+--- The bodies are files in `data/dreamwork/cache/http`, kept for `dreamwork_cache_lifetime` days since their last use.
+--- The request's own `If-None-Match` or `If-Modified-Since` header keeps the stored body out of it.
+---
+---@type boolean | nil
+Request.store = false
+
+---
+--- The largest body in bytes kept by `store`, larger ones are not kept.
+---
+--- Defaults to the `dreamwork_http_cache_size` console variable (`50` KB), set by `http client cache_size`.
+---
+---@type integer | nil
+Request.store_size = nil
 
 ---
 --- The credentials sent as the `Authorization` header, unless it is already in `headers`.
@@ -372,3 +421,10 @@ Response.body = nil
 ---
 ---@type dreamwork.std.http.ResponseHeaders
 Response.headers = nil
+
+---
+--- `true` if the body kept by `store` was returned because the request failed, timed out
+--- or the server answered `5xx`, `429` or `403` with no rate limit left, it may be outdated.
+---
+---@type boolean | nil
+Response.stale = nil
