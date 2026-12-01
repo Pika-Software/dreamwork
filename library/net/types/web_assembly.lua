@@ -3,25 +3,25 @@
 --- [CLIENT AND MENU]
 ---
 --- An error raised by the WebAssembly runtime (compile / link / trap / bad export access)
---- or by a request to a closed or collected `WASM` instance.
+--- or by a request to a closed or collected `WebAssembly` instance.
 ---
----@class WASMError : Error
----@field __class WASMErrorClass
+---@class WebAssemblyError : Error
+---@field __class WebAssemblyErrorClass
 ---@field __parent Error
 ---@field message string | nil The error message reported by the browser.
-local __WASMError = {}
+local __WebAssemblyError = {}
 
 --- [CLIENT AND MENU]
 ---
---- The class used to create new `WASMError` instances.
+--- The class used to create new `WebAssemblyError` instances.
 ---
----@class WASMErrorClass : WASMError, ErrorClass
----@field __base WASMError
+---@class WebAssemblyErrorClass : WebAssemblyError, ErrorClass
+---@field __base WebAssemblyError
 ---@field __parent ErrorClass
----@overload fun( message: ( string | nil ) ): WASMError
-WASMError = {}
+---@overload fun( message: ( string | nil ) ): WebAssemblyError
+WebAssemblyError = {}
 
----@alias WASM.ValueType
+---@alias WebAssembly.ValueType
 ---| "i32"
 ---| "i64" # Arrives in Lua as `BigInteger`; accepts `BigInteger`, integers or decimal strings.
 ---| "f32"
@@ -37,20 +37,20 @@ WASMError = {}
 --- `params` / `results` are present for functions when the module type section could be parsed,
 --- never for `Module` functions of an Emscripten glue.
 ---
----@class WASM.Export
+---@class WebAssembly.Export
 ---@field name string The export name.
 ---@field kind "function" | "memory" | "global" | "table" The export kind.
----@field params WASM.ValueType[] | nil Function parameter types.
----@field results WASM.ValueType[] | nil Function result types.
+---@field params WebAssembly.ValueType[] | nil Function parameter types.
+---@field results WebAssembly.ValueType[] | nil Function result types.
 
 --- Lua side of an import: a Lua function (fire-and-forget, JS receives `undefined`)
 --- or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
 ---
----@alias WASM.Import fun( ...: any ) | string
+---@alias WebAssembly.Import fun( ...: any ) | string
 
----@alias WASM.Imports table<string, table<string, WASM.Import>>
+---@alias WebAssembly.Imports table<string, table<string, WebAssembly.Import>>
 
----@alias WASM.Decoder fun( values: any[] ): any
+---@alias WebAssembly.Decoder fun( values: any[] ): any
 
 --- [CLIENT AND MENU]
 ---
@@ -75,32 +75,32 @@ WASMError = {}
 --- for the MVP feature set (+ sign-ext, non-trapping float-to-int, bulk memory, mutable globals),
 --- a compile error names the missing feature.
 ---
----@class WASM : Object
----@field __class WASMClass
+---@class WebAssembly : Object
+---@field __class WebAssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Async callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
 ---@field client ( WebClient | nil ) The hosting `WebClient`, `nil` once closed.
-local __WASM = {}
+local __WebAssembly = {}
 
 ---@param key string
 ---@return any
 ---@protected
-function __WASM:__index(key) end
+function __WebAssembly:__index(key) end
 
 ---@return string
 ---@protected
-function __WASM:__represent() end
+function __WebAssembly:__represent() end
 
 ---@param binary string The raw `.wasm` module bytes, `""` for a `-sSINGLE_FILE` Emscripten glue.
----@param imports ( WASM.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
+---@param imports ( WebAssembly.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
 ---@protected
-function __WASM:__init(binary, imports) end
+function __WebAssembly:__init(binary, imports) end
 
 ---@protected
-function __WASM:__gc() end
+function __WebAssembly:__gc() end
 
 ---@return boolean is_valid
 ---@protected
-function __WASM:__isvalid() end
+function __WebAssembly:__isvalid() end
 
 --- [CLIENT AND MENU]
 ---
@@ -108,41 +108,41 @@ function __WASM:__isvalid() end
 ---
 ---@return boolean is_ready
 ---@nodiscard
-function __WASM:isReady() end
+function __WebAssembly:isReady() end
 
 --- [CLIENT AND MENU]
 ---
---- Returns the `Future` resolved once the module is instantiated, failed with a `WASMError`
+--- Returns the `Future` resolved once the module is instantiated, failed with a `WebAssemblyError`
 --- on compile / link errors.
 ---
 ---@return Future<boolean> future
 ---@nodiscard
-function __WASM:getLoadFuture() end
+function __WebAssembly:getLoadFuture() end
 
 --- [CLIENT AND MENU]
 ---
---- Waits until the module is instantiated; throws a `WASMError` if compiling or linking failed.
+--- Waits until the module is instantiated; throws a `WebAssemblyError` if compiling or linking failed.
 ---
----@return WASM self
+---@return WebAssembly self
 ---@async
-function __WASM:await() end
+function __WebAssembly:await() end
 
 --- [CLIENT AND MENU]
 ---
 --- Returns the module exports, `nil` until ready. Do not modify the returned tables.
 ---
----@return WASM.Export[] | nil exports
+---@return WebAssembly.Export[] | nil exports
 ---@nodiscard
-function __WASM:getExports() end
+function __WebAssembly:getExports() end
 
 --- [CLIENT AND MENU]
 ---
 --- Returns the description of the export `name`, `nil` if missing or not ready yet.
 ---
 ---@param name string
----@return WASM.Export | nil export
+---@return WebAssembly.Export | nil export
 ---@nodiscard
-function __WASM:getExport(name) end
+function __WebAssembly:getExport(name) end
 
 --- [CLIENT AND MENU]
 ---
@@ -154,7 +154,7 @@ function __WASM:getExport(name) end
 ---@param name string The export name.
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return Future<any> future
-function __WASM:invoke(name, ...) end
+function __WebAssembly:invoke(name, ...) end
 
 --- [CLIENT AND MENU]
 ---
@@ -170,7 +170,7 @@ function __WASM:invoke(name, ...) end
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return any ... The results, multi-value returns are unpacked.
 ---@async
-function __WASM:call(name, ...) end
+function __WebAssembly:call(name, ...) end
 
 --- [CLIENT AND MENU]
 ---
@@ -182,7 +182,7 @@ function __WASM:call(name, ...) end
 ---
 ---@param code string The JavaScript code.
 ---@return Future<any> future
-function __WASM:evaluateFuture(code) end
+function __WebAssembly:evaluateFuture(code) end
 
 --- [CLIENT AND MENU]
 ---
@@ -198,7 +198,7 @@ function __WASM:evaluateFuture(code) end
 ---@param code string The JavaScript code: an expression, or a function body that `return`s; `Module` and `exports` are in scope.
 ---@return any result
 ---@async
-function __WASM:evaluate(code) end
+function __WebAssembly:evaluate(code) end
 
 --- [CLIENT AND MENU]
 ---
@@ -209,7 +209,7 @@ function __WASM:evaluate(code) end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return Future<string> future
 ---@nodiscard
-function __WASM:readFuture(offset, length, memory) end
+function __WebAssembly:readFuture(offset, length, memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -221,7 +221,7 @@ function __WASM:readFuture(offset, length, memory) end
 ---@return string data
 ---@nodiscard
 ---@async
-function __WASM:read(offset, length, memory) end
+function __WebAssembly:read(offset, length, memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -231,7 +231,7 @@ function __WASM:read(offset, length, memory) end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return Future<nil> future
-function __WASM:writeFuture(offset, data, memory) end
+function __WebAssembly:writeFuture(offset, data, memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -241,7 +241,7 @@ function __WASM:writeFuture(offset, data, memory) end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@async
-function __WASM:write(offset, data, memory) end
+function __WebAssembly:write(offset, data, memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -251,7 +251,7 @@ function __WASM:write(offset, data, memory) end
 ---@return integer size
 ---@nodiscard
 ---@async
-function __WASM:getMemorySize(memory) end
+function __WebAssembly:getMemorySize(memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -261,7 +261,7 @@ function __WASM:getMemorySize(memory) end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return integer previous_pages
 ---@async
-function __WASM:growMemory(pages, memory) end
+function __WebAssembly:growMemory(pages, memory) end
 
 --- [CLIENT AND MENU]
 ---
@@ -271,7 +271,7 @@ function __WASM:growMemory(pages, memory) end
 ---@return number | BigInteger value
 ---@nodiscard
 ---@async
-function __WASM:getGlobal(name) end
+function __WebAssembly:getGlobal(name) end
 
 --- [CLIENT AND MENU]
 ---
@@ -280,20 +280,20 @@ function __WASM:getGlobal(name) end
 ---@param name string The global export name.
 ---@param value number | string | BigInteger The new value, strings are decimal `i64` values.
 ---@async
-function __WASM:setGlobal(name, value) end
+function __WebAssembly:setGlobal(name, value) end
 
 --- [CLIENT AND MENU]
 ---
---- Destroys the hosting client, pending requests fail with a `WASMError`.
+--- Destroys the hosting client, pending requests fail with a `WebAssemblyError`.
 ---
-function __WASM:close() end
+function __WebAssembly:close() end
 
 --- [CLIENT AND MENU]
 ---
---- The class used to create new `WASM` instances.
+--- The class used to create new `WebAssembly` instances.
 ---
 --- ```lua
---- local wasm = WASM( file.read( "add.wasm" ), {
+--- local wasm = WebAssembly( file.read( "add.wasm" ), {
 ---     env = {
 ---         log = function( value ) print( "wasm says", value ) end, -- Lua, fire-and-forget
 ---         now = "() => Date.now()" -- JavaScript expression
@@ -307,7 +307,7 @@ function __WASM:close() end
 --- end )
 --- ```
 ---
----@class WASMClass : WASM, Class
----@field __base WASM
----@overload fun( binary: string, imports: ( WASM.Imports | string )? ): WASM
-WASM = {}
+---@class WebAssemblyClass : WebAssembly, Class
+---@field __base WebAssembly
+---@overload fun( binary: string, imports: ( WebAssembly.Imports | string )? ): WebAssembly
+WebAssembly = {}

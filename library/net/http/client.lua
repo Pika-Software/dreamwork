@@ -14,7 +14,7 @@ http.client = {}
 ---
 --- Response header names are always lowercase.
 ---
---- Responses of `cache` requests are copies, so they can be changed freely.
+--- Responses shared by identical requests (`cache`, or **GET** and **HEAD** sent at the same time) are copies, so they can be changed freely.
 ---
 --- With `cookies` and the `chttp` client, redirects are followed in Lua (up to `max_redirects`),
 --- so the cookies set by every redirect response are stored.
@@ -26,6 +26,14 @@ http.client = {}
 ---@return http.Response data The response.
 ---@async
 function http.client.request(options) end
+
+--- [SHARED AND MENU]
+---
+--- Prunes the disk cache of `store` requests: removes the records not used for `dreamwork_cache_lifetime` days.
+---
+--- Their files are deleted by `dreamwork.cleanup`, a body is never kept longer than its record.
+---
+function http.client.pruneCache() end
 
 --- [SHARED AND MENU]
 ---
