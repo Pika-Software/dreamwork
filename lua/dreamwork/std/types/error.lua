@@ -1290,7 +1290,7 @@ std.EncodeError = class.create( EncodeError )
 --- error( err )
 --- ```
 ---
----@class dreamwork.std.CompileError : dreamwork.std.Object
+---@class dreamwork.std.CompileError : dreamwork.std.Error
 ---@field __class dreamwork.std.CompileErrorClass
 ---@field __parent dreamwork.std.Error
 local CompileError = class.base( "CompileError" )

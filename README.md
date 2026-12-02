@@ -433,11 +433,11 @@ dreamwork_transport_http_url https://example.com/dreamwork/transport/
 
 - Cached materials are kept in `data/dreamwork/cache/materials`. Mounted addons are kept in `data/dreamwork/tmp/`, Workshop downloads in `data/dreamwork/cache/workshop/`.
 - A file is registered when it is written. `cleanup.access` moves that time forward while the file is still in use, so it expires `dreamwork_cache_lifetime` or `dreamwork_temporary_lifetime` after the last use.
-- The transport cache and the HTTP cache have their own limits, see [File Transport](#file-transport).
+- The transport cache has its own limits, see [File Transport](#file-transport). Bodies kept by HTTP `store` requests (`data/dreamwork/cache/http`) and downloaded [worklets](docs/worklets.md) (`data/dreamwork/cache/worklets`) follow `dreamwork_cache_lifetime`.
 
 | Variable                       | Default | Description                                                              |
 | ------------------------------ | ------- | ------------------------------------------------------------------------ |
-| `dreamwork_cache_lifetime`     | `30`    | Days a cached file is kept for since its last use, `0` keeps it forever. |
+| `dreamwork_cache_lifetime`     | `14`    | Days a cached file is kept for since its last use, `0` keeps it forever. |
 | `dreamwork_temporary_lifetime` | `1`     | Hours a temporary file is kept for, `0` keeps it forever.                |
 
 ## Developer Tools

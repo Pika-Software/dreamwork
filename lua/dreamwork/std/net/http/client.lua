@@ -561,7 +561,7 @@ end
 ---@return boolean
 local function is_unavailable( status, response_headers )
     -- `403` with no requests left is how Github and others report rate limits
-    return status >= 500 or status == 429 or ( status == 403 and response_headers[ "x-ratelimit-remaining" ] == "0" )
+    return status >= 500 or status == 429 or (status == 403 and response_headers[ "x-ratelimit-remaining" ] == "0")
 end
 
 --- Keeps only successful responses, the lifetime can be shortened by `Cache-Control`.
@@ -786,7 +786,7 @@ local function retry_delay( attempt, retry_after )
     end
 
     -- 1, 2, 4, 8... seconds
-    local delay = 2 ^ ( attempt - 1 )
+    local delay = 2 ^ (attempt - 1)
     if delay > MAX_RETRY_DELAY then
         return MAX_RETRY_DELAY
     end
@@ -938,7 +938,7 @@ local function disk_resolve( state, response )
         local expires = lifetime ~= nil and fresh_until( lifetime, response_headers.age ) or 0
 
         -- too large bodies and the ones that can't be revalidated or kept fresh are not cached
-        if lifetime ~= nil and #response_body <= state.size and ( etag_value ~= nil or modified ~= nil or expires ~= 0 ) then
+        if lifetime ~= nil and #response_body <= state.size and (etag_value ~= nil or modified ~= nil or expires ~= 0) then
             ---@cast lifetime integer
 
             disk_try( disk_write, "cache the body", url_string, {
@@ -1225,13 +1225,13 @@ function send_request( options, redirects )
     ---@type string | nil
     local identifier
 
-    if cache or ( cookies == nil and ( method == "GET" or method == "HEAD" ) ) then
+    if cache or (cookies == nil and (method == "GET" or method == "HEAD")) then
         identifier = session_identifier( method, url_string, body, content_type, headers )
 
         local entry = session_cache[ identifier ]
         if entry ~= nil then
             local entry_future = entry.future
-            if entry_future:isPending() or ( cache and (dreamwork_getUpTime() - entry.start) < entry.age ) then
+            if entry_future:isPending() or (cache and (dreamwork_getUpTime() - entry.start) < entry.age) then
                 return copy_response( entry_future:await() )
             end
         end
@@ -1327,7 +1327,7 @@ end
 ---@see dreamwork.std.http.Response for the response structure.
 ---
 ---@param options dreamwork.std.http.Request The request options.
----@return dreamwork.std.http.Response data The response.
+---@return dreamwork.std.http.Response response The response.
 ---@async
 function client.request( options )
     -- a tail call, so error levels inside point at the caller
