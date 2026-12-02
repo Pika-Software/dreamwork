@@ -23,7 +23,7 @@ http.client = {}
 ---@see http.Response for the response structure.
 ---
 ---@param options http.Request The request options.
----@return http.Response data The response.
+---@return http.Response response The response.
 ---@async
 function http.client.request(options) end
 

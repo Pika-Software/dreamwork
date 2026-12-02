@@ -576,7 +576,7 @@ EncodeError = {}
 --- error( err )
 --- ```
 ---
----@class CompileError : Object
+---@class CompileError : Error
 ---@field __class CompileErrorClass
 ---@field __parent Error
 local __CompileError = {}
