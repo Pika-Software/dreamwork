@@ -25,7 +25,8 @@ local string_gmatch = string.gmatch
 local table = std.table
 local table_concat = table.concat
 
-local class = std.class
+local CompileError = std.CompileError
+local CodeError_excerpt = std.CodeError.excerpt
 
 local error = std.error
 local pcall = std.pcall
@@ -44,45 +45,25 @@ local setmetatable = std.setmetatable
 local sigil = {}
 dreamwork.sigil = sigil
 
---- [SHARED AND MENU]
+--- Creates a `std.CompileError` with the lines around the failed one.
 ---
---- An error raised when the preprocessor fails to process the code.
----
----@class dreamwork.sigil.Error : dreamwork.std.Error
----@field __class dreamwork.sigil.ErrorClass
----@field __parent dreamwork.std.Error
----@field message string The error message.
----@field chunk_name string The name of the chunk where the error occurred.
----@field line integer The line where the error occurred.
-local SigilError = class.base( "sigil.Error", false, std.Error )
-
 ---@param message string
 ---@param chunk_name string
 ---@param line integer
----@protected
-function SigilError:__init( message, chunk_name, line )
-    self.message = message
-    self.chunk_name = chunk_name
-    self.line = line
+---@param lua_code string
+---@return dreamwork.std.CompileError
+local function compile_error( message, chunk_name, line, lua_code )
+    local code_excerpt, line_index = CodeError_excerpt( lua_code, line )
+    return CompileError( message, chunk_name, line, code_excerpt, line_index )
 end
 
----@param error_message string
----@return string
----@protected
-function SigilError:__message( error_message )
-    return string_format( "%s:%d: %s", self.chunk_name, self.line, error_message )
+--- Raises a `std.CompileError` at the current line of the file.
+---
+---@param message string
+---@param file dreamwork.sigil.File
+local function file_error( message, file )
+    error( compile_error( message, file.name, file.line, file.code ), 3 )
 end
-
---- [SHARED AND MENU]
----
---- The class used to create new `SigilErrorClass` instances.
----
----@class dreamwork.sigil.ErrorClass : dreamwork.sigil.Error, dreamwork.std.Class
----@field __base dreamwork.sigil.Error
----@field __parent dreamwork.std.ErrorClass
----@overload fun( message: string, chunk_name: string, line: integer ): dreamwork.sigil.Error
-local SigilErrorClass = class.create( SigilError )
-sigil.Error = SigilErrorClass
 
 --[[
 
@@ -168,6 +149,7 @@ sigil.Error = SigilErrorClass
 ---@field name string The chunk name used in errors and notices.
 ---@field path string | nil The file path used to resolve relative includes.
 ---@field line integer The current line.
+---@field code string The code of the file, errors show the lines around the failed one.
 
 ---@class dreamwork.sigil.Context
 ---@field locals table<string, dreamwork.sigil.Macro | false>
@@ -288,7 +270,7 @@ local function parse_definition( file, directive_name, parameters )
     if name == nil then
         name, value = string_match( parameters, "^([%a_][%w_]*)(.*)$" )
         if name == nil then
-            error( SigilErrorClass( string_format( "Missing <name> in #%s.", directive_name ), file.name, file.line ), 2 )
+            file_error( string_format( "Missing <name> in #%s.", directive_name ), file )
         end
     end
 
@@ -319,11 +301,11 @@ local function parse_macro( file, name, parameter_list, value )
             parameter = trim( parameter )
 
             if parameter_count ~= 0 and parameters[ parameter_count ] == "..." then
-                error( SigilErrorClass( string_format( "Parameter '...' must be the last one in macro '%s'.", name ), file.name, file.line ), 2 )
+                file_error( string_format( "Parameter '...' must be the last one in macro '%s'.", name ), file )
             end
 
             if parameter ~= "..." and string_find( parameter, "^[%a_][%w_]*$" ) == nil then
-                error( SigilErrorClass( string_format( "Invalid parameter '%s' in macro '%s'.", parameter, name ), file.name, file.line ), 2 )
+                file_error( string_format( "Invalid parameter '%s' in macro '%s'.", parameter, name ), file )
             end
 
             parameter_count = parameter_count + 1
@@ -402,7 +384,7 @@ local function substitute( file, macro, arguments )
     local parameter_count, argument_count = #parameters, #arguments
 
     if argument_count < parameter_count or (argument_count > parameter_count and not macro.vararg) then
-        error( SigilErrorClass( string_format( "Macro '%s' expects %d argument(s), got %d.", macro.name, parameter_count, argument_count ), file.name, file.line ), 2 )
+        file_error( string_format( "Macro '%s' expects %d argument(s), got %d.", macro.name, parameter_count, argument_count ), file )
     end
 
     ---@type table<string, string>
@@ -488,7 +470,7 @@ local function expand_name( context, file, types, values, index, count )
 
         local arguments, close_index, argument_newlines = collect_arguments( types, values, paren_index, count )
         if arguments == nil then
-            error( SigilErrorClass( string_format( "Unterminated argument list of macro '%s'.", name ), file.name, file.line ), 2 )
+            file_error( string_format( "Unterminated argument list of macro '%s'.", name ), file )
         end
 
         ---@cast arguments string[]
@@ -569,7 +551,7 @@ function expand_text( context, file, code, is_condition )
             if is_condition and value == "defined" then
                 local name, last_index = parse_defined( types, values, index, count )
                 if name == nil then
-                    error( SigilErrorClass( "Invalid 'defined' usage, expected 'defined( <name> )'.", file.name, file.line ), 2 )
+                    file_error( "Invalid 'defined' usage, expected 'defined( <name> )'.", file )
                 end
 
                 ---@cast name string
@@ -729,10 +711,13 @@ do
 
     local sugar_name = "sigil"
 
+    --- The code being desugared, errors show the lines around the failed one.
+    local sugar_code = ""
+
     ---@param message string
     ---@param index integer
     local function sugar_error( message, index )
-        error( SigilErrorClass( message, sugar_name, sugar_lines[ index ] or sugar_lines[ sugar_count ] or 1 ), 2 )
+        error( compile_error( message, sugar_name, sugar_lines[ index ] or sugar_lines[ sugar_count ] or 1, sugar_code ), 2 )
     end
 
     --- Checks that the token can end an expression.
@@ -1039,7 +1024,7 @@ do
         local types, values, lines, count = tokenize( code )
 
         sugar_types, sugar_values, sugar_tokens, sugar_lines, sugar_match = {}, {}, {}, {}, {}
-        sugar_count, sugar_name = 0, name
+        sugar_count, sugar_name, sugar_code = 0, name, code
 
         ---@type integer[]
         local stack, stack_size = {}, 0
@@ -1249,7 +1234,7 @@ local function evaluate( context, file, directive_name, expression )
     if directive_name == "ifdef" or directive_name == "ifndef" then
         local name = string_match( expression, "^([%a_][%w_]*)$" )
         if name == nil then
-            error( SigilErrorClass( string_format( "Missing <name> in #%s.", directive_name ), file.name, file.line ), 2 )
+            file_error( string_format( "Missing <name> in #%s.", directive_name ), file )
         end
 
         ---@cast name string
@@ -1258,12 +1243,12 @@ local function evaluate( context, file, directive_name, expression )
     end
 
     if expression == "" then
-        error( SigilErrorClass( string_format( "Missing <code> in #%s.", directive_name ), file.name, file.line ), 2 )
+        file_error( string_format( "Missing <code> in #%s.", directive_name ), file )
     end
 
     local success, result = pcall( execute, context, file, "return " .. expand_text( context, file, expression, true ) )
     if not success then
-        error( SigilErrorClass( string_format( "Failed to evaluate #%s '%s': %s", directive_name, expression, tostring( result ) ), file.name, file.line ), 2 )
+        file_error( string_format( "Failed to evaluate #%s '%s': %s", directive_name, expression, tostring( result ) ), file )
     end
 
     return result ~= nil and result ~= false and result ~= 0
@@ -1300,7 +1285,7 @@ local function process( context, code, name, file_path )
     local types, values, _, count = tokenize( code, is_directive )
 
     ---@type dreamwork.sigil.File
-    local file = { name = name, path = file_path, line = 1 }
+    local file = { name = name, path = file_path, line = 1, code = code }
 
     local buffer, buffer_size = {}, 0
 
@@ -1343,7 +1328,7 @@ local function process( context, code, name, file_path )
             elseif directive_name == "elif" or directive_name == "elseif" or directive_name == "else" or directive_name == "endif" then
                 local condition = conditions[ depth ]
                 if condition == nil then
-                    error( SigilErrorClass( string_format( "#%s without #if.", directive_name ), file.name, file.line ), 2 )
+                    file_error( string_format( "#%s without #if.", directive_name ), file )
                 end
 
                 if directive_name == "endif" then
@@ -1352,7 +1337,7 @@ local function process( context, code, name, file_path )
                     active = condition.parent
                 else
                     if condition.else_line ~= nil then
-                        error( SigilErrorClass( string_format( "#%s after #else at line %d.", directive_name, condition.else_line ), file.name, file.line ), 2 )
+                        file_error( string_format( "#%s after #else at line %d.", directive_name, condition.else_line ), file )
                     end
 
                     if not condition.parent or condition.taken then
@@ -1371,14 +1356,14 @@ local function process( context, code, name, file_path )
                 end
             elseif directive_name == "compile" then
                 if compile_buffer ~= nil then
-                    error( SigilErrorClass( string_format( "Nested #compile, previous one at line %d.", compile_line ), file.name, file.line ), 2 )
+                    file_error( string_format( "Nested #compile, previous one at line %d.", compile_line ), file )
                 end
 
                 compile_buffer = { string_rep( "\n", file.line - 1 ) }
                 compile_size, compile_line, compile_active = 1, file.line, active
             elseif directive_name == "endcompile" then
                 if compile_buffer == nil then
-                    error( SigilErrorClass( "#endcompile without #compile.", file.name, file.line ), 2 )
+                    file_error( "#endcompile without #compile.", file )
                 end
 
                 ---@cast compile_buffer string[]
@@ -1386,7 +1371,7 @@ local function process( context, code, name, file_path )
                 if compile_active then
                     local success, result = pcall( execute, context, file, table_concat( compile_buffer, "", 1, compile_size ) )
                     if not success then
-                        error( SigilErrorClass( string_format( "#compile at line %d failed: %s", compile_line, tostring( result ) ), file.name, file.line ), 2 )
+                        file_error( string_format( "#compile at line %d failed: %s", compile_line, tostring( result ) ), file )
                     end
 
                     if result ~= nil then
@@ -1398,7 +1383,7 @@ local function process( context, code, name, file_path )
                 compile_buffer = nil
             elseif compile_buffer ~= nil then
                 if active then
-                    error( SigilErrorClass( string_format( "#%s is not allowed inside #compile.", directive_name ), file.name, file.line ), 2 )
+                    file_error( string_format( "#%s is not allowed inside #compile.", directive_name ), file )
                 end
             elseif active then
                 local result = directives[ directive_name ]( context, file, parameters )
@@ -1471,13 +1456,13 @@ local function process( context, code, name, file_path )
 
     if compile_buffer ~= nil then
         file.line = compile_line
-        error( SigilErrorClass( "Unterminated #compile.", file.name, file.line ), 2 )
+        file_error( "Unterminated #compile.", file )
     end
 
     if depth ~= 0 then
         local condition = conditions[ depth ]
         file.line = condition.line
-        error( SigilErrorClass( string_format( "Unterminated #%s.", condition.name ), file.name, file.line ), 2 )
+        file_error( string_format( "Unterminated #%s.", condition.name ), file )
     end
 
     return table_concat( buffer, "", 1, buffer_size )
@@ -1501,7 +1486,7 @@ do
     function directives.load( _, file, parameters )
         local module_name = string_match( parameters, "^['\"]?([%a_][%w_%.%-]*)['\"]?$" )
         if module_name == nil then
-            error( SigilErrorClass( "Missing <module_name> in #load.", file.name, file.line ), 2 )
+            file_error( "Missing <module_name> in #load.", file )
         end
 
         ---@cast module_name string
@@ -1510,7 +1495,7 @@ do
             if std.loadbinary( module_name ) then
                 binary_modules[ module_name ] = true
             else
-                error( SigilErrorClass( string_format( "Failed to load binary module '%s'.", module_name ), file.name, file.line ), 2 )
+                file_error( string_format( "Failed to load binary module '%s'.", module_name ), file )
             end
         end
     end
@@ -1555,7 +1540,7 @@ end
 function directives.undef( context, file, parameters )
     local name = string_match( parameters, "^([%a_][%w_]*)$" )
     if name == nil then
-        error( SigilErrorClass( "Missing <name> in #undef.", file.name, file.line ), 2 )
+        file_error( "Missing <name> in #undef.", file )
     end
 
     context.locals[ name ] = false
@@ -1608,20 +1593,20 @@ do
         end
 
         if file_path == nil or file_path == "" then
-            error( SigilErrorClass( "Missing <file_path> in #include.", file.name, file.line ), 2 )
+            file_error( "Missing <file_path> in #include.", file )
         end
 
         ---@cast file_path string
 
         local once = flag == "once" or flag == "true"
         if not once and flag ~= "" and flag ~= "false" then
-            error( SigilErrorClass( string_format( "Invalid #include flag '%s', expected 'once'.", flag ), file.name, file.line ), 2 )
+            file_error( string_format( "Invalid #include flag '%s', expected 'once'.", flag ), file )
         end
 
         file_path = resolve_path( file.path, file_path )
 
         if context.including[ file_path ] then
-            error( SigilErrorClass( string_format( "Recursive #include of '%s'.", file_path ), file.name, file.line ), 2 )
+            file_error( string_format( "Recursive #include of '%s'.", file_path ), file )
         end
 
         if once and context.included[ file_path ] then
@@ -1630,7 +1615,7 @@ do
 
         local content = context.read( file_path )
         if content == nil then
-            error( SigilErrorClass( string_format( "Failed to #include '%s', file not found.", file_path ), file.name, file.line ), 2 )
+            file_error( string_format( "Failed to #include '%s', file not found.", file_path ), file )
         end
 
         ---@cast content string
@@ -1668,7 +1653,7 @@ directives.debug = notice( "debug" )
 ---@param file dreamwork.sigil.File
 ---@param parameters string
 function directives.error( _, file, parameters )
-    error( SigilErrorClass( parameters == "" and "#error" or parameters, file.name, file.line ), 2 )
+    file_error( parameters == "" and "#error" or parameters, file )
 end
 
 ---@param file_path string

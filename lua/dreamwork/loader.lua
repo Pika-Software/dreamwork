@@ -1342,7 +1342,23 @@ do
         end
 
         ---@cast fn string | nil
-        error( err_msg or fn or "lua code compilation failed", 2 )
+        local message = err_msg or fn or "lua code compilation failed"
+
+        -- error.lua is loaded after this function
+        local CompileError = std.CompileError
+        if CompileError == nil then
+            error( message, 2 )
+        end
+
+        local chunk, line, reason = string.match( message, "^(.-):(%d+): (.*)$" )
+        if chunk == nil then
+            error( CompileError( message ), 2 )
+        end
+
+        ---@cast line string
+
+        local failed_line = raw_tonumber( line, 10 ) or 1
+        error( CompileError( reason, chunk, failed_line, CompileError.excerpt( lua_code, failed_line ) ), 2 )
     end
 
 end
@@ -3120,6 +3136,7 @@ dreamwork_load( "std/gfx/types/viewport_layout.lua", false, LUA_SERVER )
 dreamwork_load( "std/menu/init.lua" )
 
 dreamwork_load( "std/game/types/game.lua" )
+
 dreamwork_load( "std/game/init.lua" )
 dreamwork_load( "std/futures.ext.lua" )
 

@@ -509,12 +509,268 @@ local function isError( value )
     return isType( value, ErrorClass )
 end
 
-std.isError             = isError
+std.isError     = isError
+
+--- [SHARED AND MENU]
+---
+--- The parent of errors that can show the code they come from.
+---
+--- `display` prints the code around the failed line, painted in red, when `developer` is not `0`.
+--- The code is passed already cut down to these lines ( see `CodeError.excerpt` ),
+--- without it the file of the frame that raised the error is read, and without a readable file the code is skipped.
+---
+--- ```lua
+--- local lua_code, line_index = std.CodeError.excerpt( code, 12 )
+--- local err = std.CodeError( "something went wrong", lua_code, line_index, 12 )
+---
+--- std.error( err )
+--- ```
+---
+---@class dreamwork.std.CodeError : dreamwork.std.Error
+---@field __class dreamwork.std.CodeErrorClass
+---@field __parent dreamwork.std.Error
+---@field lua_code string | nil The code around the failed line, not the entire chunk.
+---@field line_index integer | nil The failed line in `lua_code`, `1` is its first line.
+---@field line integer | nil The failed line in the chunk, the shown lines are numbered from it.
+local CodeError = class.base( "CodeError", false, ErrorClass )
+
+---@param message string | nil
+---@param lua_code string | nil
+---@param line_index integer | nil
+---@param line integer | nil
+---@protected
+function CodeError:__init( message, lua_code, line_index, line )
+    self.message = message
+    self.lua_code = lua_code
+    self.line_index = line_index
+    self.line = line
+end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `CodeError` instances.
+---
+--- ```lua
+--- local lua_code, line_index = std.CodeError.excerpt( code, 12 )
+--- std.error( std.CodeError( "something went wrong", lua_code, line_index, 12 ) )
+--- ```
+---
+---@class dreamwork.std.CodeErrorClass : dreamwork.std.CodeError, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.CodeError
+---@field __parent dreamwork.std.ErrorClass
+---@overload fun( message: ( string | nil ), lua_code: ( string | nil ), line_index: ( integer | nil ), line: ( integer | nil ) ): dreamwork.std.CodeError
+local CodeErrorClass = class.create( CodeError )
+std.CodeError = CodeErrorClass
+
+do
+
+    local string_subLines = string.subLines
+
+    --- [SHARED AND MENU]
+    ---
+    --- Cuts the failed line with one line above and below out of the code, for `CodeError` and its children.
+    ---
+    ---@param lua_code string The entire code.
+    ---@param line integer The failed line in the code.
+    ---@return string lua_code The failed line with the lines around it.
+    ---@return integer line_index The failed line in the returned code.
+    ---@nodiscard
+    local function excerpt( lua_code, line )
+        local first_line = math_max( 1, line - 1 )
+        return string_subLines( lua_code, first_line, line + 1 ), line - first_line + 1
+    end
+
+    CodeErrorClass.excerpt = excerpt
+
+    --- Reads the code around the line of the frame that raised the error.
+    ---
+    ---@param error_object dreamwork.std.CodeError
+    ---@return string | nil lua_code
+    ---@return integer | nil line_index
+    ---@return integer | nil line
+    local function read_frame_code( error_object )
+        local stack = error_object.stack
+        if stack == nil then
+            return nil, nil, nil
+        end
+
+        local frame = stack:peek()
+        if frame == nil then
+            return nil, nil, nil
+        end
+
+        local source, line = frame.source, frame.currentline
+        if source == nil or line == nil or line < 1 then
+            return nil, nil, nil
+        end
+
+        -- `vfs` is loaded after this file
+        local vfs = dreamwork.vfs
+        if vfs == nil or not vfs.isFile( source ) then
+            return nil, nil, nil
+        end
+
+        -- display runs inside error handlers, a failed read must not raise a second error
+        local success, content = pcall( vfs.readFile, source, true )
+        if not success or raw_type( content ) ~= "string" then
+            return nil, nil, nil
+        end
+
+        local lua_code, line_index = excerpt( content, line )
+        return lua_code, line_index, line
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns the lines of `lua_code`, numbered from `line` when it is known, otherwise from `1`.
+    ---
+    --- Without `lua_code`, the code is read from the file of the frame that raised the error and kept for later calls.
+    ---
+    ---@return dreamwork.std.CodeError.Line[] lines The lines in order, empty without code.
+    ---@return integer line_count The line count, `0` without code.
+    ---@nodiscard
+    function CodeError:snippet()
+        ---@type dreamwork.std.CodeError.Line[]
+        local lines, line_count = {}, 0
+
+        local lua_code, line_index, line = self.lua_code, self.line_index, self.line
+        if lua_code == nil then
+            lua_code, line_index, line = read_frame_code( self )
+            if lua_code == nil then
+                return lines, line_count
+            end
+
+            self.lua_code, self.line_index, self.line = lua_code, line_index, line
+        end
+
+        local first_number = 1
+        if line ~= nil and line_index ~= nil then
+            first_number = line - line_index + 1
+        end
+
+        local position = 1
+
+        ::line_splitter::
+
+        local line_end = string_find( lua_code, "\n", position, true )
+
+        local text = string_sub( lua_code, position, (line_end or 0) - 1 )
+        if string_byte( text, -1 ) == 0x0D --[[ \r ]] then
+            text = string_sub( text, 1, -2 )
+        end
+
+        line_count = line_count + 1
+        lines[ line_count ] = { number = first_number + line_count - 1, text = text, failed = line_count == line_index }
+
+        if line_end ~= nil then
+            position = line_end + 1
+            goto line_splitter
+        end
+
+        return lines, line_count
+    end
+
+end
+
+---@protected
+function CodeError:__head()
+    if std.DEVELOPER == 0 then return end
+
+    local lines, line_count = self:snippet()
+    if line_count == 0 then return end
+
+    console_messageColored( "\n  Lua code:\n", COLOR_SUVA_GRAY )
+
+    local number_format = "%" .. #tostring( lines[ line_count ].number ) .. "d"
+
+    for index = 1, line_count, 1 do
+        local line = lines[ index ]
+
+        if line.failed then
+            console_messageColored( "  > ", COLOR_MONA_LISA )
+            console_messageColored( string_format( number_format, line.number ), COLOR_MONA_LISA )
+            console_messageColored( " | ", COLOR_SUVA_GRAY )
+            console_messageColored( line.text .. "\n", COLOR_MONA_LISA )
+        else
+            console_messageColored( "    " .. string_format( number_format, line.number ), COLOR_SANDSTONE )
+            console_messageColored( " | ", COLOR_SUVA_GRAY )
+            console_messageColored( line.text .. "\n", COLOR_LIGHT_GRAY )
+        end
+    end
+end
+
+--- [SHARED AND MENU]
+---
+--- An error raised when Lua code fails to compile, `std.loadstring` and `std.loadfile` raise it.
+---
+--- ```lua
+--- local lua_code, line_index = std.CodeError.excerpt( code, 12 )
+--- local err = std.CompileError( "'=' expected near '<eof>'", "init.lua", 12, lua_code, line_index )
+---
+--- print( tostring( err ) ) -- init.lua:12: '=' expected near '<eof>'
+--- std.error( err )
+--- ```
+---
+---@class dreamwork.std.CompileError : dreamwork.std.CodeError
+---@field __class dreamwork.std.CompileErrorClass
+---@field __parent dreamwork.std.CodeError
+---@field message string | nil The reason the code failed to compile.
+---@field chunk_name string | nil The name of the chunk that failed to compile.
+local CompileError = class.base( "CompileError", false, CodeErrorClass )
+
+---@param message string | nil
+---@param chunk_name string | nil
+---@param line integer | nil
+---@param lua_code string | nil
+---@param line_index integer | nil
+---@protected
+function CompileError:__init( message, chunk_name, line, lua_code, line_index )
+    CodeError.__init( self, message, lua_code, line_index, line )
+    self.chunk_name = chunk_name
+end
+
+---@param error_message string | nil
+---@return string
+---@protected
+function CompileError:__message( error_message )
+    if error_message == nil then
+        error_message = "unknown error"
+    end
+
+    local chunk_name = self.chunk_name
+    if chunk_name == nil then
+        return error_message
+    end
+
+    local line = self.line
+    if line == nil then
+        return string_format( "%s: %s", chunk_name, error_message )
+    end
+
+    return string_format( "%s:%d: %s", chunk_name, line, error_message )
+end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `CompileError` instances.
+---
+--- ```lua
+--- local err = std.CompileError( "'=' expected near '<eof>'", "init.lua", 12 )
+--- std.error( err )
+--- ```
+---
+---@class dreamwork.std.CompileErrorClass : dreamwork.std.CompileError, dreamwork.std.CodeErrorClass
+---@field __base dreamwork.std.CompileError
+---@field __parent dreamwork.std.CodeErrorClass
+---@overload fun( message: ( string | nil ), chunk_name: ( string | nil ), line: ( integer | nil ), lua_code: ( string | nil ), line_index: ( integer | nil ) ): dreamwork.std.CompileError
+std.CompileError        = class.create( CompileError )
 
 --- [SHARED AND MENU]
 ---
 --- An error raised for generic runtime failures that don't fall into
 --- any more specific error category.
+---
+--- `display` shows the code around the line that raised it, read from its file.
 ---
 --- ```lua
 --- local err = std.RuntimeError( "future was cancelled" )
@@ -523,11 +779,11 @@ std.isError             = isError
 --- std.error( err )
 --- ```
 ---
----@class dreamwork.std.RuntimeError : dreamwork.std.Error
+---@class dreamwork.std.RuntimeError : dreamwork.std.CodeError
 ---@field __class dreamwork.std.RuntimeErrorClass
----@field __parent dreamwork.std.Error
+---@field __parent dreamwork.std.CodeError
 ---@field message string | nil The error message to display.
-local RuntimeError      = class.base( "RuntimeError", false, ErrorClass )
+local RuntimeError      = class.base( "RuntimeError", false, CodeErrorClass )
 
 --- [SHARED AND MENU]
 ---
@@ -538,9 +794,9 @@ local RuntimeError      = class.base( "RuntimeError", false, ErrorClass )
 --- std.error( err )
 --- ```
 ---
----@class dreamwork.std.RuntimeErrorClass : dreamwork.std.RuntimeError, dreamwork.std.ErrorClass
+---@class dreamwork.std.RuntimeErrorClass : dreamwork.std.RuntimeError, dreamwork.std.CodeErrorClass
 ---@field __base dreamwork.std.RuntimeError
----@field __parent dreamwork.std.ErrorClass
+---@field __parent dreamwork.std.CodeErrorClass
 ---@overload fun( message: ( string | nil ) ): dreamwork.std.RuntimeError
 local RuntimeErrorClass = class.create( RuntimeError )
 std.RuntimeError        = RuntimeErrorClass
