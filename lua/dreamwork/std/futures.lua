@@ -678,8 +678,9 @@ do
         self.state = 0
     end
 
+    ---@return string
     ---@protected
-    function Future:__tostring()
+    function Future:__represent()
         local state = self.state
         if state ~= 0 then
             if state == 2 then

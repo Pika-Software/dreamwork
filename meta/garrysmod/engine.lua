@@ -87,6 +87,18 @@ function engine.ActiveGamemode() end
 ---@return boolean is_closing `true` if server is about to shutdown, `false` if neither command line parameter is set.
 function engine.CloseServer() end
 
+--- [MENU]
+---
+--- Returns the address of the server the game is connected to.
+---
+--- It is the address the client connected to, so it can differ from the public address the server reports about itself ( for example a LAN or VPN address ).
+---
+--- Returns nothing while the game is not connected to a server.
+---
+---@return string | nil address The address in the `ip:port` format.
+---@nodiscard
+function engine.CurrentServerAddress() end
+
 --- [SHARED AND MENU]
 ---
 --- Returns a list of addons the player have subscribed to on the workshop.

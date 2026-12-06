@@ -1,6 +1,7 @@
 local dreamwork_getUpTime = dreamwork.getUpTime
 local dreamwork_engine = dreamwork.engine
 local dreamwork_Logger = dreamwork.Logger
+local detour = dreamwork.detour
 
 local engine_timer = dreamwork_engine.timer
 local engine_hook = dreamwork_engine.hook
@@ -19,6 +20,7 @@ local time = std.time
 
 local LUA_SERVER = std.LUA_SERVER
 local LUA_CLIENT = std.LUA_CLIENT
+local LUA_MENU = std.LUA_MENU
 
 
 ---@type garrysmod.engine
@@ -86,13 +88,13 @@ end
 
 ---@param game_info dreamwork.engine.mounts.GameInfo
 ---@param is_mounted boolean
-engine_hook.catch( "dreamwork.game.mount", "modules.engine.events.content.logs", function( game_info, is_mounted )
+engine_hook.catch( "dreamwork.game.mount", "modules.engine.events.logs", function( game_info, is_mounted )
     dreamwork_Logger:debug( "Game '%s' (AppID: %d) was %s.", game_info.folder, game_info.depot, is_mounted and "mounted" or "unmounted" )
 end )
 
 ---@param addon_info dreamwork.engine.mounts.AddonInfo
 ---@param is_mounted boolean
-engine_hook.catch( "dreamwork.addon.mount", "modules.engine.events.content.logs", function( addon_info, is_mounted )
+engine_hook.catch( "dreamwork.addon.mount", "modules.engine.events.logs", function( addon_info, is_mounted )
     dreamwork_Logger:debug( "Addon '%s' (ID: %s) was %s.", addon_info.title, addon_info.folder, is_mounted and "mounted" or "unmounted" )
 end )
 

@@ -1126,6 +1126,7 @@ local function update_timeout( client, data, seconds, is_timing_out )
     data.timeout = seconds
 
     if data.is_timing_out == is_timing_out then return end
+
     data.is_timing_out = is_timing_out
 
     if not is_timing_out then

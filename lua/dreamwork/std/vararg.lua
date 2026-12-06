@@ -303,7 +303,7 @@ function vararg.concat( sep, ... )
         end
     end
 
-    return str
+    return str or ""
 end
 
 do

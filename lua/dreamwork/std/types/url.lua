@@ -114,7 +114,7 @@ local IPv6                   = std.IPv6
 ---@field href string The whole serialized URL, assigning it re-parses the URL and throws if the new value is invalid.
 ---@field origin string? *Read-only.* The `scheme://host:port` origin, `nil` for schemes without one (e.g. `file:`, `data:`).
 ---@field protocol string? The scheme followed by `":"`, e.g. `"https:"`, `nil` if there is no scheme.
----@field scheme string? The lowercase scheme without the `":"`, e.g. `"https"`.
+---@field scheme ( "http" | "https" | "ws" | "wss" | "ftp" | "file" | "data" | "mailto" | "blob" | "about" | "javascript" | "tel" | "ssh" | string )? The lowercase scheme without the `":"`, e.g. `"https"`.
 ---@field username string? The percent-encoded username, `nil` if not given. Ignored for URLs without a host and for `file:` URLs.
 ---@field password string? The percent-encoded password, `nil` if not given. Ignored for URLs without a host and for `file:` URLs.
 ---@field host string The `hostname`, followed by `":port"` when the port is not the default one, `""` if there is no host.

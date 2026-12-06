@@ -11,10 +11,10 @@ local console_messageColored = engine_console.messageColored
 
 ---@class dreamwork.exceptions
 local dreamwork_exceptions = dreamwork.exceptions
-local exceptions_report = dreamwork_exceptions.report
-local exceptions_isHiddenFrame = dreamwork_exceptions.isHiddenFrame
 local exceptions_hide = dreamwork_exceptions.hide
 local exceptions_Stack = dreamwork_exceptions.Stack
+local exceptions_report = dreamwork_exceptions.report
+local exceptions_isHiddenFrame = dreamwork_exceptions.isHiddenFrame
 
 ---@class dreamwork.std
 local std = dreamwork.std
@@ -332,7 +332,7 @@ do
         console_messageColored( time_format( "\n┌> {day}-{month}-{year} - {hours}:{minutes}:{seconds}.{milliseconds}\n" ), COLOR_SUVA_GRAY )
 
         console_messageColored( "[", COLOR_WHITE_SMOKE )
-        console_messageColored( realm_name, COLOR_ERROR )
+        console_messageColored( realm_name, REALM_COLOR )
         console_messageColored( "/", COLOR_SUVA_GRAY )
         console_messageColored( type( self ), COLOR_MONA_LISA )
         console_messageColored( "] ", COLOR_WHITE_SMOKE )

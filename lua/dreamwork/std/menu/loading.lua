@@ -1,13 +1,9 @@
 ---@diagnostic disable: inject-field
 
+local dreamwork_Logger = dreamwork.Logger
+
 local dreamwork_engine = dreamwork.engine
 local engine_hook = dreamwork_engine.hook
-
-local detour = dreamwork.detour
-
-local engine_gui = dreamwork_engine.gui
-local gui_panelCreate = engine_gui.panelCreate
-local gui_panelIsValid = engine_gui.panelIsValid
 
 local vfs = dreamwork.vfs
 local vfs_isFile = vfs.isFile
@@ -44,17 +40,18 @@ local table_clearIndexes = table.clearIndexes
 
 local console = std.console
 
+local URL = std.URL
 local Event = std.Event
 
 ---@class dreamwork.std.menu
 local menu = std.menu
 
 
-local get_default_html = GetDefaultLoadingHTML or debug_fempty
 local get_engine_file_count = NumDownloadables or debug_fempty
 local get_engine_files = GetDownloadables or debug_fempty
 local get_engine_status = GetLoadStatus or debug_fempty
 local cancel_loading = CancelLoading or debug_fempty
+local is_in_game = IsInGame or debug_fempty
 
 
 --- FastDL / ServerDL: `12/340 - materials/concrete/floor.vtf is downloading`.
@@ -93,10 +90,20 @@ local pending_cursor = 0
 --- The engine file count the lists were built from, `0` before the first list.
 local total_count = 0
 
+--- The normalized file list of the last engine list, replaced (never mutated) on every new list.
+---
+---@type string[]
+local listed_files = {}
+
 --- The last engine file count seen, so an unchanged count is not scanned again.
 ---
 ---@type integer | nil
 local seen_count = nil
+
+--- The engine count already logged as "no list yet", so the retry is logged once.
+---
+---@type integer | nil
+local waiting_count = nil
 
 --- The last status text announced, so the same line is not announced again.
 ---
@@ -112,13 +119,20 @@ local seen_status = nil
 --- cleans those up, notices which files are already on disk, and announces the changes.
 ---
 --- ```lua
---- print( std.menu.loading.getDefaultHTML() ) -- asset://garrysmod/html/loading.html
+--- print( std.menu.loading.url ) -- asset://garrysmod/html/loading.html
 --- print( std.menu.loading.active ) -- false
 --- ```
 ---
 ---@class dreamwork.std.menu.loading
+---@field url dreamwork.std.URL The URL that the server specifies to ~~grap your ip~~ show its own loading screen.
 ---@field active boolean `true` while the loading screen is open.
-local loading = menu.loading or { active = false }
+---@field status string The current join status.
+local loading = menu.loading or {
+    url = URL( "asset://garrysmod/html/loading.html" ),
+    active = false,
+    status = "",
+}
+
 menu.loading = loading
 
 --- [MENU]
@@ -166,12 +180,12 @@ loading.FileDownloaded = FileDownloaded
 
 --- [MENU]
 ---
---- Called when the number of listed files still missing from disk changes.
+--- Called when the download progress changes: a new list arrived or files appeared on disk.
 ---
---- Arguments: `remaining: integer`, `total: integer`.
+--- Arguments are the same values `loading.getProgress` returns: `fraction: number`, `downloaded: integer`, `total: integer`.
 ---
-local FilesChanged = Event( "menu.loading.FilesChanged" )
-loading.FilesChanged = FilesChanged
+local ProgressChanged = Event( "menu.loading.ProgressChanged" )
+loading.ProgressChanged = ProgressChanged
 
 --- Drops a trailing `.bz2` or `.ztmp`, including one sitting in front of the rest of a status line.
 ---
@@ -288,7 +302,11 @@ local function adopt_files( files, file_count, total )
     pending_cursor = pending_count
     total_count = total
 
-    FilesChanged:call( pending_count, total )
+    dreamwork_Logger:debug( "Loading: list adopted, %d listed, %d on disk, %d pending (engine count %d).", file_count, downloaded_count, pending_count, total )
+
+    listed_files = files
+
+    ProgressChanged:call( loading.getProgress() )
 end
 
 --- Checks up to `limit` pending files against the disk and moves the found ones to `downloaded`.
@@ -322,7 +340,8 @@ local function check_pending( limit )
     end
 
     if changed then
-        FilesChanged:call( pending_count, total_count )
+        dreamwork_Logger:debug( "Loading: %d file(s) appeared on disk, %d pending.", downloaded_count, pending_count )
+        ProgressChanged:call( loading.getProgress() )
     end
 end
 
@@ -331,34 +350,35 @@ local function reset_scan()
     table_clearIndexes( downloaded, downloaded_count )
     table_clearKeys( known_downloaded )
 
+    listed_files = {}
+
     pending_count = 0
     downloaded_count = 0
     pending_cursor = 0
     total_count = 0
     seen_count = nil
     seen_status = nil
+    waiting_count = nil
+    loading.status = ""
 end
 
---- [MENU]
----
---- Returns the URL of the built-in loading page (`asset://garrysmod/html/loading.html`).
----
---- This is the page the game shows when the server has no loading URL of its own.
----
----@return string html_url The default loading page.
----@nodiscard
-function loading.getDefaultHTML()
-    return get_default_html()
-end
+---@param details dreamwork.std.server.ConnectionDetails
+engine_hook.catch( "dreamwork.server.details", "dreamwork.std.menu.loading", function( details )
+    loading.url = details.loading_url
+
+    dreamwork_Logger:debug( "Loading: server details received, name %q, map %q, %d slot(s), gamemode %q, loading url %q.", details.name, details.level, details.slots, details.gamemode, tostring( details.loading_url ) )
+end )
 
 --- [MENU]
 ---
 --- Returns how many files the server wants the client to have.
 ---
+--- Updated while the loading screen is open, the last value is kept after it closes.
+---
 ---@return integer file_count The number of files, `0` when the engine reports none.
 ---@nodiscard
 function loading.getFileCount()
-    return get_engine_file_count() or 0
+    return total_count
 end
 
 --- [MENU]
@@ -368,18 +388,14 @@ end
 --- Download suffixes (`.bz2`, `.ztmp`) are removed, backslashes become slashes,
 --- and a bare workshop addon name is rewritten to `cache/workshop/…`.
 ---
+--- The list is read from the engine once per new list while the loading screen is open,
+--- the last one is kept after it closes. Treat the array as read-only.
+---
 ---@return string[] files The normalized file paths. Empty when the engine has no list.
----@return integer file_count The number of files the engine reports, `0` when it reports none.
+---@return integer file_count The number of files in the list.
 ---@nodiscard
 function loading.getFiles()
-    local raw_files = get_engine_files()
-    local file_count = get_engine_file_count() or 0
-
-    if raw_files == nil then
-        return {}, file_count
-    end
-
-    return normalize_files( raw_files ), file_count
+    return listed_files, #listed_files
 end
 
 --- [MENU]
@@ -406,23 +422,6 @@ end
 ---@nodiscard
 function loading.getDownloaded()
     return downloaded, downloaded_count
-end
-
---- [MENU]
----
---- Returns the current join status.
----
---- Whitespace, `.bz2`, `.ztmp` and backslashes are removed, the same way the file list is cleaned.
----
----@return string status The status text, `""` when the engine has none.
----@nodiscard
-function loading.getStatus()
-    local status = get_engine_status()
-    if status == nil or status == "" then
-        return ""
-    end
-
-    return strip_download_suffix( path_normalizeSlashes( string_trim( status ) ) )
 end
 
 --- [MENU]
@@ -461,6 +460,8 @@ local function set_active( is_active )
 
     loading.active = is_active
 
+    dreamwork_Logger:debug( "Loading: screen %s.", is_active and "opened" or "closed" )
+
     if is_active then
         reset_scan()
 
@@ -477,6 +478,7 @@ local function set_active( is_active )
 
     seen_count = nil
     seen_status = nil
+    loading.status = ""
 
     Finished:call()
 
@@ -485,68 +487,31 @@ local function set_active( is_active )
     pending_count = 0
 end
 
----@param panel garrysmod.Panel | nil
----@return boolean
-local function panel_is_valid( panel )
-    return panel ~= nil and gui_panelIsValid( panel )
-end
-
---- The permanent loading panel handed to the engine, it outlives every connection.
----
----@type garrysmod.Panel | nil
-local load_panel = nil
-
--- the engine keeps the panel alive between connections and signals
--- the loading screen through `OnActivate` / `OnDeactivate` instead
----@param panel garrysmod.Panel
-local function watch_panel( panel )
-    local on_activate, on_deactivate = panel.OnActivate, panel.OnDeactivate
-
-    function panel:OnActivate( ... )
-        set_active( true )
-
-        if on_activate ~= nil then
-            return on_activate( self, ... )
-        end
-    end
-
-    function panel:OnDeactivate( ... )
-        if on_deactivate ~= nil then
-            on_deactivate( self, ... )
-        end
-
-        set_active( false )
-    end
-end
-
--- wraps the menu's own `GetLoadPanel` when it was defined before dreamwork,
--- otherwise hands the engine an empty panel
-detour.attach( function( get_load_panel )
-    if panel_is_valid( load_panel ) then
-        return load_panel
-    end
-
-    local panel = get_load_panel ~= nil and get_load_panel() or nil
-    if not panel_is_valid( panel ) then
-        panel = gui_panelCreate( "Panel" )
-    end
-
-    ---@cast panel garrysmod.Panel
-    watch_panel( panel )
-    load_panel = panel
-
-    return panel
-end, nil, "GetLoadPanel" )
-
 engine_hook.catch( "Tick", "std.menu.loading", function()
-    if not loading.active then return end
+    local status = get_engine_status()
 
-    local status = loading.getStatus()
+    local is_loading = status ~= nil and not is_in_game()
+    if is_loading ~= loading.active then
+        set_active( is_loading )
+    end
+
+    if not is_loading then return end
+
+    if status == nil or status == "" then
+        status = ""
+    else
+        status = strip_download_suffix( path_normalizeSlashes( string_trim( status ) ) )
+    end
+
     if status ~= "" and status ~= seen_status then
         seen_status = status
+        loading.status = status
+
+        dreamwork_Logger:debug( "Loading: status %q.", status )
 
         local file_name = file_from_status( status )
         if file_name ~= nil then
+            dreamwork_Logger:debug( "Loading: downloading %q.", file_name )
             FileDownloading:call( file_name )
         end
 
@@ -555,11 +520,27 @@ engine_hook.catch( "Tick", "std.menu.loading", function()
 
     local total = get_engine_file_count()
     if total ~= nil and total ~= seen_count then
-        seen_count = total
+        if total == 0 then
+            seen_count = 0
 
-        if total ~= 0 then
+            -- the list went away, drop it
+            if total_count ~= 0 then
+                dreamwork_Logger:debug( "Loading: engine count dropped to 0, list cleared." )
+                adopt_files( {}, 0, 0 )
+                return
+            end
+        else
+            -- the count can show up before the list does, retry next tick
             local raw_files = get_engine_files()
-            if raw_files ~= nil then
+            if raw_files == nil then
+                if waiting_count ~= total then
+                    waiting_count = total
+                    dreamwork_Logger:debug( "Loading: engine reports %d file(s) but no list yet, retrying.", total )
+                end
+            else
+                seen_count = total
+                waiting_count = nil
+
                 local files, file_count = normalize_files( raw_files )
                 adopt_files( files, file_count, total )
                 return

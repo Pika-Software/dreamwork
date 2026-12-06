@@ -110,9 +110,10 @@ do
     --- Rebuilds `server.address` and calls the `dreamwork.server.address` hook if it changed.
     local function update_address_string()
         address_str = string_format( "%s:%d", ipv4_toString( address_ipv4 ), address_port )
+
         if server.address ~= address_str then
             server.address = address_str
-            hook_call( "dreamwork.server.address", address_str, address_ipv4, address_port )
+            hook_call( "dreamwork.server.address", address_ipv4, address_port, address_str )
         end
     end
 
@@ -182,6 +183,28 @@ do
         engine_hook.catch( "GetGameDescription", "dreamwork.server.address", update_address )
         update_address()
 
+    elseif LUA_MENU then
+        local engine_CurrentServerAddress = glua_engine.CurrentServerAddress
+        if engine_CurrentServerAddress ~= nil then
+            ---@type string | nil
+            local connected_address = nil
+
+            engine_hook.catch( "Tick", "dreamwork.server.address", function()
+                local current_address = engine_CurrentServerAddress()
+                if current_address == nil or current_address == "" or current_address == connected_address then return end
+
+                local ipv4_address, port = dreamwork_engine.parseAddress( current_address )
+                if ipv4_address == nil then return end
+
+                connected_address = current_address
+
+                address_ipv4 = ipv4_address
+                address_port = port or address_port
+
+                server.ipv4, server.port = address_ipv4, address_port
+                update_address_string()
+            end )
+        end
     end
 
 end

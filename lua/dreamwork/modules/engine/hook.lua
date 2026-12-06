@@ -358,8 +358,7 @@ end
 -- ( name: string, old_value: string, new_value: string )
 event_handlers[ "dreamwork.console.variable.change" ] = handler_three
 
--- server address change, see `std/server.lua`
--- ( address: string, ipv4: dreamwork.std.IPv4, port: integer )
+-- ( ipv4: dreamwork.std.IPv4, port: integer, address: string )
 event_handlers[ "dreamwork.server.address" ] = handler_three
 
 ---@param handlers dreamwork.engine.hook.Handler[]
@@ -445,6 +444,7 @@ if LUA_SERVER then
 end
 
 if LUA_MENU then
+
     -- permissions
     event_handlers[ "OnPauseMenuBlockedTooManyTimes" ] = handler_empty
     event_handlers[ "OnPermissionsChanged" ] = handler_empty
@@ -473,9 +473,11 @@ if LUA_MENU then
     -- dreamwork
 
     event_handlers[ "dreamwork.addon.presets" ] = handler_one
+
 end
 
 if LUA_CLIENT then
+
     -- 2d render
     event_handlers[ "RenderScreenspaceEffects" ] = handler_empty
     event_handlers[ "PostRenderVGUI" ] = handler_empty
@@ -533,9 +535,11 @@ if LUA_CLIENT then
 
     -- chat
     event_handlers[ "FinishChat" ] = handler_empty
+
 end
 
 if LUA_CLIENT or LUA_MENU then
+
     -- 2d render
     event_handlers[ "DrawOverlay" ] = handler_empty
 
@@ -554,6 +558,49 @@ if LUA_CLIENT or LUA_MENU then
     event_handlers[ "hltv_fixed" ] = handler_one
     event_handlers[ "hltv_message" ] = handler_one
     event_handlers[ "show_freezepanel" ] = handler_one
+
+
+    ---@param handlers dreamwork.engine.hook.Handler[]
+    ---@param ipv4_address integer
+    ---@param port integer
+    ---@return boolean | nil success
+    event_handlers[ "dreamwork.game.connect" ] = function( handlers, ipv4_address, port )
+        for i = 1, handlers[ 0 ], 1 do
+            local success = handlers[ i ]( ipv4_address, port )
+            if success ~= nil then
+                return success
+            end
+        end
+
+        return nil
+    end
+
+    ---@param handlers dreamwork.engine.hook.Handler[]
+    ---@return boolean | nil success
+    event_handlers[ "dreamwork.game.disconnect" ] = function( handlers )
+        for i = 1, handlers[ 0 ], 1 do
+            local success = handlers[ i ]()
+            if success ~= nil then
+                return success
+            end
+        end
+
+        return nil
+    end
+
+    ---@param handlers dreamwork.engine.hook.Handler[]
+    ---@return boolean | nil success
+    event_handlers[ "dreamwork.game.reconnect" ] = function( handlers )
+        for i = 1, handlers[ 0 ], 1 do
+            local success = handlers[ i ]()
+            if success ~= nil then
+                return success
+            end
+        end
+
+        return nil
+    end
+
 end
 
 if LUA_CLIENT or LUA_SERVER then

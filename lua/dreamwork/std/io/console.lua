@@ -54,7 +54,9 @@ if LUA_MENU then
     ---
     --- Hides the console.
     ---
-    function console.hide()
+    --- The change is visible on the next frame.
+    ---
+    console.hide = glua_gui.HideGameUI or function()
         console_commandRun( "hideconsole" )
     end
 
@@ -63,7 +65,11 @@ if LUA_MENU then
     --- Toggles the console.
     ---
     function console.toggle()
-        console_commandRun( "toggleconsole" )
+        if console.visible then
+            console.hide()
+        else
+            console.show()
+        end
     end
 
 end

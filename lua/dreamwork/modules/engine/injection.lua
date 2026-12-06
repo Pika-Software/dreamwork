@@ -36,7 +36,6 @@ local steam_Identifier = steam.Identifier
 
 local URL = std.URL
 
-
 if LUA_MENU then
 
     local LoadAddonPresets = LoadAddonPresets or function() return "{}" end
@@ -45,22 +44,55 @@ if LUA_MENU then
         hook_call( "dreamwork.addon.presets", json_deserialize( LoadAddonPresets() or "{}" ) )
     end, nil, "ListAddonPresets" )
 
+    local DEFAULT_LOADING_URL = "asset://garrysmod/html/loading.html"
+
+    ---@type table<string, boolean>
+    local allowed_schemes = {
+        [ "http" ] = true,
+        [ "https" ] = true
+    }
+
     ---@param server_name string
-    ---@param loading_url string
+    ---@param loading_url_str string
     ---@param map_name string
     ---@param max_players integer
     ---@param player_steamid64 string
     ---@param gamemode_name string
-    detour.before( function( server_name, loading_url, map_name, max_players, player_steamid64, gamemode_name )
+    local function game_details( server_name, loading_url_str, map_name, max_players, player_steamid64, gamemode_name )
+        ---@type dreamwork.std.URL
+        local loading_url
+
+        -- servers without `sv_loadingurl` send an empty string, anything unparsable is replaced too
+        if loading_url_str ~= "" and URL.canParse( loading_url_str ) then
+            loading_url = URL( loading_url_str )
+
+            if not allowed_schemes[ loading_url.scheme or "" ] then
+                loading_url = URL( DEFAULT_LOADING_URL )
+            end
+        else
+            dreamwork.Logger:debug( "Loading url %q is not valid, using the default one.", loading_url_str )
+            loading_url = URL( DEFAULT_LOADING_URL )
+        end
+
         hook_call( "dreamwork.server.details", {
             name = server_name,
             level = map_name,
             slots = max_players,
             gamemode = gamemode_name,
-            loading_url = URL( loading_url ),
+            loading_url = loading_url,
             client_identifier = steam_Identifier.from64( player_steamid64 )
         } )
-    end, nil, "GameDetails" )
+    end
+
+    dreamwork_engine.nextTick( function()
+        detour.attach( function( in_fn, ... )
+            game_details( ... )
+
+            if in_fn ~= nil then
+                return in_fn( ... )
+            end
+        end, nil, "GameDetails" )
+    end )
 
 end
 
