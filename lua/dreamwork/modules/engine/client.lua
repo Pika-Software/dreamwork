@@ -623,42 +623,26 @@ function engine_client.toEntity( client )
     return client_data[ client ].entity
 end
 
-if LUA_SERVER then
-
-    local HolyLib_Reconnect = holylib.Reconnect
-
-    if HolyLib_Reconnect ~= nil then
-
-        --- [SHARED]
-        ---
-        --- Reconnects the client to the server.
-        ---
-        ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect.
-        function Client:reconnect()
-            local entity = engine_client.toEntity( self )
-            if entity == nil then
-                return self:runConsoleCommand( "retry" )
-            end
-
-            return HolyLib_Reconnect( entity )
-        end
-
-    end
-
-end
-
 if Client.reconnect == nil then
 
     --- [SHARED]
     ---
     --- Reconnects the client to the server.
     ---
-    --- Runs `retry` via `Client:runConsoleCommand`.
-    --- On the server it needs a player entity, on the client only the local one.
+    --- Calls the `dreamwork.game.reconnect` engine hook, a handler can refuse the request.
     ---
-    ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect.
+    --- On the server HolyLib reconnects a client with a player entity, the others are asked to run `retry`
+    --- once they are initialized, bots can not reconnect.
+    --- On the client only the local one can reconnect, it runs `retry`.
+    ---
+    ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect or a handler refused it.
     function Client:reconnect()
-        return self:runConsoleCommand( "retry" )
+        local data = client_data[ self ]
+        if data.stage == STAGE_DISCONNECTED or (LUA_CLIENT and not data.is_local) then
+            return false
+        end
+
+        return hook_call( "dreamwork.game.reconnect", self ) ~= false
     end
 
 end

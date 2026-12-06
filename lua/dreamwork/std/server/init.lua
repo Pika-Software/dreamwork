@@ -69,14 +69,14 @@ local LUA_SERVER = std.LUA_SERVER
 --- ```
 ---
 ---@class dreamwork.std.server
----@field singleplayer boolean `true` if server is running in singleplayer mode, `false` otherwise. **READ-ONLY**
----@field dedicated boolean `true` if server is running as a dedicated server, `false` otherwise. **READ-ONLY**
----@field tickrate number The configured number of server ticks per second, see `std.TPS` for the measured one. **READ-ONLY**
----@field slots integer The maximum number of players the server can hold. **READ-ONLY**
----@field gamemode string The name of the active gamemode, `"base"` if unknown. **READ-ONLY**
----@field ipv4 integer The public IPv4 address of the server as an unsigned 32-bit integer, `0x7F000001` ( 127.0.0.1 ) for local servers. **READ-ONLY**
----@field port integer The public UDP port of the server, `27015` by default. **READ-ONLY**
----@field address string The public address of the server in the `ip:port` format. **READ-ONLY**
+---@field singleplayer boolean `true` if server is running in singleplayer mode, `false` otherwise.
+---@field dedicated boolean `true` if server is running as a dedicated server, `false` otherwise.
+---@field tickrate number The configured number of server ticks per second, see `std.TPS` for the measured one.
+---@field slots integer The maximum number of players the server can hold.
+---@field gamemode string The name of the active gamemode, `"base"` if unknown.
+---@field ipv4 integer The public IPv4 address of the server as an unsigned 32-bit integer, `0x7F000001` ( 127.0.0.1 ) for local servers, `0` in the menu when the game is connected to an address without one ( `p2p:<steamid64>`, `loopback` ).
+---@field port integer The public UDP port of the server, `27015` by default, `0` when `ipv4` is.
+---@field address string The public address of the server in the `ip:port` format, in the menu it is the address the game is connected to, which can also be `p2p:<steamid64>` or `loopback`.
 local server = {}
 std.server = server
 
@@ -193,10 +193,22 @@ do
                 local current_address = engine_CurrentServerAddress()
                 if current_address == nil or current_address == "" or current_address == connected_address then return end
 
-                local ipv4_address, port = dreamwork_engine.parseAddress( current_address )
-                if ipv4_address == nil then return end
-
                 connected_address = current_address
+
+                local ipv4_address, port = dreamwork_engine.parseAddress( current_address )
+                if ipv4_address == nil then
+                    -- p2p, loopback and host names have no ipv4 form, only the address is known
+                    address_ipv4, address_port = 0, 0
+                    server.ipv4, server.port = 0, 0
+
+                    if server.address ~= current_address then
+                        address_str = current_address
+                        server.address = current_address
+                        hook_call( "dreamwork.server.address", nil, nil, current_address )
+                    end
+
+                    return
+                end
 
                 address_ipv4 = ipv4_address
                 address_port = port or address_port

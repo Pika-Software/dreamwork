@@ -1,7 +1,9 @@
 local dreamwork_engine = dreamwork.engine
+local detour = dreamwork.detour
 
 local engine_timer = dreamwork_engine.timer
 local engine_hook = dreamwork_engine.hook
+local hook_call = engine_hook.call
 
 ---@type garrysmod.gui
 local glua_gui = dreamwork_engine.requireLibrary( "gui" )
@@ -11,6 +13,13 @@ local std = dreamwork.std
 
 local debug = std.debug
 local debug_fempty = debug.fempty
+
+local string = std.string
+local string_format = string.format
+
+local vararg = std.vararg
+local vararg_select = vararg.select
+local vararg_concat = vararg.concat
 
 local console = std.console
 local console_Command = console.Command
@@ -52,15 +61,46 @@ end
 
 if LUA_MENU then
 
-    local RunGameUICommand = RunGameUICommand
+    local engine_RunGameUICommand = RunGameUICommand
 
-    if RunGameUICommand == nil then
-        function RunGameUICommand( command )
-            return console_Command.run( "gamemenucommand", command )
+    if engine_RunGameUICommand == nil then
+        local Command_run = console_Command.run
+        function engine_RunGameUICommand( command )
+            return Command_run( "gamemenucommand", command )
         end
+    else
+        ---@diagnostic disable-next-line: cast-local-type
+        engine_RunGameUICommand = detour.shadow( engine_RunGameUICommand )
     end
 
-    menu.run = RunGameUICommand
+    ---@cast engine_RunGameUICommand fun( command: string )
+
+    --- [MENU]
+    ---
+    --- Runs a Source game-menu command, the same commands as `RunGameUICommand`.
+    ---
+    --- Extra strings are joined with spaces and appended to the command.
+    ---
+    ---@param command string The menu command, for example `OpenServerBrowser` or `Quit`.
+    ---@param ... string Arguments appended to the command.
+    function menu.run( command, ... )
+        if vararg_select( "#", ... ) == 0 then
+            engine_RunGameUICommand( command )
+            return
+        end
+
+        engine_RunGameUICommand( string_format( "%s \"%s\"", command, vararg_concat( "\" \"", ... ) ) )
+    end
+
+    ---@param command string
+    detour.replace( function( command )
+        if command == "Disconnect" then
+            hook_call( "dreamwork.game.disconnect" )
+            return
+        end
+
+        return engine_RunGameUICommand( command )
+    end, nil, "RunGameUICommand" )
 
 end
 

@@ -358,7 +358,7 @@ end
 -- ( name: string, old_value: string, new_value: string )
 event_handlers[ "dreamwork.console.variable.change" ] = handler_three
 
--- ( ipv4: dreamwork.std.IPv4, port: integer, address: string )
+-- ( ipv4: dreamwork.std.IPv4 | nil, port: integer | nil, address: string ), `ipv4` and `port` are `nil` for addresses without them ( menu: `p2p:<steamid64>`, `loopback` )
 event_handlers[ "dreamwork.server.address" ] = handler_three
 
 ---@param handlers dreamwork.engine.hook.Handler[]
@@ -440,6 +440,20 @@ if LUA_SERVER then
 
     event_handlers[ "HolyLib:OnSteamConnect" ] = handler_empty
     event_handlers[ "HolyLib:OnSteamDisconnect" ] = handler_one
+
+    ---@param handlers dreamwork.engine.hook.Handler[]
+    ---@param client dreamwork.std.Client
+    ---@return boolean | nil success
+    event_handlers[ "dreamwork.game.reconnect" ] = function( handlers, client )
+        for i = 1, handlers[ 0 ], 1 do
+            local success = handlers[ i ]( client )
+            if success ~= nil then
+                return success
+            end
+        end
+
+        return nil
+    end
 
 end
 
@@ -560,13 +574,17 @@ if LUA_CLIENT or LUA_MENU then
     event_handlers[ "show_freezepanel" ] = handler_one
 
 
+    --- `address` is what the game connects to ( `ip:port`, `host:port`, `p2p:<steamid64>`, `loopback` ),
+    --- `ipv4_address` and `port` are set only when it is an `ip:port` address.
+    ---
     ---@param handlers dreamwork.engine.hook.Handler[]
-    ---@param ipv4_address integer
-    ---@param port integer
+    ---@param ipv4_address integer | nil
+    ---@param port integer | nil
+    ---@param address string
     ---@return boolean | nil success
-    event_handlers[ "dreamwork.game.connect" ] = function( handlers, ipv4_address, port )
+    event_handlers[ "dreamwork.game.connect" ] = function( handlers, ipv4_address, port, address )
         for i = 1, handlers[ 0 ], 1 do
-            local success = handlers[ i ]( ipv4_address, port )
+            local success = handlers[ i ]( ipv4_address, port, address )
             if success ~= nil then
                 return success
             end
