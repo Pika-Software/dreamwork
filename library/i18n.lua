@@ -200,7 +200,7 @@ i18n.PlayerLanguageChanged = nil
 ---
 --- Sends the message to clients, they format it in their languages and call `Localization.Received`.
 ---
---- Messages to clients that are not initialized yet are queued until they are.
+--- Messages to clients that are not initialized yet wait for them, see `Network`.
 ---
 --- ```lua
 --- -- client

@@ -11,6 +11,10 @@
 ---
 --- Transfers to the same peer are queued, one runs at a time per network.
 ---
+--- On the server, transmissions to a connected client that is not initialized yet
+--- wait for it ( `dreamwork.client.initialized` ) and are sent in order then,
+--- they fail if the client disconnects first.
+---
 --- The network must be created on the server first, the client can only
 --- open networks the server has registered. Creating a network with
 --- the name of an existing one returns the existing object.
@@ -258,6 +262,21 @@ function __Network:__index(key) end
 ---@protected
 function __Network:__newindex(key, value) end
 
+--- A transmission waiting for its client to be initialized.
+---
+---@class Network.Pending
+---@field network Network The network of the transmission.
+---@field data string The data to send.
+---@field callback Network.FinishFn | nil The finish callback of `Network:send`.
+
+--- The transmissions waiting for one client, items live in `[ head, tail ]`.
+---
+---@class Network.PendingList
+---@field head integer The index of the first waiting item.
+---@field tail integer The index of the last waiting item, below `head` when empty.
+---@field size integer The sum of the data lengths of the waiting items, in bytes.
+---@field [integer] Network.Pending
+
 --- [SHARED]
 ---
 --- Sends the data to the target.
@@ -266,6 +285,9 @@ function __Network:__newindex(key, value) end
 --- larger data is split into segments and streamed with acknowledgements.
 ---
 --- If the target is already receiving a transmission from this network, the data is queued behind it.
+---
+--- A target client that is not initialized yet gets the data once it is, the callback waits for it.
+--- Up to 64 MiB can wait per client, sends over it fail right away.
 ---
 ---@param data string The data to send.
 ---@param target ( Client | Client[] )? The target client(s), required on the server, ignored on the client.
@@ -285,6 +307,10 @@ function __Network:transmit(fn, target, callback) end
 ---
 --- Cancels the outgoing transmission to the target and all queued ones.
 ---
+--- On the server this also drops the transmissions waiting for the target client to be initialized.
+---
+--- All cancelled transmissions call their callbacks with `false`.
+---
 ---@param target Client? The target client, required on the server, ignored on the client.
 ---@return boolean cancelled `true` if anything was cancelled.
 function __Network:abort(target) end
@@ -294,7 +320,7 @@ function __Network:abort(target) end
 --- Checks if the network is sending data to the target.
 ---
 ---@param target Client? The target client, required on the server, ignored on the client.
----@return boolean is_sending `true` if a transmission to the target is running.
+---@return boolean is_sending `true` if a transmission to the target is running or waits for the client to be initialized.
 ---@nodiscard
 function __Network:isSending(target) end
 

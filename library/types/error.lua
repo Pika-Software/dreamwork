@@ -51,6 +51,10 @@ function __Error:__represent() end
 ---@protected
 function __Error:__concat(other) end
 
+---@return integer hash
+---@protected
+function __Error:__hash() end
+
 --- [SHARED AND MENU]
 ---
 --- Checks whether the error's stack has no captured frames.
@@ -110,8 +114,127 @@ function isError(value) end
 
 --- [SHARED AND MENU]
 ---
+--- The parent of errors that can show the code they come from.
+---
+--- `display` prints the code around the failed line, painted in red, when `developer` is not `0`.
+--- The code is passed already cut down to these lines ( see `CodeError.excerpt` ),
+--- without it the file of the frame that raised the error is read, and without a readable file the code is skipped.
+---
+--- ```lua
+--- local lua_code, line_index = CodeError.excerpt( code, 12 )
+--- local err = CodeError( "something went wrong", lua_code, line_index, 12 )
+---
+--- error( err )
+--- ```
+---
+---@class CodeError : Error
+---@field __class CodeErrorClass
+---@field __parent Error
+---@field lua_code string | nil The code around the failed line, not the entire chunk.
+---@field line_index integer | nil The failed line in `lua_code`, `1` is its first line.
+---@field line integer | nil The failed line in the chunk, the shown lines are numbered from it.
+local __CodeError = {}
+
+---@param message string | nil
+---@param lua_code string | nil
+---@param line_index integer | nil
+---@param line integer | nil
+---@protected
+function __CodeError:__init(message, lua_code, line_index, line) end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `CodeError` instances.
+---
+--- ```lua
+--- local lua_code, line_index = CodeError.excerpt( code, 12 )
+--- error( CodeError( "something went wrong", lua_code, line_index, 12 ) )
+--- ```
+---
+---@class CodeErrorClass : CodeError, ErrorClass
+---@field __base CodeError
+---@field __parent ErrorClass
+---@overload fun( message: ( string | nil ), lua_code: ( string | nil ), line_index: ( integer | nil ), line: ( integer | nil ) ): CodeError
+CodeError = {}
+
+--- [SHARED AND MENU]
+---
+--- Cuts the failed line with one line above and below out of the code, for `CodeError` and its children.
+---
+---@param lua_code string The entire code.
+---@param line integer The failed line in the code.
+---@return string lua_code The failed line with the lines around it.
+---@return integer line_index The failed line in the returned code.
+---@nodiscard
+function CodeError.excerpt(lua_code, line) end
+
+--- [SHARED AND MENU]
+---
+--- Returns the lines of `lua_code`, numbered from `line` when it is known, otherwise from `1`.
+---
+--- Without `lua_code`, the code is read from the file of the frame that raised the error and kept for later calls.
+---
+---@return CodeError.Line[] lines The lines in order, empty without code.
+---@return integer line_count The line count, `0` without code.
+---@nodiscard
+function __CodeError:snippet() end
+
+---@protected
+function __CodeError:__head() end
+
+--- [SHARED AND MENU]
+---
+--- An error raised when Lua code fails to compile, `loadstring` and `loadfile` raise it.
+---
+--- ```lua
+--- local lua_code, line_index = CodeError.excerpt( code, 12 )
+--- local err = CompileError( "'=' expected near '<eof>'", "init.lua", 12, lua_code, line_index )
+---
+--- print( tostring( err ) ) -- init.lua:12: '=' expected near '<eof>'
+--- error( err )
+--- ```
+---
+---@class CompileError : CodeError
+---@field __class CompileErrorClass
+---@field __parent CodeError
+---@field message string | nil The reason the code failed to compile.
+---@field chunk_name string | nil The name of the chunk that failed to compile.
+local __CompileError = {}
+
+---@param message string | nil
+---@param chunk_name string | nil
+---@param line integer | nil
+---@param lua_code string | nil
+---@param line_index integer | nil
+---@protected
+function __CompileError:__init(message, chunk_name, line, lua_code, line_index) end
+
+---@param error_message string | nil
+---@return string
+---@protected
+function __CompileError:__message(error_message) end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `CompileError` instances.
+---
+--- ```lua
+--- local err = CompileError( "'=' expected near '<eof>'", "init.lua", 12 )
+--- error( err )
+--- ```
+---
+---@class CompileErrorClass : CompileError, CodeErrorClass
+---@field __base CompileError
+---@field __parent CodeErrorClass
+---@overload fun( message: ( string | nil ), chunk_name: ( string | nil ), line: ( integer | nil ), lua_code: ( string | nil ), line_index: ( integer | nil ) ): CompileError
+CompileError = {}
+
+--- [SHARED AND MENU]
+---
 --- An error raised for generic runtime failures that don't fall into
 --- any more specific error category.
+---
+--- `display` shows the code around the line that raised it, read from its file.
 ---
 --- ```lua
 --- local err = RuntimeError( "future was cancelled" )
@@ -120,9 +243,9 @@ function isError(value) end
 --- error( err )
 --- ```
 ---
----@class RuntimeError : Error
+---@class RuntimeError : CodeError
 ---@field __class RuntimeErrorClass
----@field __parent Error
+---@field __parent CodeError
 ---@field message string | nil The error message to display.
 local __RuntimeError = {}
 
@@ -135,9 +258,9 @@ local __RuntimeError = {}
 --- error( err )
 --- ```
 ---
----@class RuntimeErrorClass : RuntimeError, ErrorClass
+---@class RuntimeErrorClass : RuntimeError, CodeErrorClass
 ---@field __base RuntimeError
----@field __parent ErrorClass
+---@field __parent CodeErrorClass
 ---@overload fun( message: ( string | nil ) ): RuntimeError
 RuntimeError = {}
 
@@ -152,6 +275,17 @@ RuntimeError = {}
 ---@return Error error_object
 ---@nodiscard
 function toError(error_value, error_class) end
+
+--- [SHARED AND MENU]
+---
+--- Decides whether the error should be displayed, repeats of the same error ( see `hash` )
+--- are hidden for 5 seconds after it was displayed.
+---
+---@param error_object Error The error to check.
+---@param current_time number? The current time in seconds, `time.elapsed()` by default.
+---@return boolean show `true` if the error should be displayed.
+---@return integer repeats The number of hidden repeats since the error was displayed last time.
+function dreamwork_exceptions.throttle(error_object, current_time) end
 
 --- [SHARED AND MENU]
 ---
@@ -568,36 +702,6 @@ EncodeError = {}
 
 --- [SHARED AND MENU]
 ---
---- An error that occurs when the compiler encounters an issue.
----
---- ```lua
---- local err = CompileError()
----
---- error( err )
---- ```
----
----@class CompileError : Error
----@field __class CompileErrorClass
----@field __parent Error
-local __CompileError = {}
-
---- [SHARED AND MENU]
----
---- The class used to create new `CompileError` instances.
----
---- ```lua
---- local err = CompileError()
---- error( err )
---- ```
----
----@class CompileErrorClass : CompileError, ErrorClass
----@field __base CompileError
----@field __parent ErrorClass
----@overload fun(): CompileError
-CompileError = {}
-
---- [SHARED AND MENU]
----
 --- An error raised when an asynchronous file system operation fails.
 ---
 --- ```lua
@@ -686,3 +790,53 @@ function __HTTPError:__message(error_message) end
 ---@field __parent ErrorClass
 ---@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): HTTPError
 HTTPError = {}
+
+--- [SHARED AND MENU]
+---
+--- An error raised when a DNS lookup fails.
+---
+--- `rcode` is the DNS response code, `nil` when the response was missing or malformed.
+---
+--- ```lua
+--- DNSError( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
+--- DNSError( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
+--- DNSError.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
+--- ```
+---
+---@class DNSError : Error
+---@field __class DNSErrorClass
+---@field __parent Error
+---@field message string | nil The reason of the failure, or extra details about the response code.
+---@field rcode integer | nil The DNS response code, `nil` if no valid response was received.
+---@field name string | nil The queried name.
+---@field Messages table<integer, string> The response code description lookup table.
+local __DNSError = {}
+
+---@type table<integer, string>
+__DNSError.Messages = nil
+
+---@param rcode integer | nil
+---@param name string | nil
+---@param message string | nil
+---@protected
+function __DNSError:__init(rcode, name, message) end
+
+---@param error_message string | nil
+---@return string
+---@protected
+function __DNSError:__message(error_message) end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `DNSError` instances.
+---
+--- ```lua
+--- local err = DNSError( 3, "example.test" )
+--- error( err )
+--- ```
+---
+---@class DNSErrorClass : DNSError, ErrorClass
+---@field __base DNSError
+---@field __parent ErrorClass
+---@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): DNSError
+DNSError = {}
