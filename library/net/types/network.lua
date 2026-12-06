@@ -98,6 +98,14 @@ function __Network:clear() end
 
 --- [SHARED]
 ---
+--- Returns a future of the same wait as `Network:await`, resolved with its values packed into a table.
+---
+---@return Future<any[]> future
+---@nodiscard
+function __Network:future() end
+
+--- [SHARED]
+---
 --- Waits for the next fully received message.
 ---
 ---@return Network network The network.

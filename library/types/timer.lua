@@ -113,6 +113,14 @@ function __Timer:clear() end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Timer:await`, resolved with its values packed into a table.
+---
+---@return Future<any[]> future
+---@nodiscard
+function __Timer:future() end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the next run of the timer.
 ---
 ---@return Timer timer

@@ -120,7 +120,17 @@ function __Event:call(...) end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future resolved with the arguments of the next call of the event, packed into a table.
+---
+---@return Future<any[]> future Resolves with the arguments the event was called with.
+---@nodiscard
+function __Event:future() end
+
+--- [SHARED AND MENU]
+---
 --- Suspends the caller until the event is next called, then returns its arguments.
+---
+---@see Event.future for the future of the same wait.
 ---
 ---@return any ... The arguments the event was called with.
 ---@async

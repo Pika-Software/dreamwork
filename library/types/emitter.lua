@@ -122,12 +122,29 @@ function __Emitter:emit(object, event_name, ...) end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future resolved with the arguments of the next `event_name` on `object`, packed into a table.
+---
+--- When `abort_event` fires first, both listeners are detached and the future fails with `abort_message`
+--- (or a generic message).
+---
+---@param object any The object to wait on.
+---@param event_name string The event to wait for.
+---@param abort_event string? An event that cancels the wait, e.g. `"close"`.
+---@param abort_message string? The error message of the failed future on abort.
+---@return Future<any[]> future Resolves with the arguments `event_name` was emitted with.
+---@nodiscard
+function __Emitter:future(object, event_name, abort_event, abort_message) end
+
+--- [SHARED AND MENU]
+---
 --- Suspends the caller until `event_name` fires on `object`, then returns its arguments.
 ---
 --- When `abort_event` fires first, both listeners are detached and `abort_message`
 --- (or a generic message) is thrown instead.
 ---
 --- At most the first **6** emitted values are returned, keep awaitable events within that.
+---
+---@see Emitter.future for the future of the same wait.
 ---
 ---@param object any The object to wait on.
 ---@param event_name string The event to wait for.

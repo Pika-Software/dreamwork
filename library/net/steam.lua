@@ -53,7 +53,6 @@ function steam.getTime() end
 ---
 ---@param id steam.Identifier The Steam ID of the user, or its SteamID64 string.
 ---@param timeout number? The timeout in seconds, `10` by default.
----@return string name The Steam name of the user.
+---@return Future<string> future Resolves with the Steam name of the user.
 ---@nodiscard
----@async
 function steam.getUserName(id, timeout) end

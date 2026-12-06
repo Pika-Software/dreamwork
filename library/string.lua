@@ -876,6 +876,20 @@ function string.unindentLines(str, size) end
 
 --- [SHARED AND MENU]
 ---
+--- Returns the lines from `start_line` to `end_line` of a string, like `string.sub` does for bytes.
+---
+--- Lines are split on `\n`, the line breaks between the returned lines are kept,
+--- the one after the last returned line is not, `\r` is left as is.
+---
+---@param str string The string to cut.
+---@param start_line integer The first line to return, lines before `1` are skipped.
+---@param end_line integer? The last line to return, the last line of the string by default.
+---@return string lines The lines, an empty string if the range has no lines.
+---@nodiscard
+function string.subLines(str, start_line, end_line) end
+
+--- [SHARED AND MENU]
+---
 --- Computes a Myers diff between two strings.
 ---
 --- The result is a list of edit operations that transform `source` into `target`.

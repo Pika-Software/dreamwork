@@ -19,4 +19,4 @@ Add the `library` folder of this branch to your workspace libraries, e.g. in `.l
 
 or clone the branch into a LuaLS addons folder, it is a valid addon (`config.json` + `library`).
 
-Source commit: `bb5d04514d94402cda7d5ed6d8f90c8716ae5a59`
+Source commit: `bd7dfc5193ca1c5cc4f0e4d3ff54a023541d2cde`

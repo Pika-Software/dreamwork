@@ -25,7 +25,9 @@ console.show = nil
 ---
 --- Hides the console.
 ---
-function console.hide() end
+--- The change is visible on the next frame.
+---
+console.hide = nil
 
 --- [MENU]
 ---

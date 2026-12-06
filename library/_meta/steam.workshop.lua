@@ -99,6 +99,26 @@ do
 
 end
 
+do
+
+    --- The result of `Item.search`, `Item.quickSearch` and `Item.getPublished`.
+    ---@class steam.workshop.Item.SearchResult
+    local search_result = {}
+
+    --- The found items, in the order of Steam.
+    ---@type steam.workshop.Item[]
+    search_result.items = nil
+
+    --- How many items this response contains, the length of `items`.
+    ---@type integer
+    search_result.count = 0
+
+    --- How many items match the search in total, may be more than `count`.
+    ---@type integer
+    search_result.total = 0
+
+end
+
 --- [SHARED AND MENU]
 ---
 --- The Steam Workshop content descriptor.

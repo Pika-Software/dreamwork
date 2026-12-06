@@ -23,8 +23,8 @@ http.client = {}
 ---@see http.Response for the response structure.
 ---
 ---@param options http.Request The request options.
----@return http.Response response The response.
----@async
+---@return Task<http.Response> future Resolves with the response, fails with `HTTPError`.
+---@nodiscard
 function http.client.request(options) end
 
 --- [SHARED AND MENU]
@@ -42,8 +42,8 @@ function http.client.pruneCache() end
 ---@param url http.RequestURL The URL to send the request to.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.get(url, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -54,8 +54,8 @@ function http.client.get(url, headers, timeout) end
 ---@param parameters http.Parameters? The body to send with the request.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.post(url, parameters, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -66,8 +66,8 @@ function http.client.post(url, parameters, headers, timeout) end
 ---@param parameters http.Parameters? The body to send with the request.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.put(url, parameters, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -78,8 +78,8 @@ function http.client.put(url, parameters, headers, timeout) end
 ---@param parameters http.Parameters? The body to send with the request.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.patch(url, parameters, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -89,8 +89,8 @@ function http.client.patch(url, parameters, headers, timeout) end
 ---@param url http.RequestURL The URL to send the request to.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.delete(url, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -100,8 +100,8 @@ function http.client.delete(url, headers, timeout) end
 ---@param url http.RequestURL The URL to send the request to.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.options(url, headers, timeout) end
 
 --- [SHARED AND MENU]
@@ -111,6 +111,6 @@ function http.client.options(url, headers, timeout) end
 ---@param url http.RequestURL The URL to send the request to.
 ---@param headers http.RequestHeaders? The headers to send with the request.
 ---@param timeout integer? The timeout in seconds.
----@return http.Response response The response from the request.
----@async
+---@return Task<http.Response> future Resolves with the response.
+---@nodiscard
 function http.client.head(url, headers, timeout) end

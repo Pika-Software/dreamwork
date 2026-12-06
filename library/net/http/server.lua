@@ -228,7 +228,7 @@ local ResponseClass = {}
 ---
 --- server:start( "0.0.0.0", 8080 )
 ---
---- local response = http.client.get( "http://127.0.0.1:8080/ip" )
+--- local response = http.client.get( "http://127.0.0.1:8080/ip" ):await()
 --- print( response.status ) -- 200
 --- print( response.body ) -- 90.190.194.12
 --- ```
@@ -434,7 +434,7 @@ function Server:prepare(client, path, method, required_headers, handler, uses) e
 ---
 --- server:start( "0.0.0.0", 8080 )
 ---
---- local response = http.client.get( "http://127.0.0.1:8080/ip" )
+--- local response = http.client.get( "http://127.0.0.1:8080/ip" ):await()
 --- print( response.status ) -- 200
 --- print( response.body ) -- {server ip} :>
 --- ```

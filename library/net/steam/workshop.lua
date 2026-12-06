@@ -194,8 +194,8 @@ function Item:__init(id) end
 --- Fetches metadata for this item from Steam and hydrates the object.
 ---
 ---@param seconds number? Timeout in seconds, `30` by default.
----@return steam.workshop.Item self
----@async
+---@return Future<steam.workshop.Item> future Resolves with this item once hydrated.
+---@nodiscard
 function Item:fetch(seconds) end
 
 --- [SHARED AND MENU]
@@ -219,8 +219,8 @@ function ItemClass.fetchMany(ids, id_count, timeout) end
 --- and registered with `dreamwork.cleanup`. It is deleted once its time to live passes.
 ---
 ---@param seconds number? Timeout in seconds, `30` by default.
----@return string file_path Absolute path to the downloaded `.gma`.
----@async
+---@return Future<string> future Resolves with the absolute path to the downloaded `.gma`.
+---@nodiscard
 function Item:download(seconds) end
 
 --- [CLIENT AND MENU]
@@ -229,8 +229,8 @@ function Item:download(seconds) end
 ---
 ---@param uncompress boolean? `true` by default.
 ---@param seconds number? Timeout in seconds, `30` by default.
----@return string file_path
----@async
+---@return Future<string> future Resolves with the absolute path to the icon file.
+---@nodiscard
 function Item:downloadIcon(uncompress, seconds) end
 
 --- [MENU]
@@ -244,9 +244,8 @@ function Item:downloadIcon(uncompress, seconds) end
 ---@param tags string[]
 ---@param change_log string?
 ---@param seconds number | false | nil
----@return steam.workshop.Item item
+---@return Future<steam.workshop.Item> future Resolves with the new item.
 ---@nodiscard
----@async
 function ItemClass.publish(file_path, image_path, title, description, tags, change_log, seconds) end
 
 --- [MENU]
@@ -260,8 +259,8 @@ function ItemClass.publish(file_path, image_path, title, description, tags, chan
 ---@param tags string[]
 ---@param change_log string?
 ---@param seconds number | false | nil
----@return steam.workshop.Item self
----@async
+---@return Future<steam.workshop.Item> future Resolves with this item once updated.
+---@nodiscard
 function Item:update(file_path, image_path, title, description, tags, change_log, seconds) end
 
 --- [MENU]
@@ -283,45 +282,45 @@ function Item:vote(upvote) end
 
 --- [SHARED AND MENU]
 ---
---- Searches the Workshop and returns matching items.
+--- Searches the Workshop and returns the matching items.
 ---
----@param params steam.workshop.Item.SearchParams
----@param seconds number?
----@return steam.workshop.Item[] items
----@return integer item_count
----@return integer total
+--- Fails if the request times out or Steam returns invalid data.
+---
+--- ```lua
+--- futures.run( function()
+---     local result = Item.search( { type = "popular", count = 10 } ):await()
+---     print( result.count, result.total, result.items[ 1 ] )
+--- end )
+--- ```
+---
+---@param params steam.workshop.Item.SearchParams? The search parameters, `latest` items by default.
+---@param seconds number? The timeout in seconds, `params.timeout` or `30` by default.
+---@return Future<steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
 ---@nodiscard
----@async
 function ItemClass.search(params, seconds) end
 
 --- [SHARED AND MENU]
 ---
---- Performs a quick search for publications.
+--- Performs a quick search for publications, see `Item.search`.
 ---
----@param wtype steam.workshop.Item.SearchType?
----@param wtags string[]?
----@param woffset integer?
----@param timeout number?
----@return steam.workshop.Item[] items
----@return integer item_count
----@return integer total
+---@param wtype steam.workshop.Item.SearchType? The type of items, `latest` by default.
+---@param wtags string[]? The tags to match.
+---@param woffset integer? How many results to skip, `0` by default.
+---@param timeout number? The timeout in seconds.
+---@return Future<steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
 ---@nodiscard
----@async
 function ItemClass.quickSearch(wtype, wtags, woffset, timeout) end
 
 --- [SHARED AND MENU]
 ---
---- Returns publications published by the local Steam user.
+--- Returns publications published by the local Steam user, see `Item.search`.
 ---
----@param wtype steam.workshop.Item.SearchType?
----@param wtags string[]?
----@param woffset integer?
----@param timeout number?
----@return steam.workshop.Item[] items
----@return integer item_count
----@return integer total
+---@param wtype steam.workshop.Item.SearchType? The type of items, `latest` by default.
+---@param wtags string[]? The tags to match.
+---@param woffset integer? How many results to skip, `0` by default.
+---@param timeout number? The timeout in seconds.
+---@return Future<steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
 ---@nodiscard
----@async
 function ItemClass.getPublished(wtype, wtags, woffset, timeout) end
 
 --- [SHARED AND MENU]

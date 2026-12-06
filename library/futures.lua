@@ -328,12 +328,12 @@ function futures.collectTable(iterator, ...) end
 ---
 --- Futures are objects that hold the result that can be assigned asynchronously
 --- they can be awaited to get the result
---- or add callback with :addCallback(...) method.
+--- or add callback with :attach(...) method.
 ---
 --- ```lua
 --- local fut = futures.Future()
 ---
---- fut:addCallback( function( fut )
+--- fut:attach( function( fut )
 ---     print( fut:result() ) -- "hello world"
 --- end )
 ---
@@ -354,17 +354,18 @@ function futures.collectTable(iterator, ...) end
 --- ```
 ---@class Future<T> : Object
 ---@field __class FutureClass
+---@field state `0` | `1` | `2` `0` - PENDING, `1` - FINISHED, `2` - CANCELLED.
+---@field result_value T The result value of the future.
+---@field error_value Error | nil The error value of the future.
 ---@field protected callbacks function[] The list of callbacks that will be called when future is done.
----@field protected state `0` | `1` | `2` `0` - PENDING, `1` - FINISHED, `2` - CANCELLED.
----@field protected result_value T The result value of the future.
----@field protected error_value Error | nil The error value of the future.
 local __Future = {}
 
 ---@protected
 function __Future:__init() end
 
+---@return string
 ---@protected
-function __Future:__tostring() end
+function __Future:__represent() end
 
 --- [SHARED AND MENU]
 ---
@@ -395,23 +396,23 @@ function __Future:isCancelled() end
 --- Adds callback that will be called when future is done
 --- if future is already done, callback will be called immediately.
 ---
----@see Future.removeCallback for removing callback
+---@see Future.detach for removing callback
 ---
 ---@generic T
 ---@param self Future<T>
 ---@param fn fun( fut: Future<T> ) The callback to invoke with the future once it's done.
-function __Future:addCallback(fn) end
+function __Future:attach(fn) end
 
 --- [SHARED AND MENU]
 ---
---- Removes callback that was previously added with `:addCallback`.
+--- Removes callback that was previously added with `:attach`.
 ---
----@see Future.addCallback for adding callback
+---@see Future.attach for adding callback
 ---
 ---@generic T
 ---@param self Future<T>
----@param fn function The callback previously passed to `:addCallback`.
-function __Future:removeCallback(fn) end
+---@param fn function The callback previously passed to `:attach`.
+function __Future:detach(fn) end
 
 --- [SHARED AND MENU]
 ---
@@ -486,6 +487,26 @@ function __Future:await() end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a new future resolved with `fn( result )` once this future resolves.
+---
+--- * if `fn` returns a future, the new future follows it
+--- * if this future fails or is cancelled, the new future does the same and `fn` is not called
+--- * if `fn` throws, the new future fails with that error
+--- * cancelling the new future does not cancel this one
+---
+--- ```lua
+--- local name_length = steam.getUserName( id ):map( string.len )
+--- ```
+---
+---@generic T, R
+---@param self Future<T>
+---@param fn fun( result: T ): ( R | Future<R> ) The function to transform the result.
+---@return Future<R> mapped
+---@nodiscard
+function __Future:map(fn) end
+
+--- [SHARED AND MENU]
+---
 --- The class used to create new `Future` instances.
 ---
 ---@class FutureClass : Future, Class
@@ -497,12 +518,12 @@ Future = {}
 ---
 --- Async task object.
 ---
----@class futures.Task<T> : Future
----@field __class futures.TaskClass
+---@class Task<T> : Future
+---@field __class TaskClass
 ---@field __parent Future
----@field protected setResult fun( self: futures.Task<T>, result: T )
----@field protected setError fun( self: futures.Task<T>, err: string | Error, error_class: ErrorClass? )
----@field addCallback fun( self: futures.Task<T>, callback: fun( task: futures.Task<T> ) )
+---@field protected setResult fun( self: Task<T>, result: T )
+---@field protected setError fun( self: Task<T>, err: string | Error, error_class: ErrorClass? )
+---@field attach fun( self: Task<T>, callback: fun( task: Task<T> ) )
 local __Task = {}
 
 ---@protected
@@ -524,15 +545,15 @@ function __Task:__init(fn, ...) end
 --- end
 ---
 --- local task = futures.Task( request, "https://example.com" )
---- task:addCallback( function( task )
+--- task:attach( function( task )
 ---     local body = task:result()
 ---     print( body ) -- <!DOCTYPE html>...
 --- end )
 --- ```
 ---
----@class futures.TaskClass : futures.Task, FutureClass
----@field __base futures.Task
----@overload fun( fn: ( async fun( ...: any ): any ), ...: any ): futures.Task
+---@class TaskClass : Task, FutureClass
+---@field __base Task
+---@overload fun( fn: ( async fun( ...: any ): any ), ...: any ): Task
 Task = {}
 
 --- [SHARED AND MENU]

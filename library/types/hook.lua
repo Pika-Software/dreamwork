@@ -148,9 +148,21 @@ function __Hook:once(type, handler, priority) end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future resolved with the arguments the handler of the given stage
+--- receives the next time that stage is called, packed into a table.
+---
+---@param type Hook.type The stage to wait for.
+---@return Future<any[]> future Resolves with the arguments passed to the handler when the stage fired.
+---@nodiscard
+function __Hook:future(type) end
+
+--- [SHARED AND MENU]
+---
 --- Asynchronously suspends the caller until the given stage of the hook is
 --- next called, then resumes with the arguments that stage's handler
 --- received.
+---
+---@see Hook.future for the future of the same wait.
 ---
 ---@param type Hook.type The stage to wait for.
 ---@return any ... The arguments passed to the handler when the awaited stage fired.

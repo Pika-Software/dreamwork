@@ -131,6 +131,14 @@ function Command:clear() end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Command:await`, resolved with its values packed into a table.
+---
+---@return Future<any[]> future
+---@nodiscard
+function Command:future() end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the console command to be executed.
 ---
 ---@return console.Command command

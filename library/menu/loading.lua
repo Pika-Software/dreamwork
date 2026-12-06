@@ -8,12 +8,14 @@
 --- cleans those up, notices which files are already on disk, and announces the changes.
 ---
 --- ```lua
---- print( menu.loading.getDefaultHTML() ) -- asset://garrysmod/html/loading.html
+--- print( menu.loading.url ) -- asset://garrysmod/html/loading.html
 --- print( menu.loading.active ) -- false
 --- ```
 ---
 ---@class menu.loading
+---@field url URL The URL that the server specifies to ~~grap your ip~~ show its own loading screen.
 ---@field active boolean `true` while the loading screen is open.
+---@field status string The current join status.
 menu.loading = {}
 
 --- [MENU]
@@ -61,26 +63,18 @@ menu.loading.FileDownloaded = nil
 
 --- [MENU]
 ---
---- Called when the number of listed files still missing from disk changes.
+--- Called when the download progress changes: a new list arrived or files appeared on disk.
 ---
---- Arguments: `remaining: integer`, `total: integer`.
+--- Arguments are the same values `loading.getProgress` returns: `fraction: number`, `downloaded: integer`, `total: integer`.
 ---
 ---@type Event
-menu.loading.FilesChanged = nil
-
---- [MENU]
----
---- Returns the URL of the built-in loading page (`asset://garrysmod/html/loading.html`).
----
---- This is the page the game shows when the server has no loading URL of its own.
----
----@return string html_url The default loading page.
----@nodiscard
-function menu.loading.getDefaultHTML() end
+menu.loading.ProgressChanged = nil
 
 --- [MENU]
 ---
 --- Returns how many files the server wants the client to have.
+---
+--- Updated while the loading screen is open, the last value is kept after it closes.
 ---
 ---@return integer file_count The number of files, `0` when the engine reports none.
 ---@nodiscard
@@ -93,8 +87,11 @@ function menu.loading.getFileCount() end
 --- Download suffixes (`.bz2`, `.ztmp`) are removed, backslashes become slashes,
 --- and a bare workshop addon name is rewritten to `cache/workshop/…`.
 ---
+--- The list is read from the engine once per new list while the loading screen is open,
+--- the last one is kept after it closes. Treat the array as read-only.
+---
 ---@return string[] files The normalized file paths. Empty when the engine has no list.
----@return integer file_count The number of files the engine reports, `0` when it reports none.
+---@return integer file_count The number of files in the list.
 ---@nodiscard
 function menu.loading.getFiles() end
 
@@ -119,16 +116,6 @@ function menu.loading.getPending() end
 ---@return integer file_count The number of files already on disk.
 ---@nodiscard
 function menu.loading.getDownloaded() end
-
---- [MENU]
----
---- Returns the current join status.
----
---- Whitespace, `.bz2`, `.ztmp` and backslashes are removed, the same way the file list is cleaned.
----
----@return string status The status text, `""` when the engine has none.
----@nodiscard
-function menu.loading.getStatus() end
 
 --- [MENU]
 ---
