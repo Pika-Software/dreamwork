@@ -18,7 +18,6 @@ local holylib_gameserver = dreamwork_engine.requireLibrary( "gameserver" )
 local std = dreamwork.std
 
 local raw = std.raw
-local raw_tonumber = raw.tonumber
 
 local rbit = raw.bit
 local rbit_tobit = rbit.tobit
@@ -31,11 +30,9 @@ local math = std.math
 local math_clamp = math.clamp
 
 local string = std.string
-local string_match = string.match
 local string_format = string.format
 
 local ipv4 = std.ipv4
-local ipv4_parse = ipv4.parse
 local ipv4_toString = ipv4.toString
 
 local console = std.console
@@ -54,8 +51,6 @@ local LUA_MENU = std.LUA_MENU
 local LUA_CLIENT = std.LUA_CLIENT
 local LUA_SERVER = std.LUA_SERVER
 
-
-local NOT_LUA_MENU = not LUA_MENU
 
 --- [SHARED AND MENU]
 ---
@@ -144,8 +139,8 @@ do
         description = "The public UDP port of the server, kept up to date by the server.",
         default = address_port,
         type = "integer",
-        replicated = NOT_LUA_MENU,
-        notify = NOT_LUA_MENU,
+        replicated = true,
+        notify = true,
         hidden = true
     } )
 
@@ -168,39 +163,15 @@ do
 
     if LUA_SERVER then
 
-        -- yay, another 10 years issue, i love how facepunch do their work
+        -- yay, another 10 years issue, i love how facepunch do their work; they dont >:c
         --
         -- https://github.com/Facepunch/garrysmod-issues/issues/3001
 
         local function update_address()
-            local address = game_GetIPAddress()
-            if address == "loopback" then
-                address_ipv4, address_port = 0x7F000001, gameserver_GetUDPPort()
-            else
+            local ipv4_address, port = dreamwork_engine.parseAddress( game_GetIPAddress() or "loopback" )
 
-                local ip, port = string_match( address, "^([^:]+):(%d+)" )
-                if ip == nil then
-                    local new_port = gameserver_GetUDPPort()
-                    if new_port ~= 0 then
-                        address_port = new_port
-                    end
-                else
-                    local new_ipv4 = ipv4_parse( ip )
-                    if new_ipv4 ~= 0 then -- 0.0.0.0 magical cases
-                        address_ipv4 = new_ipv4
-                    end
-
-                    local new_port = raw_tonumber( port, 10 )
-                    if new_port == nil or new_port == 0 then
-                        new_port = gameserver_GetUDPPort()
-                    end
-
-                    if new_port ~= 0 then
-                        address_port = new_port
-                    end
-                end
-
-            end
+            address_ipv4 = ipv4_address or address_ipv4 or 0x7F000001
+            address_port = port or gameserver_GetUDPPort() or address_port or 27015
 
             server_ipv4.value, server_port.value = rbit_tobit( address_ipv4 ), address_port
             server.ipv4, server.port = address_ipv4, address_port
@@ -222,8 +193,8 @@ do
         name = dreamwork.selectVariableName( "server_hostname" ),
         description = "The publicly visible name of the server.",
         type = "string",
-        replicated = NOT_LUA_MENU,
-        notify = NOT_LUA_MENU,
+        replicated = true,
+        notify = true,
         hidden = true
     } )
 
@@ -510,7 +481,7 @@ if LUA_SERVER then
         ---@type table<dreamwork.std.server.Region, integer>
         local region2id = {}
 
-        for region_id, region in std.raw.pairs( id2region ) do
+        for region_id, region in raw.pairs( id2region ) do
             region2id[ region ] = region_id
         end
 

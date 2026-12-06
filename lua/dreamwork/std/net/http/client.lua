@@ -76,8 +76,6 @@ local URL_SearchParams = URL.SearchParams
 local URL_decodeURIComponent = URL.decodeURIComponent
 
 
-local NOT_LUA_MENU = not std.LUA_MENU
-
 ---@class dreamwork.std.http
 local http = std.http
 
@@ -98,9 +96,9 @@ local timeout_default = console_Variable( {
     default = 60,
     min = 0,
     max = 300,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 
@@ -112,9 +110,9 @@ local cache_ttl_default = console_Variable( {
     default = 1,
     min = 0,
     max = 40320,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 
@@ -126,9 +124,9 @@ local cache_entries = console_Variable( {
     default = 256,
     min = 0,
     max = 65536,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 
@@ -140,9 +138,9 @@ local max_redirects_default = console_Variable( {
     default = 10,
     min = 0,
     max = 100,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 
@@ -154,9 +152,9 @@ local timeout_grace = console_Variable( {
     default = 1,
     min = 0,
     max = 60,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 
@@ -168,9 +166,9 @@ local cache_size = console_Variable( {
     default = 50,
     min = 0,
     max = 16384,
-    replicated = NOT_LUA_MENU,
-    notify = NOT_LUA_MENU,
+    replicated = true,
     archive = true,
+    notify = true,
     hidden = true
 } )
 

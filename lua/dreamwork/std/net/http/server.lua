@@ -609,7 +609,7 @@ local function wrap_handler( state, handler )
             ---@cast result dreamwork.std.Future
             defer( state, exchange, raw_request )
 
-            result:addCallback( function( future )
+            result:attach( function( future )
                 if exchange.raw == nil then
                     return
                 end

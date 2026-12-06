@@ -27,9 +27,8 @@ http.facepunch = facepunch
 --- Gets miscellaneous information from Facepunches API.
 ---
 ---@param timeout number? The timeout in seconds, `30` by default, `0` disables it.
----@return table data The data returned from the API.
+---@return dreamwork.std.Future<table> future Resolves with the data returned from the API.
 ---@nodiscard
----@async
 function facepunch.getManifest( timeout )
     local f = Future()
 
@@ -64,5 +63,5 @@ function facepunch.getManifest( timeout )
         end, timeout )
     end
 
-    return f:await()
+    return f
 end

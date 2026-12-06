@@ -31,6 +31,11 @@ local LUA_SERVER = std.LUA_SERVER
 local LUA_CLIENT = std.LUA_CLIENT
 local LUA_MENU = std.LUA_MENU
 
+local steam = std.steam
+local steam_Identifier = steam.Identifier
+
+local URL = std.URL
+
 
 if LUA_MENU then
 
@@ -48,12 +53,12 @@ if LUA_MENU then
     ---@param gamemode_name string
     detour.before( function( server_name, loading_url, map_name, max_players, player_steamid64, gamemode_name )
         hook_call( "dreamwork.server.details", {
-            server_name = server_name,
-            loading_url = loading_url,
-            map_name = map_name,
-            max_players = max_players,
-            player_steamid64 = player_steamid64,
-            gamemode_name = gamemode_name
+            name = server_name,
+            level = map_name,
+            slots = max_players,
+            gamemode = gamemode_name,
+            loading_url = URL( loading_url ),
+            client_identifier = steam_Identifier.from64( player_steamid64 )
         } )
     end, nil, "GameDetails" )
 
