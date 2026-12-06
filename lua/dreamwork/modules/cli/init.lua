@@ -1491,6 +1491,7 @@ end
 
 dreamwork_load( "modules/cli/commands/vfs.lua" )
 dreamwork_load( "modules/cli/commands/http.lua" )
+dreamwork_load( "modules/cli/commands/dns.lua" )
 dreamwork_load( "modules/cli/commands/mcp.lua" )
 -- dreamwork_load( "modules/cli/commands/worklets.lua", false, LUA_SERVER )
 dreamwork_load( "modules/cli/commands/transport.lua", false, LUA_MENU )

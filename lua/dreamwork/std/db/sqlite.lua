@@ -100,9 +100,9 @@ local function query_raw( query_str )
     -- blob literals can make queries megabytes long
     local str_length = #query_str
     if str_length > 64 then
-        dreamwork_Logger:debug( "Executing SQL query: " .. string_sub( query_str, 1, 64 ) .. "... (+" .. (str_length - 64) .. " bytes)" )
+        dreamwork_Logger:debug( "Executing SQL query: %s... (+%d bytes)", string_sub( query_str, 1, 64 ), str_length - 64 )
     else
-        dreamwork_Logger:debug( "Executing SQL query: " .. query_str )
+        dreamwork_Logger:debug( "Executing SQL query: %s", query_str )
     end
 
     ---@type dreamwork.std.sqlite.QueryRow[] | false | nil

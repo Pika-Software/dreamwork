@@ -16,6 +16,7 @@ local std = dreamwork.std
 
 local raw = std.raw
 local raw_type = raw.type
+local raw_pairs = raw.pairs
 local raw_tostring = raw.tostring
 
 local string = std.string
@@ -291,6 +292,277 @@ do
 
         -- records were removed in bulk, so the cache cannot be trusted anymore
         cache = {}
+    end
+
+end
+
+do
+
+    --- [SHARED AND MENU]
+    ---
+    --- The persistent state of `std.dns`: cached answers and static records, by their questions (`"<type> <name>"`).
+    ---
+    ---@class dreamwork.storage.dns
+    local dns = {}
+    storage.dns = dns
+
+    ---@type table<string, dreamwork.std.sqlite.ColumnType>
+    local entry_types = { rcode = "number", expires = "number" }
+
+    --- Static records have no `rcode` column, they always answer.
+    ---
+    ---@param row table
+    ---@return dreamwork.std.dns.Entry
+    local function row_to_entry( row )
+        sqlite_cast( row, entry_types )
+
+        return {
+            rcode = row.rcode or 0,
+            expires = row.expires,
+            records = json_decode( row.records )
+        }
+    end
+
+    do
+
+        --- [SHARED AND MENU]
+        ---
+        --- The cached answers of `std.dns`, `expires` is the unix time in seconds.
+        ---
+        ---@class dreamwork.storage.dns.cache
+        local cache = {}
+        dns.cache = cache
+
+        ---@type table<string, dreamwork.std.dns.Entry>
+        local entries = {}
+
+        --- [SHARED AND MENU]
+        ---
+        --- Returns the cached answer to the question, expired answers included.
+        ---
+        --- The returned entry is shared with the in-memory cache, do not modify it.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        ---@return dreamwork.std.dns.Entry | nil entry The answer, or `nil` if the question is not cached.
+        ---@nodiscard
+        function cache.read( question )
+            local entry = entries[ question ]
+            if entry ~= nil then
+                return entry
+            end
+
+            local row = sqlite_queryFirst( "SELECT rcode, records, expires FROM 'dreamwork.storage.dns' WHERE question=? LIMIT 1", question )
+            if row == nil then
+                return nil
+            end
+
+            entry = row_to_entry( row )
+            entries[ question ] = entry
+            return entry
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Stores the answer to the question, replacing the previous one.
+        ---
+        --- The entry is kept by the in-memory cache, do not modify it after.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        ---@param entry dreamwork.std.dns.Entry The answer.
+        function cache.write( question, entry )
+            sqlite_query(
+                "INSERT INTO 'dreamwork.storage.dns' (question, rcode, records, expires) VALUES (?, ?, ?, ?) ON CONFLICT( question ) DO UPDATE SET rcode = excluded.rcode, records = excluded.records, expires = excluded.expires",
+                question, entry.rcode, json_encode( entry.records, false ), entry.expires
+            )
+
+            entries[ question ] = entry
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes the answer to the question, does nothing if it is not cached.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        function cache.delete( question )
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns' WHERE question=?", question )
+            entries[ question ] = nil
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Returns all cached answers by their questions, expired answers included, read from the database.
+        ---
+        ---@return table<string, dreamwork.std.dns.Entry> answers
+        ---@nodiscard
+        function cache.list()
+            ---@type table<string, dreamwork.std.dns.Entry>
+            local answers = {}
+
+            local rows = sqlite_query( "SELECT question, rcode, records, expires FROM 'dreamwork.storage.dns'" )
+            if rows ~= nil then
+                for index = 1, #rows, 1 do
+                    local row = rows[ index ]
+                    answers[ row.question ] = row_to_entry( row )
+                end
+            end
+
+            return answers
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes all cached answers.
+        ---
+        function cache.clear()
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns'" )
+            entries = {}
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes the answers expired at `now`.
+        ---
+        ---@param now number The unix time in seconds.
+        function cache.prune( now )
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns' WHERE expires <= ?", now )
+
+            for question, entry in raw_pairs( entries ) do
+                if entry.expires <= now then
+                    entries[ question ] = nil
+                end
+            end
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Empties the in-memory cache, answers are loaded from the database again on demand.
+        ---
+        function cache.clearCache()
+            entries = {}
+        end
+
+    end
+
+    do
+
+        --- [SHARED AND MENU]
+        ---
+        --- The static records of `std.dns`, answered before the cache, `expires` is `0` for records kept until removed.
+        ---
+        ---@class dreamwork.storage.dns.records
+        local records = {}
+        dns.records = records
+
+        ---@type table<string, dreamwork.std.dns.Entry>
+        local entries = {}
+
+        --- [SHARED AND MENU]
+        ---
+        --- Returns the static records for the question, expired records included.
+        ---
+        --- The returned entry is shared with the in-memory cache, do not modify it.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        ---@return dreamwork.std.dns.Entry | nil entry The records, or `nil` if the question has none.
+        ---@nodiscard
+        function records.read( question )
+            local entry = entries[ question ]
+            if entry ~= nil then
+                return entry
+            end
+
+            local row = sqlite_queryFirst( "SELECT records, expires FROM 'dreamwork.storage.dns.records' WHERE question=? LIMIT 1", question )
+            if row == nil then
+                return nil
+            end
+
+            entry = row_to_entry( row )
+            entries[ question ] = entry
+            return entry
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Stores the static records for the question, replacing the previous ones.
+        ---
+        --- The entry is kept by the in-memory cache, do not modify it after.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        ---@param entry dreamwork.std.dns.Entry The records, `rcode` is ignored.
+        function records.write( question, entry )
+            sqlite_query(
+                "INSERT INTO 'dreamwork.storage.dns.records' (question, records, expires) VALUES (?, ?, ?) ON CONFLICT( question ) DO UPDATE SET records = excluded.records, expires = excluded.expires",
+                question, json_encode( entry.records, false ), entry.expires
+            )
+
+            entry.rcode = 0
+            entries[ question ] = entry
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes the static records for the question, does nothing if it has none.
+        ---
+        ---@param question string The question, `"<type> <name>"`.
+        function records.delete( question )
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns.records' WHERE question=?", question )
+            entries[ question ] = nil
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Returns all static records by their questions, expired records included, read from the database.
+        ---
+        ---@return table<string, dreamwork.std.dns.Entry> entries
+        ---@nodiscard
+        function records.list()
+            ---@type table<string, dreamwork.std.dns.Entry>
+            local result = {}
+
+            local rows = sqlite_query( "SELECT question, records, expires FROM 'dreamwork.storage.dns.records'" )
+            if rows ~= nil then
+                for index = 1, #rows, 1 do
+                    local row = rows[ index ]
+                    result[ row.question ] = row_to_entry( row )
+                end
+            end
+
+            return result
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes all static records.
+        ---
+        function records.clear()
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns.records'" )
+            entries = {}
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Removes the records expired at `now`, records with `expires = 0` are kept.
+        ---
+        ---@param now number The unix time in seconds.
+        function records.prune( now )
+            sqlite_query( "DELETE FROM 'dreamwork.storage.dns.records' WHERE expires > 0 AND expires <= ?", now )
+
+            for question, entry in raw_pairs( entries ) do
+                local expires = entry.expires
+                if expires > 0 and expires <= now then
+                    entries[ question ] = nil
+                end
+            end
+        end
+
+        --- [SHARED AND MENU]
+        ---
+        --- Empties the in-memory cache, records are loaded from the database again on demand.
+        ---
+        function records.clearCache()
+            entries = {}
+        end
+
     end
 
 end
@@ -681,6 +953,25 @@ do
                         same_site TEXT NOT NULL,
                         expires REAL NOT NULL,
                         PRIMARY KEY ( jar, name, domain, path )
+                    )
+                ]],
+
+                -- cached answers of `std.dns`
+                [[
+                    CREATE TABLE 'dreamwork.storage.dns' (
+                        question TEXT PRIMARY KEY,
+                        rcode INTEGER NOT NULL,
+                        records TEXT NOT NULL,
+                        expires REAL NOT NULL
+                    )
+                ]],
+
+                -- static records of `std.dns`
+                [[
+                    CREATE TABLE 'dreamwork.storage.dns.records' (
+                        question TEXT PRIMARY KEY,
+                        records TEXT NOT NULL,
+                        expires REAL NOT NULL
                     )
                 ]],
 
