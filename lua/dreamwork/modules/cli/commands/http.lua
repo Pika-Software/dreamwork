@@ -4,6 +4,7 @@ local cli_error = dreamwork_cli.error
 local cli_shift = dreamwork_cli.shift
 local cli_complete = dreamwork_cli.complete
 local cli_printHeader = dreamwork_cli.printHeader
+local cli_refuse = dreamwork_cli.refuse
 
 local std = dreamwork.std
 
@@ -16,9 +17,13 @@ local github = http.github
 local github_ratelimit = github.ratelimit
 local github_getRateLimit = github.getRateLimit
 
-local time_now = std.time.now
+local time = std.time
+local time_now = time.now
+
+local string = std.string
+local string_format = string.format
+
 local tostring = std.tostring
-local string_format = std.string.format
 
 
 --- The Github API token variable, created by `std.http.github`.
@@ -158,6 +163,10 @@ github_group:register( "token", {
     on_run = function( _, args, argument_string )
         if args[ 1 ] == nil then
             cli_printHeader( { "token: " .. format_token( console_Variable.getString( TOKEN_VARIABLE ) ) }, "Github API" )
+            return
+        end
+
+        if cli_refuse( github_group.path .. " token" ) then
             return
         end
 

@@ -426,6 +426,7 @@ do
     }
 
     vfs_group:register( "write", {
+        dangerous = true,
         description = "Writes the file, replaces the existing one, only inside of '" .. DATA_PREFIX .. "'.",
         usage = "<path> <content>",
         on_run = function( _, _, argument_string )
@@ -493,6 +494,7 @@ do
     } )
 
     vfs_group:register( "delete", {
+        dangerous = true,
         description = "Deletes the file, only inside of '" .. DATA_PREFIX .. "'.",
         usage = "<path>",
         on_run = function( _, _, argument_string )

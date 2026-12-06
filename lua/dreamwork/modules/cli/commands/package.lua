@@ -316,6 +316,7 @@ packages_group:register( "list", {
 } )
 
 packages_group:register( "install", {
+    dangerous = true,
     description = "Installs the package from its repository and loads it: the default branch without a range, the newest version tag that matches the range otherwise.",
     usage = "<user/repo[@range]|https://github.com/user/repo[@range]>",
     ---@async
@@ -345,6 +346,7 @@ packages_group:register( "install", {
 } )
 
 packages_group:register( "remove", {
+    dangerous = true,
     description = "Unloads the package and the packages that depend on it, deletes the downloaded archive.",
     usage = "<name[@range]>",
     on_run = function( _, args )
@@ -378,6 +380,7 @@ local function is_exportable( package )
 end
 
 packages_group:register( "export", {
+    dangerous = true,
     description = "Packs the package into '/garrysmod/data/dreamwork/export': 'gma' (default) is a Workshop addon with the archive at 'data_static/packages/{name}-{version}.zip.dat', 'zip' is the archive itself saved as '.zip.dat'.",
     usage = "<name[@range]> [gma|zip]",
     ---@async
@@ -437,6 +440,7 @@ local function upgrade( package )
 end
 
 packages_group:register( "upgrade", {
+    dangerous = true,
     description = "Upgrades the package, or every package installed from a repository, to the newest version.",
     usage = "[name[@range]]",
     ---@async

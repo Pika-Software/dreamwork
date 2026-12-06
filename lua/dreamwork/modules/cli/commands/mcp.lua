@@ -219,6 +219,7 @@ end
 if LUA_HOST then
 
     mcp_group:register( "start", {
+        dangerous = true,
         description = "Starts the MCP bridge listener and marks it connected.",
         on_run = function()
             if not mcp.enable() then
@@ -233,6 +234,7 @@ if LUA_HOST then
     } )
 
     mcp_group:register( "stop", {
+        dangerous = true,
         description = "Disables MCP and stops the native bridge listener.",
         on_run = function()
             mcp.disable()
@@ -243,6 +245,7 @@ if LUA_HOST then
     } )
 
     mcp_group:register( "restart", {
+        dangerous = true,
         description = "Restarts the MCP bridge listener.",
         on_run = function()
             mcp.shutdown()

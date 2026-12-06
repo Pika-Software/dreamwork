@@ -74,6 +74,7 @@ dreamwork.cli = cli
 ---@class dreamwork.cli.Command
 ---@field description? string The description shown by `help`.
 ---@field usage? string The arguments shown by `help`, e.g. `[path] [max_depth]`.
+---@field dangerous? boolean `true` if the command writes files or changes the state, the menu refuses it while connected to a server, see `cli.isRestricted`.
 ---@field on_run async fun( self: dreamwork.cli.Command, args: string[], argument_string: string ) Called with the arguments after the name of the command, always inside `futures.run`.
 ---@field on_type? fun( self: dreamwork.cli.Command, args: string[], argument_string: string ): string[] | nil Returns the suggestions for the typed arguments, each one replaces the whole `argument_string`.
 
@@ -867,6 +868,46 @@ function Group:printUsage( name )
     cli.printBox( lines, title )
 end
 
+do
+
+    local game = std.game
+
+    --- [SHARED AND MENU]
+    ---
+    --- Checks if the dangerous commands and setting changes are refused.
+    ---
+    --- The server can run console commands on the connected client and they reach `dreamwork_mci` too,
+    --- so the menu refuses them while connected or connecting to a server.
+    ---
+    --- > **NOTE**: It always returns `false` on the server and the client.
+    ---
+    ---@return boolean is_restricted
+    ---@nodiscard
+    function cli.isRestricted()
+        return LUA_MENU and (game.isConnected() or game.isConnecting())
+    end
+
+end
+
+local cli_isRestricted = cli.isRestricted
+
+--- [SHARED AND MENU]
+---
+--- Prints the error and returns `true` if the command is refused, see `cli.isRestricted`.
+---
+---@param path_to string The full typed path of the command.
+---@return boolean is_refused
+function cli.refuse( path_to )
+    if cli_isRestricted() then
+        cli.error( "'%s' is disabled while connected to a server, disconnect first.", path_to )
+        return true
+    end
+
+    return false
+end
+
+local cli_refuse = cli.refuse
+
 ---@param args string[]
 ---@param argument_string string
 function Group:on_run( args, argument_string )
@@ -876,6 +917,10 @@ function Group:on_run( args, argument_string )
     local command = self.commands[ name ]
     if command == nil then
         cli.error( "Unknown command '%s', see '%s help'.", name, self.path )
+        return
+    end
+
+    if command.dangerous and cli_refuse( self.path .. " " .. name ) then
         return
     end
 
@@ -1334,6 +1379,10 @@ do
         local str = args[ 2 ]
         if str == nil then
             print_setting( setting )
+            return
+        end
+
+        if cli_refuse( self.path .. " " .. name ) then
             return
         end
 
