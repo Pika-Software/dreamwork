@@ -12,7 +12,15 @@
 ---@field visible boolean `true` if the menu is visible, `false` otherwise.
 menu = {}
 
-function menu.run(command) end
+--- [MENU]
+---
+--- Runs a Source game-menu command, the same commands as `RunGameUICommand`.
+---
+--- Extra strings are joined with spaces and appended to the command.
+---
+---@param command string The menu command, for example `OpenServerBrowser` or `Quit`.
+---@param ... string Arguments appended to the command.
+function menu.run(command, ...) end
 
 --- [MENU]
 ---

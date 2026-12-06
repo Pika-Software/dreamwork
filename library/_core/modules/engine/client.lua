@@ -175,17 +175,13 @@ function __Client:runConsoleCommand(command, ...) end
 ---
 --- Reconnects the client to the server.
 ---
----@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect.
-function __Client:reconnect() end
-
---- [SHARED]
+--- Calls the `dreamwork.game.reconnect` engine hook, a handler can refuse the request.
 ---
---- Reconnects the client to the server.
+--- On the server HolyLib reconnects a client with a player entity, the others are asked to run `retry`
+--- once they are initialized, bots can not reconnect.
+--- On the client only the local one can reconnect, it runs `retry`.
 ---
---- Runs `retry` via `Client:runConsoleCommand`.
---- On the server it needs a player entity, on the client only the local one.
----
----@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect.
+---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect or a handler refused it.
 function __Client:reconnect() end
 
 --- [SHARED]

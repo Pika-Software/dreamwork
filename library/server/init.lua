@@ -17,14 +17,14 @@
 --- ```
 ---
 ---@class server
----@field singleplayer boolean `true` if server is running in singleplayer mode, `false` otherwise. **READ-ONLY**
----@field dedicated boolean `true` if server is running as a dedicated server, `false` otherwise. **READ-ONLY**
----@field tickrate number The configured number of server ticks per second, see `TPS` for the measured one. **READ-ONLY**
----@field slots integer The maximum number of players the server can hold. **READ-ONLY**
----@field gamemode string The name of the active gamemode, `"base"` if unknown. **READ-ONLY**
----@field ipv4 integer The public IPv4 address of the server as an unsigned 32-bit integer, `0x7F000001` ( 127.0.0.1 ) for local servers. **READ-ONLY**
----@field port integer The public UDP port of the server, `27015` by default. **READ-ONLY**
----@field address string The public address of the server in the `ip:port` format. **READ-ONLY**
+---@field singleplayer boolean `true` if server is running in singleplayer mode, `false` otherwise.
+---@field dedicated boolean `true` if server is running as a dedicated server, `false` otherwise.
+---@field tickrate number The configured number of server ticks per second, see `TPS` for the measured one.
+---@field slots integer The maximum number of players the server can hold.
+---@field gamemode string The name of the active gamemode, `"base"` if unknown.
+---@field ipv4 integer The public IPv4 address of the server as an unsigned 32-bit integer, `0x7F000001` ( 127.0.0.1 ) for local servers, `0` in the menu when the game is connected to an address without one ( `p2p:<steamid64>`, `loopback` ).
+---@field port integer The public UDP port of the server, `27015` by default, `0` when `ipv4` is.
+---@field address string The public address of the server in the `ip:port` format, in the menu it is the address the game is connected to, which can also be `p2p:<steamid64>` or `loopback`.
 server = {}
 
 --- [SHARED AND MENU]

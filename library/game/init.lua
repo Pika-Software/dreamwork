@@ -94,11 +94,9 @@ game.frames_per_second = 60
 ---@type Event
 game.Mount = nil
 
---- [CLIENT AND MENU]
----
---- Disconnects the client from the server.
----
-function game.disconnect() end
+---@return boolean bool
+---@nodiscard
+function game.isConnecting() end
 
 --- [CLIENT AND MENU]
 ---
@@ -114,17 +112,50 @@ function game.isConnected() end
 ---
 --- Checks if the client has connected to the server (looks at the loading screen).
 ---
---- NOTE: It always returns `false` on the client.
+--- > **NOTE**: It always returns `false` on the client.
+---
 ---@return boolean bool The `true` if connecting, `false` if not.
 ---@nodiscard
 function game.isConnecting() end
 
 --- [CLIENT AND MENU]
 ---
---- Connects client to the specified server.
+--- Connects to the specified server.
 ---
----@param address string? The address of the server. ( IP:Port like `127.0.0.1:27015` )
-function game.connect(address) end
+--- Calls the `dreamwork.game.connect` engine hook, a handler can refuse the request,
+--- if nobody does, `modules/engine/events.lua` connects, on the client the player is asked to confirm it.
+---
+--- ```lua
+--- game.connect( "127.0.0.1:27015" )
+--- game.connect( "p2p:76561197960287930" )
+--- game.connect( ipv4.parse( "127.0.0.1" ), 27015 )
+--- ```
+---
+---@param address string | integer The address ( `ip:port`, `host:port`, `p2p:<steamid64>` ) or the IPv4 address as an unsigned 32-bit integer.
+---@param port integer? The UDP port for an integer `address`, `27015` by default.
+---@return boolean success `true` if the connection was started, `false` if a handler refused it.
+function game.connect(address, port) end
+
+--- [CLIENT AND MENU]
+---
+--- Disconnects the client from the server.
+---
+--- Calls the `dreamwork.game.disconnect` engine hook, a handler can refuse the request,
+--- if nobody does, `modules/engine/events.lua` disconnects.
+---
+---@return boolean success `true` if the disconnect was started, `false` if a handler refused it.
+function game.disconnect() end
+
+--- [CLIENT AND MENU]
+---
+--- Joins the server the game is playing on again.
+---
+--- Calls the `dreamwork.game.reconnect` engine hook, a handler can refuse the request,
+--- if nobody does, `modules/engine/events.lua` reconnects: in the menu it connects to the last known
+--- server address ( `p2p:` ones included ), on the client it runs `retry`.
+---
+---@return boolean success `true` if the reconnect was started, `false` if a handler refused it or the menu does not know the server address.
+function game.reconnect() end
 
 --- [CLIENT AND MENU]
 ---
