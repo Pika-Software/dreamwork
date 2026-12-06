@@ -586,8 +586,8 @@ do
     --- Fetches metadata for this item from Steam and hydrates the object.
     ---
     ---@param seconds number? Timeout in seconds, `30` by default.
-    ---@return dreamwork.std.steam.workshop.Item self
-    ---@async
+    ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item> future Resolves with this item once hydrated.
+    ---@nodiscard
     function Item:fetch( seconds )
         local wsid = item_ids[ self ]
         local f = Future()
@@ -611,7 +611,7 @@ do
 
         setup_timeout( f, seconds, string_format( "fetch info for '%s' timed out", wsid ) )
 
-        return f:await()
+        return f
     end
 
     --- [SHARED AND MENU]
@@ -637,7 +637,7 @@ do
             timeout = timeout,
             method = "POST",
             url = url
-        } )
+        } ):await()
 
         if http_response.status ~= 200 then
             error( HTTPError( http_response.status, url ), 2 )
@@ -726,8 +726,8 @@ do
         --- and registered with `dreamwork.cleanup`. It is deleted once its time to live passes.
         ---
         ---@param seconds number? Timeout in seconds, `30` by default.
-        ---@return string file_path Absolute path to the downloaded `.gma`.
-        ---@async
+        ---@return dreamwork.std.Future<string> future Resolves with the absolute path to the downloaded `.gma`.
+        ---@nodiscard
         function Item:download( seconds )
             local wsid = item_ids[ self ]
             local f = Future()
@@ -742,7 +742,7 @@ do
                 setup_timeout( f, seconds, string_format( "failed to download addon '%s', timed out", wsid ) )
             end
 
-            return f:await()
+            return f
         end
 
     end
@@ -767,8 +767,8 @@ do
         ---
         ---@param uncompress boolean? `true` by default.
         ---@param seconds number? Timeout in seconds, `30` by default.
-        ---@return string file_path
-        ---@async
+        ---@return dreamwork.std.Future<string> future Resolves with the absolute path to the icon file.
+        ---@nodiscard
         function Item:downloadIcon( uncompress, seconds )
             local wsid = item_ids[ self ]
             local f = Future()
@@ -783,7 +783,7 @@ do
 
             setup_timeout( f, seconds, string_format( "failed to download icon file for '%s', timed out", wsid ) )
 
-            return f:await()
+            return f
         end
 
     end
@@ -851,9 +851,8 @@ do
         ---@param tags string[]
         ---@param change_log string?
         ---@param seconds number | false | nil
-        ---@return dreamwork.std.steam.workshop.Item item
+        ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item> future Resolves with the new item.
         ---@nodiscard
-        ---@async
         function ItemClass.publish( file_path, image_path, title, description, tags, change_log, seconds )
             local f = Future()
 
@@ -870,7 +869,8 @@ do
 
             setup_timeout( f, seconds, "failed to publish addon, timed out" )
 
-            return ItemClass( f:await() )
+            ---@diagnostic disable-next-line: param-type-mismatch
+            return f:map( ItemClass )
         end
 
         --- [MENU]
@@ -884,8 +884,8 @@ do
         ---@param tags string[]
         ---@param change_log string?
         ---@param seconds number | false | nil
-        ---@return dreamwork.std.steam.workshop.Item self
-        ---@async
+        ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item> future Resolves with this item once updated.
+        ---@nodiscard
         function Item:update( file_path, image_path, title, description, tags, change_log, seconds )
             local wsid = item_ids[ self ]
             local f = Future()
@@ -903,7 +903,7 @@ do
 
             setup_timeout( f, seconds, string_format( "failed to update addon '%s', timed out", wsid ) )
 
-            return f:await()
+            return f
         end
 
         --- [MENU]
@@ -956,17 +956,25 @@ do
 
         --- [SHARED AND MENU]
         ---
-        --- Searches the Workshop and returns matching items.
+        --- Searches the Workshop and returns the matching items.
         ---
-        ---@param params dreamwork.std.steam.workshop.Item.SearchParams
-        ---@param seconds number?
-        ---@return dreamwork.std.steam.workshop.Item[] items
-        ---@return integer item_count
-        ---@return integer total
+        --- Fails if the request times out or Steam returns invalid data.
+        ---
+        --- ```lua
+        --- futures.run( function()
+        ---     local result = Item.search( { type = "popular", count = 10 } ):await()
+        ---     print( result.count, result.total, result.items[ 1 ] )
+        --- end )
+        --- ```
+        ---
+        ---@param params dreamwork.std.steam.workshop.Item.SearchParams? The search parameters, `latest` items by default.
+        ---@param seconds number? The timeout in seconds, `params.timeout` or `30` by default.
+        ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
         ---@nodiscard
-        ---@async
         function ItemClass.search( params, seconds )
             params = params or {}
+
+            ---@type dreamwork.std.Future<garrysmod.steamworks.ListResult | nil>
             local f = Future()
 
             local item_type = params.type or "latest"
@@ -976,7 +984,7 @@ do
                 params.tags,
                 math_max( 0, params.offset or 0 ),
                 math_min( math_max( params.count or 50, 1 ), 50 ),
-                math_min( math_min( params.days or 365, 1 ), 365 ),
+                math_max( 0, math_min( params.days or 365, 365 ) ),
                 params.owned and "1" or (params.steamid64 or "0"),
                 function( data )
                     f:setResult( data )
@@ -985,37 +993,33 @@ do
 
             setup_timeout( f, seconds or params.timeout, "workshop search timed out" )
 
-            local data = f:await()
+            return f:map( function( data )
+                if raw_type( data ) ~= "table" then
+                    error( "No response - workshop search returned invalid data", 0 )
+                end
 
-            if raw_type( data ) ~= "table" then
-                error( "No response - workshop search returned invalid data", 2 )
-            end
+                local ids, id_count, total = normalize_list( data )
+                local items = {}
 
-            ---@cast data garrysmod.steamworks.ListResult
+                for i = 1, id_count, 1 do
+                    items[ i ] = ItemClass( ids[ i ] )
+                end
 
-            local ids, id_count, total = normalize_list( data )
-            local items = {}
-
-            for i = 1, id_count, 1 do
-                items[ i ] = ItemClass( ids[ i ] )
-            end
-
-            return items, id_count, total
+                ---@type dreamwork.std.steam.workshop.Item.SearchResult
+                return { items = items, count = id_count, total = total }
+            end )
         end
 
         --- [SHARED AND MENU]
         ---
-        --- Performs a quick search for publications.
+        --- Performs a quick search for publications, see `Item.search`.
         ---
-        ---@param wtype dreamwork.std.steam.workshop.Item.SearchType?
-        ---@param wtags string[]?
-        ---@param woffset integer?
-        ---@param timeout number?
-        ---@return dreamwork.std.steam.workshop.Item[] items
-        ---@return integer item_count
-        ---@return integer total
+        ---@param wtype dreamwork.std.steam.workshop.Item.SearchType? The type of items, `latest` by default.
+        ---@param wtags string[]? The tags to match.
+        ---@param woffset integer? How many results to skip, `0` by default.
+        ---@param timeout number? The timeout in seconds.
+        ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
         ---@nodiscard
-        ---@async
         function ItemClass.quickSearch( wtype, wtags, woffset, timeout )
             return ItemClass.search( {
                 type = wtype or "latest",
@@ -1030,17 +1034,14 @@ do
 
         --- [SHARED AND MENU]
         ---
-        --- Returns publications published by the local Steam user.
+        --- Returns publications published by the local Steam user, see `Item.search`.
         ---
-        ---@param wtype dreamwork.std.steam.workshop.Item.SearchType?
-        ---@param wtags string[]?
-        ---@param woffset integer?
-        ---@param timeout number?
-        ---@return dreamwork.std.steam.workshop.Item[] items
-        ---@return integer item_count
-        ---@return integer total
+        ---@param wtype dreamwork.std.steam.workshop.Item.SearchType? The type of items, `latest` by default.
+        ---@param wtags string[]? The tags to match.
+        ---@param woffset integer? How many results to skip, `0` by default.
+        ---@param timeout number? The timeout in seconds.
+        ---@return dreamwork.std.Future<dreamwork.std.steam.workshop.Item.SearchResult> future Resolves with the found items and their counts.
         ---@nodiscard
-        ---@async
         function ItemClass.getPublished( wtype, wtags, woffset, timeout )
             return ItemClass.search( {
                 type = wtype or "latest",
@@ -1221,7 +1222,7 @@ do
             timeout = timeout,
             method = "POST",
             url = url
-        } )
+        } ):await()
 
         if http_response.status ~= 200 then
             error( HTTPError( http_response.status, url ), 2 )
@@ -1282,7 +1283,7 @@ do
             timeout = timeout,
             method = "POST",
             url = url
-        } )
+        } ):await()
 
         if http_response.status ~= 200 then
             error( HTTPError( http_response.status, url ), 2 )

@@ -333,18 +333,32 @@ Event.__call = Event.call
 
 --- [SHARED AND MENU]
 ---
---- Suspends the caller until the event is next called, then returns its arguments.
+--- Returns a future resolved with the arguments of the next call of the event, packed into a table.
 ---
----@return any ... The arguments the event was called with.
----@async
-function Event:await()
+---@return dreamwork.std.Future<any[]> future Resolves with the arguments the event was called with.
+---@nodiscard
+function Event:future()
+    ---@type dreamwork.std.Future<any[]>
     local future = Future()
 
     attach( self, function( ... )
         future:setResult( { ... } )
     end, nil, true )
 
-    return table_unpack( future:await() )
+    return future
+end
+
+--- [SHARED AND MENU]
+---
+--- Suspends the caller until the event is next called, then returns its arguments.
+---
+---@see dreamwork.std.Event.future for the future of the same wait.
+---
+---@return any ... The arguments the event was called with.
+---@async
+function Event:await()
+    local result = self:future():await()
+    return result[ 1 ], result[ 2 ], result[ 3 ], result[ 4 ], result[ 5 ], result[ 6 ]
 end
 
 --- [SHARED AND MENU]

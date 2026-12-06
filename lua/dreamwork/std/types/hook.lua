@@ -531,21 +531,37 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Asynchronously suspends the caller until the given stage of the hook is
---- next called, then resumes with the arguments that stage's handler
---- received.
+--- Returns a future resolved with the arguments the handler of the given stage
+--- receives the next time that stage is called, packed into a table.
 ---
 ---@param type dreamwork.std.Hook.type The stage to wait for.
----@return any ... The arguments passed to the handler when the awaited stage fired.
----@async
-function Hook:await( type )
+---@return dreamwork.std.Future<any[]> future Resolves with the arguments passed to the handler when the stage fired.
+---@nodiscard
+function Hook:future( type )
+    ---@type dreamwork.std.Future<any[]>
     local f = Future()
 
     self:once( type, function( ... )
         f:setResult( { ... } )
     end )
 
-    return table_unpack( f:await() )
+    return f
+end
+
+--- [SHARED AND MENU]
+---
+--- Asynchronously suspends the caller until the given stage of the hook is
+--- next called, then resumes with the arguments that stage's handler
+--- received.
+---
+---@see dreamwork.std.Hook.future for the future of the same wait.
+---
+---@param type dreamwork.std.Hook.type The stage to wait for.
+---@return any ... The arguments passed to the handler when the awaited stage fired.
+---@async
+function Hook:await( type )
+    local result = self:future( type ):await()
+    return result[ 1 ], result[ 2 ], result[ 3 ], result[ 4 ], result[ 5 ], result[ 6 ]
 end
 
 --- [SHARED AND MENU]

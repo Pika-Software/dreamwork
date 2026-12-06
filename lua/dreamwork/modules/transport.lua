@@ -1673,13 +1673,20 @@ else
         if index <= download.segment_count and download.http_failures < MAX_HTTP_FAILURES and not download.is_corrupt then
             download.next_index = index + 1
 
-            local success, response = pcall( http_request, {
+            local request_future = http_request( {
                 method = "GET",
                 url = prefix .. index .. extension,
                 timeout = 120
             } )
 
+            local success, response = pcall( request_future.await, request_future )
+
+            ---@diagnostic disable-next-line: cast-type-mismatch
+            ---@cast response dreamwork.std.http.Response
+
+            ---@type string | nil
             local data
+
             if success and response.status == 200 then
                 ---@type string | nil
                 local content = response.body

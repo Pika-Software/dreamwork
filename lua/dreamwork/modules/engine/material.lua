@@ -384,7 +384,7 @@ function dreamwork_engine.downloadMaterialFile( url, lifetime, stack_level )
         end
     end
 
-    local response = http_get( url )
+    local response = http_get( url ):await()
 
     local status = response.status
     if status < 200 or status > 299 then

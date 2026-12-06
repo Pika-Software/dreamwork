@@ -51,8 +51,19 @@ local json_serialize = json.serialize
 local base64 = std.base64
 local base64_encode = base64.encode
 
+local futures = std.futures
+local futures_sleep = futures.sleep
+local futures_isCancel = futures.isCancel
+
+local time = std.time
+local time_now = time.now
+
 local console = std.console
 local console_Variable = console.Variable
+
+local crypto = std.crypto
+local SHA256 = crypto.SHA256
+local SHA256_digest = SHA256.digest
 
 local error = std.error
 local pcall = std.pcall
@@ -61,15 +72,12 @@ local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
 local isURLSearchParams = std.isURLSearchParams
 
-local SHA256_digest = std.crypto.SHA256.digest
-local CRC32_digest = std.CRC32.digest
-
-local time_now = std.time.now
-
+local Task = std.Task
 local Future = std.Future
-local futures_isCancel = std.futures.isCancel
-local futures_sleep = std.futures.sleep
 local HTTPError = std.HTTPError
+
+local CRC32 = std.CRC32
+local CRC32_digest = CRC32.digest
 
 local URL = std.URL
 local URL_SearchParams = URL.SearchParams
@@ -1325,11 +1333,10 @@ end
 ---@see dreamwork.std.http.Response for the response structure.
 ---
 ---@param options dreamwork.std.http.Request The request options.
----@return dreamwork.std.http.Response response The response.
----@async
+---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response, fails with `HTTPError`.
+---@nodiscard
 function client.request( options )
-    -- a tail call, so error levels inside point at the caller
-    return send_request( options, 0 )
+    return Task( send_request, options, 0 )
 end
 
 --- [SHARED AND MENU]
@@ -1351,8 +1358,8 @@ do
     ---@param url dreamwork.std.http.RequestURL The URL to send the request to.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.get( url, headers, timeout )
         return client_request( {
             method = "GET",
@@ -1370,8 +1377,8 @@ do
     ---@param parameters dreamwork.std.http.Parameters? The body to send with the request.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.post( url, parameters, headers, timeout )
         return client_request( {
             method = "POST",
@@ -1390,8 +1397,8 @@ do
     ---@param parameters dreamwork.std.http.Parameters? The body to send with the request.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.put( url, parameters, headers, timeout )
         return client_request( {
             method = "PUT",
@@ -1410,8 +1417,8 @@ do
     ---@param parameters dreamwork.std.http.Parameters? The body to send with the request.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.patch( url, parameters, headers, timeout )
         return client_request( {
             method = "PATCH",
@@ -1429,8 +1436,8 @@ do
     ---@param url dreamwork.std.http.RequestURL The URL to send the request to.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.delete( url, headers, timeout )
         return client_request( {
             method = "DELETE",
@@ -1447,8 +1454,8 @@ do
     ---@param url dreamwork.std.http.RequestURL The URL to send the request to.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.options( url, headers, timeout )
         return client_request( {
             method = "OPTIONS",
@@ -1465,8 +1472,8 @@ do
     ---@param url dreamwork.std.http.RequestURL The URL to send the request to.
     ---@param headers dreamwork.std.http.RequestHeaders? The headers to send with the request.
     ---@param timeout integer? The timeout in seconds.
-    ---@return dreamwork.std.http.Response response The response from the request.
-    ---@async
+    ---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response.
+    ---@nodiscard
     function client.head( url, headers, timeout )
         return client_request( {
             url = url,

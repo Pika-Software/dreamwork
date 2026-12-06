@@ -325,6 +325,16 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Timer:await`, resolved with its values packed into a table.
+---
+---@return dreamwork.std.Future<any[]> future
+---@nodiscard
+function Timer:future()
+    return events:future( self, "tick" )
+end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the next run of the timer.
 ---
 ---@return dreamwork.std.Timer timer

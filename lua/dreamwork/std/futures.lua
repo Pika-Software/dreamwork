@@ -626,6 +626,7 @@ end
 ---@async
 function futures.collectTable( iterator, ... )
     local result = {}
+
     for k, v in futures_apairs( iterator, ... ) do
         result[ k ] = v
     end
@@ -639,12 +640,12 @@ do
     ---
     --- Futures are objects that hold the result that can be assigned asynchronously
     --- they can be awaited to get the result
-    --- or add callback with :addCallback(...) method.
+    --- or add callback with :attach(...) method.
     ---
     --- ```lua
     --- local fut = futures.Future()
     ---
-    --- fut:addCallback( function( fut )
+    --- fut:attach( function( fut )
     ---     print( fut:result() ) -- "hello world"
     --- end )
     ---
@@ -665,10 +666,10 @@ do
     --- ```
     ---@class dreamwork.std.Future<T> : dreamwork.std.Object
     ---@field __class dreamwork.std.FutureClass
+    ---@field state `0` | `1` | `2` `0` - PENDING, `1` - FINISHED, `2` - CANCELLED.
+    ---@field result_value T The result value of the future.
+    ---@field error_value dreamwork.std.Error | nil The error value of the future.
     ---@field protected callbacks function[] The list of callbacks that will be called when future is done.
-    ---@field protected state `0` | `1` | `2` `0` - PENDING, `1` - FINISHED, `2` - CANCELLED.
-    ---@field protected result_value T The result value of the future.
-    ---@field protected error_value dreamwork.std.Error | nil The error value of the future.
     local Future = std.Future and std.Future.__base or class.base( "Future" )
 
     ---@protected
@@ -732,6 +733,8 @@ do
         local callbacks = self.callbacks
         self.callbacks = { [ 0 ] = 0 }
 
+        ---@cast callbacks function[]
+
         -- first signal (e.g. `ACTION_CANCEL`) thrown by a callback, rethrown once all callbacks ran
         local signal
 
@@ -756,12 +759,12 @@ do
     --- Adds callback that will be called when future is done
     --- if future is already done, callback will be called immediately.
     ---
-    ---@see dreamwork.std.Future.removeCallback for removing callback
+    ---@see dreamwork.std.Future.detach for removing callback
     ---
     ---@generic T
     ---@param self dreamwork.std.Future<T>
     ---@param fn fun( fut: dreamwork.std.Future<T> ) The callback to invoke with the future once it's done.
-    function Future:addCallback( fn )
+    function Future:attach( fn )
         if self.state ~= 0 then
             fn( self )
             return
@@ -784,14 +787,14 @@ do
 
     --- [SHARED AND MENU]
     ---
-    --- Removes callback that was previously added with `:addCallback`.
+    --- Removes callback that was previously added with `:attach`.
     ---
-    ---@see dreamwork.std.Future.addCallback for adding callback
+    ---@see dreamwork.std.Future.attach for adding callback
     ---
     ---@generic T
     ---@param self dreamwork.std.Future<T>
-    ---@param fn function The callback previously passed to `:addCallback`.
-    function Future:removeCallback( fn )
+    ---@param fn function The callback previously passed to `:attach`.
+    function Future:detach( fn )
         local callbacks = self.callbacks
         local callback_count = callbacks[ 0 ]
 
@@ -933,7 +936,7 @@ do
                 error( "`Future:await` cannot be called outside async context.", 2 )
             end
 
-            self:addCallback( function()
+            self:attach( function()
                 coroutine_resume( co )
             end )
 
@@ -945,6 +948,75 @@ do
         end
 
         return self:result()
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns a new future resolved with `fn( result )` once this future resolves.
+    ---
+    --- * if `fn` returns a future, the new future follows it
+    --- * if this future fails or is cancelled, the new future does the same and `fn` is not called
+    --- * if `fn` throws, the new future fails with that error
+    --- * cancelling the new future does not cancel this one
+    ---
+    --- ```lua
+    --- local name_length = steam.getUserName( id ):map( string.len )
+    --- ```
+    ---
+    ---@generic T, R
+    ---@param self dreamwork.std.Future<T>
+    ---@param fn fun( result: T ): ( R | dreamwork.std.Future<R> ) The function to transform the result.
+    ---@return dreamwork.std.Future<R> mapped
+    ---@nodiscard
+    function Future:map( fn )
+        local mapped = std.Future()
+
+        self:attach( function( source )
+            if mapped.state ~= 0 then return end
+
+            local state = source.state
+            if state == 2 then
+                mapped:cancel()
+                return
+            end
+
+            local error_value = source.error_value
+            if error_value ~= nil then
+                mapped:setError( error_value )
+                return
+            end
+
+            local success, value = xpcall( fn, exceptions_catchError, source.result_value )
+            if not success then
+                if isError( value ) then
+                    mapped:setError( value )
+                    return
+                end
+
+                -- signals ( e.g. `ACTION_CANCEL` ) are left to the callback runner
+                error( value, 0 )
+            end
+
+            if raw_type( value ) == "table" and class.isInherited( value, Future ) then
+                value:attach( function( inner )
+                    if mapped.state ~= 0 then return end
+
+                    if inner.state == 2 then
+                        mapped:cancel()
+                    elseif inner.error_value ~= nil then
+                        mapped:setError( inner.error_value )
+                    else
+                        mapped:setResult( inner.result_value )
+                    end
+                end )
+
+                return
+            end
+
+            mapped:setResult( value )
+        end )
+
+        return mapped
     end
 
     --- [SHARED AND MENU]
@@ -966,12 +1038,12 @@ do
     ---
     --- Async task object.
     ---
-    ---@class dreamwork.std.futures.Task<T> : dreamwork.std.Future
-    ---@field __class dreamwork.std.futures.TaskClass
+    ---@class dreamwork.std.Task<T> : dreamwork.std.Future
+    ---@field __class dreamwork.std.TaskClass
     ---@field __parent dreamwork.std.Future
-    ---@field protected setResult fun( self: dreamwork.std.futures.Task<T>, result: T )
-    ---@field protected setError fun( self: dreamwork.std.futures.Task<T>, err: string | dreamwork.std.Error, error_class: dreamwork.std.ErrorClass? )
-    ---@field addCallback fun( self: dreamwork.std.futures.Task<T>, callback: fun( task: dreamwork.std.futures.Task<T> ) )
+    ---@field protected setResult fun( self: dreamwork.std.Task<T>, result: T )
+    ---@field protected setError fun( self: dreamwork.std.Task<T>, err: string | dreamwork.std.Error, error_class: dreamwork.std.ErrorClass? )
+    ---@field attach fun( self: dreamwork.std.Task<T>, callback: fun( task: dreamwork.std.Task<T> ) )
     local Task = std.Task and std.Task.__base or class.base( "Task", false, std.Future )
 
     ---@protected
@@ -1005,15 +1077,15 @@ do
     --- end
     ---
     --- local task = futures.Task( request, "https://example.com" )
-    --- task:addCallback( function( task )
+    --- task:attach( function( task )
     ---     local body = task:result()
     ---     print( body ) -- <!DOCTYPE html>...
     --- end )
     --- ```
     ---
-    ---@class dreamwork.std.futures.TaskClass : dreamwork.std.futures.Task, dreamwork.std.FutureClass
-    ---@field __base dreamwork.std.futures.Task
-    ---@overload fun( fn: ( async fun( ...: any ): any ), ...: any ): dreamwork.std.futures.Task
+    ---@class dreamwork.std.TaskClass : dreamwork.std.Task, dreamwork.std.FutureClass
+    ---@field __base dreamwork.std.Task
+    ---@overload fun( fn: ( async fun( ...: any ): any ), ...: any ): dreamwork.std.Task
     std.Task = class.create( Task )
 
 end
@@ -1275,7 +1347,7 @@ function futures.any( futureList )
     end
 
     for i = 1, len( futureList ), 1 do
-        futureList[ i ]:addCallback( callback )
+        futureList[ i ]:attach( callback )
     end
 
     ---@type dreamwork.std.Future

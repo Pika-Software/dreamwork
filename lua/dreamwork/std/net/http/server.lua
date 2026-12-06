@@ -696,7 +696,7 @@ end
 ---
 --- server:start( "0.0.0.0", 8080 )
 ---
---- local response = std.http.client.get( "http://127.0.0.1:8080/ip" )
+--- local response = std.http.client.get( "http://127.0.0.1:8080/ip" ):await()
 --- print( response.status ) -- 200
 --- print( response.body ) -- 90.190.194.12
 --- ```
@@ -1187,7 +1187,7 @@ end
 ---
 --- server:start( "0.0.0.0", 8080 )
 ---
---- local response = std.http.client.get( "http://127.0.0.1:8080/ip" )
+--- local response = std.http.client.get( "http://127.0.0.1:8080/ip" ):await()
 --- print( response.status ) -- 200
 --- print( response.body ) -- {server ip} :>
 --- ```

@@ -424,6 +424,16 @@ end
 
 --- [SHARED]
 ---
+--- Returns a future of the same wait as `Network:await`, resolved with its values packed into a table.
+---
+---@return dreamwork.std.Future<any[]> future
+---@nodiscard
+function Network:future()
+    return events:future( self, "receive" )
+end
+
+--- [SHARED]
+---
 --- Waits for the next fully received message.
 ---
 ---@return dreamwork.std.Network network The network.

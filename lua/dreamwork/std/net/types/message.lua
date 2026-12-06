@@ -332,6 +332,16 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Message:await`, resolved with its values packed into a table.
+---
+---@return dreamwork.std.Future<any[]> future
+---@nodiscard
+function Message:future()
+    return events:future( self, "receive" )
+end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the next fully received message.
 ---
 ---@return dreamwork.std.Message message The message.

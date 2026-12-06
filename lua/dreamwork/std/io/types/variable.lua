@@ -842,6 +842,16 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Variable:await`, resolved with its values packed into a table.
+---
+---@return dreamwork.std.Future<any[]> future
+---@nodiscard
+function Variable:future()
+    return events:future( self, "change" )
+end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the `console.Variable` object to change.
 ---
 ---@generic T

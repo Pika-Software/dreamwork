@@ -281,6 +281,16 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Returns a future of the same wait as `Command:await`, resolved with its values packed into a table.
+---
+---@return dreamwork.std.Future<any[]> future
+---@nodiscard
+function Command:future()
+    return events:future( self, "execute" )
+end
+
+--- [SHARED AND MENU]
+---
 --- Waits for the console command to be executed.
 ---
 ---@return dreamwork.std.console.Command command

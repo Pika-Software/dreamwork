@@ -21,6 +21,9 @@ local time = std.time
 local time_now = time.now
 local time_elapsed = time.elapsed
 
+local console = std.console
+local console_Variable = console.Variable
+
 local server = std.server
 
 local represent = std.represent
@@ -135,8 +138,7 @@ if LUA_CLIENT or LUA_MENU then
 
     local steamworks_RequestPlayerInfo = glua_steamworks.RequestPlayerInfo or debug_fempty
 
-    --- The default timeout of Steam requests in seconds.
-    local DEFAULT_TIMEOUT = 10
+    local http_timeout = console_Variable.get( dreamwork.selectVariableName( "http_timeout" ), "number" )
 
     --- [CLIENT AND MENU]
     ---
@@ -146,9 +148,8 @@ if LUA_CLIENT or LUA_MENU then
     ---
     ---@param id dreamwork.std.steam.Identifier The Steam ID of the user, or its SteamID64 string.
     ---@param timeout number? The timeout in seconds, `10` by default.
-    ---@return string name The Steam name of the user.
+    ---@return dreamwork.std.Future<string> future Resolves with the Steam name of the user.
     ---@nodiscard
-    ---@async
     function steam.getUserName( id, timeout )
         ---@type dreamwork.std.Future<string>
         local future = Future()
@@ -157,7 +158,7 @@ if LUA_CLIENT or LUA_MENU then
             if future:isPending() then
                 future:setError( SteamError( 16, string_format( "player info request for `%s` timed out", represent( id ) ) ) )
             end
-        end, timeout or DEFAULT_TIMEOUT )
+        end, timeout or http_timeout.value )
 
         steamworks_RequestPlayerInfo( id:to64(), function( name )
             if not future:isPending() then return end
@@ -173,7 +174,7 @@ if LUA_CLIENT or LUA_MENU then
             future:setResult( name )
         end )
 
-        return future:await()
+        return future
     end
 
 end

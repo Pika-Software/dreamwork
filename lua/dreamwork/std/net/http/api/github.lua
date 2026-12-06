@@ -183,7 +183,7 @@ local function request( method, pathname, headers, body, do_cache, extra )
         -- release lists outgrow the http client limit, an unstored body is downloaded again and costs a request of the rate limit
         store_size = cache_size.value * 1024,
         cache = use_cache
-    } )
+    } ):await()
 
     local result_headers = result.headers
 
