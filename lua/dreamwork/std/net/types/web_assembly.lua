@@ -51,7 +51,7 @@ local BigInteger = std.BigInteger
 local ValueError = std.ValueError
 
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- An error raised by the WebAssembly runtime (compile / link / trap / bad export access)
 --- or by a request to a closed or collected `WebAssembly` instance.
@@ -62,7 +62,7 @@ local ValueError = std.ValueError
 ---@field message string | nil The error message reported by the browser.
 local WebAssemblyError = class.base( "WebAssemblyError", false, std.Error )
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- The class used to create new `WebAssemblyError` instances.
 ---
@@ -125,7 +125,6 @@ var imp={};
 WebAssembly.Module.imports(mod).forEach(function(d){
 var m=imp[d.module]||(imp[d.module]={}),s=spec[d.module],v=s&&s[d.name];
 if(v===true)m[d.name]=function(){dwasm.call(d.module,d.name,enc([].slice.call(arguments)))};
-else if(typeof v==='number')m[d.name]=function(){return v};
 else if(typeof v==='string')m[d.name]=(0,eval)('('+v+')');
 else if(d.kind==='function')m[d.name]=function(){throw new Error("missing import '"+d.module+"."+d.name+"'")}});
 return WebAssembly.instantiate(mod,imp).then(function(inst){
@@ -154,7 +153,7 @@ set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.
 ---| "funcref"
 ---| "externref"
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Description of one module export.
 ---
@@ -168,9 +167,9 @@ set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.
 ---@field results dreamwork.std.WebAssembly.ValueType[] | nil Function result types.
 
 --- Lua side of an import: a Lua function (fire-and-forget, JS receives `undefined`)
---- a numeric constant returned by the imported function, or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
+--- or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
 ---
----@alias dreamwork.std.WebAssembly.Import fun( ...: any ) | string | number
+---@alias dreamwork.std.WebAssembly.Import fun( ...: any ) | string
 
 ---@alias dreamwork.std.WebAssembly.Imports table<string, table<string, dreamwork.std.WebAssembly.Import>>
 
@@ -223,12 +222,6 @@ local export_proxies = {}
 gc_setTableRules( export_proxies, true, false )
 
 
-local driver = _G.wasm
-local native = ( std.LUA_SERVER or std.LUA_CLIENT ) and raw_type( driver ) == "table"
-    and raw_type( driver.submit ) == "function" and raw_type( driver.poll ) == "function" and driver
-local native_ids = {}
-gc_setTableRules( native_ids, true, false )
-
 --- Converts a JS → Lua payload value (`{"i64":...}` / `{"f":...}` markers) into a Lua value.
 ---
 ---@param value any
@@ -277,23 +270,21 @@ end
 ---
 ---@param value any
 ---@return string
-local function encode_value( value, native_mode )
+local function encode_value( value )
     if raw_type( value ) == "number" then
         if value ~= value then
-            return native_mode and '"NaN"' or "NaN"
+            return "NaN"
         elseif value == math_huge then
-            return native_mode and '"Infinity"' or "Infinity"
+            return "Infinity"
         elseif value == -math_huge then
-            return native_mode and '"-Infinity"' or "-Infinity"
-        elseif native_mode and value == 0 and 1 / value == -math_huge then
-            return "-0.0"
+            return "-Infinity"
         end
 
         return string_format( "%.17g", value )
     elseif isBigInteger( value ) then
         return '"' .. value:toString( 10 ) .. '"'
     elseif value == nil then
-        return native_mode and "null" or "undefined"
+        return "undefined"
     elseif raw_type( value ) == "string" or raw_type( value ) == "boolean" then
         return json_encode( value )
     end
@@ -306,12 +297,12 @@ end
 ---@param name string
 ---@param ... any
 ---@return string
-local function encode_call( wasm, name, ... )
+local function encode_call( name, ... )
     local argument_count = raw_select( "#", ... )
     local arguments = { ... }
 
     for i = 1, argument_count, 1 do
-        arguments[ i ] = encode_value( arguments[ i ], native_ids[ wasm ] )
+        arguments[ i ] = encode_value( arguments[ i ] )
     end
 
     return json_encode( name ) .. ",[" .. table_concat( arguments, ",", 1, argument_count ) .. "]"
@@ -349,51 +340,6 @@ local function decode_nothing()
     return nil
 end
 
-if native then
-    hook.Add( "Think", "dreamwork.WebAssembly", function()
-        for _ = 1, 64 do
-            local message, bytes = native.poll()
-            if message == nil then return end
-            local reply = json_deserialize( message )
-            local instance = instances[ reply.id ]
-            if instance and native_ids[ instance ] then
-                if reply.event == "load" then
-                    local future = loads[ instance ]
-                    if reply.error then
-                        future:setError( reply.error, WebAssemblyErrorClass )
-                    else
-                        local map = {}
-                        for _, item in ipairs( reply.values ) do map[ item.name ] = item end
-                        export_lists[ instance ], export_maps[ instance ] = reply.values, map
-                        future:setResult( true )
-                    end
-                elseif reply.event == "import" then
-                    local fn = import_tables[ instance ][ reply.group ][ reply.name ]
-                    local args = reply.args
-                    for i = 1, #args do args[i] = decode_value( args[i] ) end
-                    exceptions_call( fn, table_unpack( args ) )
-                else
-                    local future = pending_futures[ instance ][ reply.request ]
-                    local decoder = pending_decoders[ instance ][ reply.request ]
-                    pending_futures[ instance ][ reply.request ] = nil
-                    pending_decoders[ instance ][ reply.request ] = nil
-                    if future then
-                        if reply.error then
-                            future:setError( reply.error, WebAssemblyErrorClass )
-                        elseif decoder == decode_bytes then
-                            future:setResult( bytes )
-                        else
-                            local values = reply.values
-                            for i = 1, #values do values[i] = decode_value( values[i] ) end
-                            future:setResult( decoder( values ) )
-                        end
-                    end
-                end
-            end
-        end
-    end )
-end
-
 --- Fails every pending request (and the load) of `wasm` with `message`.
 ---
 ---@param wasm dreamwork.std.WebAssembly
@@ -425,7 +371,7 @@ end
 ---@return boolean
 local function is_alive( wasm )
     local client = clients[ wasm ]
-    return native_ids[ wasm ] ~= nil or ( client ~= nil and not client:isClosed() )
+    return client ~= nil and not client:isClosed()
 end
 
 --- Returns the live client of `wasm`; throws when closed.
@@ -447,7 +393,7 @@ end
 ---@param method string
 ---@param arguments string Already encoded JS arguments, after the request id.
 ---@return dreamwork.std.Future<any>
-local function request( wasm, decoder, method, arguments, bytes )
+local function request( wasm, decoder, method, arguments )
     local client = require_client( wasm )
 
     local id = (request_counts[ wasm ] or 0) + 1
@@ -456,12 +402,6 @@ local function request( wasm, decoder, method, arguments, bytes )
     local future = Future()
     pending_futures[ wasm ][ id ] = future
     pending_decoders[ wasm ][ id ] = decoder
-
-    if native_ids[ wasm ] then
-        local header = string_format( '{"id":%d,"request":%d,"op":"%s","args":[%s]}', native_ids[ wasm ], id, method, arguments )
-        native.submit( header, bytes )
-        return future
-    end
 
     client:run( string_format( "__dw.%s(%d,%s)", method, id, arguments ) )
 
@@ -484,25 +424,25 @@ end
 exceptions_hide( encode_value, encode_call, require_client, request )
 
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
---- A WebAssembly module hosted by the native WAMR module or by a Chromium WebClient.
+--- A WebAssembly module instantiated inside a headless `WebClient` (Chromium).
 ---
---- Both backends dispatch calls asynchronously. Methods marked `@async` must run inside
+--- Every call crosses the CEF bridge, which is asynchronous: methods marked `@async` must run inside
 --- a coroutine (`futures.run`), the `invoke` / `*Future` style methods return a `Future` for plain callbacks.
 ---
 --- Values: `i32` / `f32` / `f64` are Lua numbers, `i64` is a `BigInteger` (integers and
 --- decimal strings are accepted as arguments). Multi-value results come back as an array.
 ---
---- Imported functions can return a fixed numeric value or notify Lua asynchronously.
---- JavaScript import expressions and Emscripten glue require a WebClient.
+--- Imports are either JavaScript expressions (evaluated in the page) or Lua functions; Lua imports
+--- are fire-and-forget, the bridge cannot return a value to WebAssembly synchronously, so they act
+--- as `undefined` (`0` for numeric results, a trap for `i64`).
 ---
 --- Emscripten builds that need their JS glue (Embind, `-sMODULARIZE`, classic or `-sEXPORT_ES6`) load by
 --- passing the glue source instead of `imports`; `exports` then also lists the `Module` functions
 --- (Embind functions, `_name` wrappers), and `evaluate` reaches anything else, e.g. Embind classes.
 ---
---- Prefers gmsv_wasm on the server and gmcl_wasm on the client when installed.
---- Garry's Mod's browser provides the client fallback.
+--- Requires the x86-64 (Chromium) branch of Garry's Mod, Awesomium has no WebAssembly.
 --- Its Chromium 86 has no SIMD128, Wasm exceptions or reference types: modules must be built
 --- for the MVP feature set (+ sign-ext, non-trapping float-to-int, bulk memory, mutable globals),
 --- a compile error names the missing feature.
@@ -510,7 +450,7 @@ exceptions_hide( encode_value, encode_call, require_client, request )
 ---@class dreamwork.std.WebAssembly : dreamwork.std.Object
 ---@field __class dreamwork.std.WebAssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Async callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
----@field client ( dreamwork.std.WebClient | nil ) The hosting `WebClient`, or nil for native and closed instances.
+---@field client ( dreamwork.std.WebClient | nil ) The hosting `WebClient`, `nil` once closed.
 local WebAssembly = class.base( "WebAssembly", true, nil )
 
 ---@type table<string, function>
@@ -609,10 +549,10 @@ function WebAssembly:__init( binary, imports )
             for name, value in raw_pairs( entries ) do
                 if raw_type( value ) == "function" then
                     module_spec[ name ] = true
-                elseif raw_type( value ) == "string" or raw_type( value ) == "number" then
+                elseif raw_type( value ) == "string" then
                     module_spec[ name ] = value
                 else
-                    error( ValueError( value, string_format( "import '%s.%s' must be a Lua function, numeric constant or JavaScript expression", module_name, raw_tostring( name ) ) ), 4 )
+                    error( ValueError( value, string_format( "import '%s.%s' must be a Lua function or a JavaScript expression", module_name, raw_tostring( name ) ) ), 4 )
                 end
             end
 
@@ -620,8 +560,7 @@ function WebAssembly:__init( binary, imports )
         end
     end
 
-    instance_count = ( native and native.sequence or instance_count ) + 1
-    if native then native.sequence = instance_count end
+    instance_count = instance_count + 1
     local uid = instance_count
     instances[ uid ] = self
 
@@ -629,22 +568,6 @@ function WebAssembly:__init( binary, imports )
     pending_futures[ self ] = {}
     pending_decoders[ self ] = {}
     import_tables[ self ] = imports or {}
-
-    local native_mode = native and glue == nil
-    for _, entries in raw_pairs( spec ) do
-        for _, value in raw_pairs( entries ) do
-            if raw_type( value ) == "string" then native_mode = false end
-        end
-    end
-    if native_mode then
-        native_ids[ self ] = uid
-        native.submit( json_serialize( { id = uid, op = "load", imports = spec } ), binary )
-        return
-    end
-    if WebClient == nil then
-        loads[ self ]:setError( "JavaScript imports require WebClient", WebAssemblyErrorClass )
-        return
-    end
 
     local client = WebClient()
     clients[ self ] = client
@@ -742,12 +665,7 @@ function WebAssembly:__init( binary, imports )
 end
 
 ---@protected
-local function release_instance( self )
-    local id = native_ids[ self ]
-    if id then
-        native_ids[ self ] = nil
-        native.submit( json_serialize( { op = "close", id = id } ) )
-    end
+function WebAssembly:__gc()
     local client = clients[ self ]
     if client ~= nil then
         client:close()
@@ -756,13 +674,11 @@ end
 
 ---@return boolean is_valid
 ---@protected
-WebAssembly.__gc = release_instance
-
 function WebAssembly:__isvalid()
     return is_alive( self )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns `true` once the module is compiled and instantiated.
 ---
@@ -773,7 +689,7 @@ function WebAssembly:isReady()
     return load:isFinished() and load:error() == nil and is_alive( self )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns the `Future` resolved once the module is instantiated, failed with a `WebAssemblyError`
 --- on compile / link errors.
@@ -784,7 +700,7 @@ function WebAssembly:getLoadFuture()
     return loads[ self ]
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Waits until the module is instantiated; throws a `WebAssemblyError` if compiling or linking failed.
 ---
@@ -795,7 +711,7 @@ function WebAssembly:await()
     return self
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns the module exports, `nil` until ready. Do not modify the returned tables.
 ---
@@ -805,7 +721,7 @@ function WebAssembly:getExports()
     return export_lists[ self ]
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns the description of the export `name`, `nil` if missing or not ready yet.
 ---
@@ -821,7 +737,7 @@ function WebAssembly:getExport( name )
     return nil
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Calls the exported function `name`, returning a `Future` with its result
 --- (`nil`, the single value, or an array for multi-value returns).
@@ -832,10 +748,10 @@ end
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return dreamwork.std.Future<any> future
 function WebAssembly:invoke( name, ... )
-    return request( self, decode_results, "call", encode_call( self, name, ... ) )
+    return request( self, decode_results, "call", encode_call( name, ... ) )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Calls the exported function `name` and waits for its results.
 ---
@@ -850,7 +766,7 @@ end
 ---@return any ... The results, multi-value returns are unpacked.
 ---@async
 function WebAssembly:call( name, ... )
-    local result = request( self, decode_results, "call", encode_call( self, name, ... ) ):await()
+    local result = request( self, decode_results, "call", encode_call( name, ... ) ):await()
 
     local export = self:getExport( name )
     if export ~= nil and export.results ~= nil and #export.results > 1 then
@@ -861,7 +777,7 @@ function WebAssembly:call( name, ... )
     return result
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Evaluates JavaScript in the page and returns a `Future` with its JSON-compatible result.
 ---
@@ -875,7 +791,7 @@ function WebAssembly:evaluateFuture( code )
     return request( self, decode_first, "eval", json_encode( code ) )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Evaluates JavaScript in the page and waits for its JSON-compatible result.
 ---
@@ -893,7 +809,7 @@ function WebAssembly:evaluate( code )
     return request( self, decode_first, "eval", json_encode( code ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Reads `length` bytes of linear memory starting at `offset`.
 ---
@@ -906,7 +822,7 @@ function WebAssembly:readFuture( offset, length, memory )
     return request( self, decode_bytes, "read", string_format( "%s,%d,%d", encode_memory( memory ), offset, length ) )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Reads `length` bytes of linear memory starting at `offset`.
 ---
@@ -920,7 +836,7 @@ function WebAssembly:read( offset, length, memory )
     return request( self, decode_bytes, "read", string_format( "%s,%d,%d", encode_memory( memory ), offset, length ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Writes `data` into linear memory at `offset`.
 ---
@@ -929,13 +845,10 @@ end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return dreamwork.std.Future<nil> future
 function WebAssembly:writeFuture( offset, data, memory )
-    if native_ids[ self ] then
-        return request( self, decode_nothing, "write", string_format( "%s,%d", encode_memory( memory ), offset ), data )
-    end
     return request( self, decode_nothing, "write", string_format( "%s,%d,%s", encode_memory( memory ), offset, json_encode( base64_encode( data ) ) ) )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Writes `data` into linear memory at `offset` and waits until it is written.
 ---
@@ -944,10 +857,10 @@ end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@async
 function WebAssembly:write( offset, data, memory )
-    self:writeFuture( offset, data, memory ):await()
+    request( self, decode_nothing, "write", string_format( "%s,%d,%s", encode_memory( memory ), offset, json_encode( base64_encode( data ) ) ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns the linear memory size in bytes.
 ---
@@ -959,7 +872,7 @@ function WebAssembly:getMemorySize( memory )
     return request( self, decode_first, "size", encode_memory( memory ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Grows linear memory by `pages` 64 KiB pages, returns the previous size in pages.
 ---
@@ -971,7 +884,7 @@ function WebAssembly:growMemory( pages, memory )
     return request( self, decode_first, "grow", string_format( "%s,%d", encode_memory( memory ), pages ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Returns the value of the exported global `name`.
 ---
@@ -983,7 +896,7 @@ function WebAssembly:getGlobal( name )
     return request( self, decode_first, "get", json_encode( name ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Sets the value of the exported mutable global `name`.
 ---
@@ -991,20 +904,23 @@ end
 ---@param value number | string | dreamwork.std.BigInteger The new value, strings are decimal `i64` values.
 ---@async
 function WebAssembly:setGlobal( name, value )
-    request( self, decode_nothing, "set", json_encode( name ) .. "," .. encode_value( value, native_ids[ self ] ) ):await()
+    request( self, decode_nothing, "set", json_encode( name ) .. "," .. encode_value( value ) ):await()
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- Destroys the hosting client, pending requests fail with a `WebAssemblyError`.
 ---
 function WebAssembly:close()
-    release_instance( self )
+    local client = clients[ self ]
+    if client ~= nil then
+        client:close()
+    end
 
     fail_all( self, "WebAssembly instance was closed" )
 end
 
---- [SHARED AND MENU]
+--- [CLIENT AND MENU]
 ---
 --- The class used to create new `WebAssembly` instances.
 ---
