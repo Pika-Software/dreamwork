@@ -11,6 +11,16 @@
 ---@field lines? boolean Places statements on their original lines, so line numbers in errors match the parsed code, `false` by default.
 
 
+--- [SHARED AND MENU]
+---
+--- A line of the code around an error, see `CodeError:snippet`.
+---
+---@class CodeError.Line
+---@field number integer The line number in the code.
+---@field text string The line without its line break.
+---@field failed boolean `true` for the line the compiler reported.
+
+
 ---@class lua.ast.Node
 ---@field type integer The node type, see `lua.parser.NODE_*`.
 ---@field line integer The line where the node starts, `1` for hand-made nodes is fine.

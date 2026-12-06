@@ -179,6 +179,7 @@ function __Client:runConsoleCommand(command, ...) end
 ---
 --- On the server HolyLib reconnects a client with a player entity, the others are asked to run `retry`
 --- once they are initialized, bots can not reconnect.
+---
 --- On the client only the local one can reconnect, it runs `retry`.
 ---
 ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect or a handler refused it.

@@ -1,6 +1,6 @@
 ---@meta _
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- An error raised by the WebAssembly runtime (compile / link / trap / bad export access)
 --- or by a request to a closed or collected `WebAssembly` instance.
@@ -11,7 +11,7 @@
 ---@field message string | nil The error message reported by the browser.
 local __WebAssemblyError = {}
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- The class used to create new `WebAssemblyError` instances.
 ---
@@ -30,7 +30,7 @@ WebAssemblyError = {}
 ---| "funcref"
 ---| "externref"
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Description of one module export.
 ---
@@ -44,33 +44,33 @@ WebAssemblyError = {}
 ---@field results WebAssembly.ValueType[] | nil Function result types.
 
 --- Lua side of an import: a Lua function (fire-and-forget, JS receives `undefined`)
---- or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
+--- a numeric constant returned by the imported function, or a JavaScript expression evaluated in the page (function, `WebAssembly.Memory`, `WebAssembly.Global`, ...).
 ---
----@alias WebAssembly.Import fun( ...: any ) | string
+---@alias WebAssembly.Import fun( ...: any ) | string | number
 
 ---@alias WebAssembly.Imports table<string, table<string, WebAssembly.Import>>
 
 ---@alias WebAssembly.Decoder fun( values: any[] ): any
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
---- A WebAssembly module instantiated inside a headless `WebClient` (Chromium).
+--- A WebAssembly module hosted by the native WAMR module or by a Chromium WebClient.
 ---
---- Every call crosses the CEF bridge, which is asynchronous: methods marked `@async` must run inside
+--- Both backends dispatch calls asynchronously. Methods marked `@async` must run inside
 --- a coroutine (`futures.run`), the `invoke` / `*Future` style methods return a `Future` for plain callbacks.
 ---
 --- Values: `i32` / `f32` / `f64` are Lua numbers, `i64` is a `BigInteger` (integers and
 --- decimal strings are accepted as arguments). Multi-value results come back as an array.
 ---
---- Imports are either JavaScript expressions (evaluated in the page) or Lua functions; Lua imports
---- are fire-and-forget, the bridge cannot return a value to WebAssembly synchronously, so they act
---- as `undefined` (`0` for numeric results, a trap for `i64`).
+--- Imported functions can return a fixed numeric value or notify Lua asynchronously.
+--- JavaScript import expressions and Emscripten glue require a WebClient.
 ---
 --- Emscripten builds that need their JS glue (Embind, `-sMODULARIZE`, classic or `-sEXPORT_ES6`) load by
 --- passing the glue source instead of `imports`; `exports` then also lists the `Module` functions
 --- (Embind functions, `_name` wrappers), and `evaluate` reaches anything else, e.g. Embind classes.
 ---
---- Requires the x86-64 (Chromium) branch of Garry's Mod, Awesomium has no WebAssembly.
+--- Prefers gmsv_wasm on the server and gmcl_wasm on the client when installed.
+--- Garry's Mod's browser provides the client fallback.
 --- Its Chromium 86 has no SIMD128, Wasm exceptions or reference types: modules must be built
 --- for the MVP feature set (+ sign-ext, non-trapping float-to-int, bulk memory, mutable globals),
 --- a compile error names the missing feature.
@@ -78,7 +78,7 @@ WebAssemblyError = {}
 ---@class WebAssembly : Object
 ---@field __class WebAssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Async callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
----@field client ( WebClient | nil ) The hosting `WebClient`, `nil` once closed.
+---@field client ( WebClient | nil ) The hosting `WebClient`, or nil for native and closed instances.
 local __WebAssembly = {}
 
 ---@param key string
@@ -95,14 +95,13 @@ function __WebAssembly:__represent() end
 ---@protected
 function __WebAssembly:__init(binary, imports) end
 
----@protected
-function __WebAssembly:__gc() end
-
 ---@return boolean is_valid
 ---@protected
+function __WebAssembly.__gc(self) end
+
 function __WebAssembly:__isvalid() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns `true` once the module is compiled and instantiated.
 ---
@@ -110,7 +109,7 @@ function __WebAssembly:__isvalid() end
 ---@nodiscard
 function __WebAssembly:isReady() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns the `Future` resolved once the module is instantiated, failed with a `WebAssemblyError`
 --- on compile / link errors.
@@ -119,7 +118,7 @@ function __WebAssembly:isReady() end
 ---@nodiscard
 function __WebAssembly:getLoadFuture() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Waits until the module is instantiated; throws a `WebAssemblyError` if compiling or linking failed.
 ---
@@ -127,7 +126,7 @@ function __WebAssembly:getLoadFuture() end
 ---@async
 function __WebAssembly:await() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns the module exports, `nil` until ready. Do not modify the returned tables.
 ---
@@ -135,7 +134,7 @@ function __WebAssembly:await() end
 ---@nodiscard
 function __WebAssembly:getExports() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns the description of the export `name`, `nil` if missing or not ready yet.
 ---
@@ -144,7 +143,7 @@ function __WebAssembly:getExports() end
 ---@nodiscard
 function __WebAssembly:getExport(name) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Calls the exported function `name`, returning a `Future` with its result
 --- (`nil`, the single value, or an array for multi-value returns).
@@ -156,7 +155,7 @@ function __WebAssembly:getExport(name) end
 ---@return Future<any> future
 function __WebAssembly:invoke(name, ...) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Calls the exported function `name` and waits for its results.
 ---
@@ -172,7 +171,7 @@ function __WebAssembly:invoke(name, ...) end
 ---@async
 function __WebAssembly:call(name, ...) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Evaluates JavaScript in the page and returns a `Future` with its JSON-compatible result.
 ---
@@ -184,7 +183,7 @@ function __WebAssembly:call(name, ...) end
 ---@return Future<any> future
 function __WebAssembly:evaluateFuture(code) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Evaluates JavaScript in the page and waits for its JSON-compatible result.
 ---
@@ -200,7 +199,7 @@ function __WebAssembly:evaluateFuture(code) end
 ---@async
 function __WebAssembly:evaluate(code) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Reads `length` bytes of linear memory starting at `offset`.
 ---
@@ -211,7 +210,7 @@ function __WebAssembly:evaluate(code) end
 ---@nodiscard
 function __WebAssembly:readFuture(offset, length, memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Reads `length` bytes of linear memory starting at `offset`.
 ---
@@ -223,7 +222,7 @@ function __WebAssembly:readFuture(offset, length, memory) end
 ---@async
 function __WebAssembly:read(offset, length, memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Writes `data` into linear memory at `offset`.
 ---
@@ -233,7 +232,7 @@ function __WebAssembly:read(offset, length, memory) end
 ---@return Future<nil> future
 function __WebAssembly:writeFuture(offset, data, memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Writes `data` into linear memory at `offset` and waits until it is written.
 ---
@@ -243,7 +242,7 @@ function __WebAssembly:writeFuture(offset, data, memory) end
 ---@async
 function __WebAssembly:write(offset, data, memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns the linear memory size in bytes.
 ---
@@ -253,7 +252,7 @@ function __WebAssembly:write(offset, data, memory) end
 ---@async
 function __WebAssembly:getMemorySize(memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Grows linear memory by `pages` 64 KiB pages, returns the previous size in pages.
 ---
@@ -263,7 +262,7 @@ function __WebAssembly:getMemorySize(memory) end
 ---@async
 function __WebAssembly:growMemory(pages, memory) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Returns the value of the exported global `name`.
 ---
@@ -273,7 +272,7 @@ function __WebAssembly:growMemory(pages, memory) end
 ---@async
 function __WebAssembly:getGlobal(name) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Sets the value of the exported mutable global `name`.
 ---
@@ -282,13 +281,13 @@ function __WebAssembly:getGlobal(name) end
 ---@async
 function __WebAssembly:setGlobal(name, value) end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- Destroys the hosting client, pending requests fail with a `WebAssemblyError`.
 ---
 function __WebAssembly:close() end
 
---- [CLIENT AND MENU]
+--- [SHARED AND MENU]
 ---
 --- The class used to create new `WebAssembly` instances.
 ---
