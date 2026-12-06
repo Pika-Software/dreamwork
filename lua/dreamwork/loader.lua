@@ -1715,7 +1715,6 @@ end
 dreamwork_load( "std/math/types/big_integer.lua" )
 dreamwork_load( "std/math/types/big_fixed.lua" )
 
-dreamwork_load( "std/gc.ext.lua", false, LUA_MENU )
 dreamwork_load( "std/time.lua" )
 
 local time = std.time
@@ -3143,6 +3142,7 @@ dreamwork_load( "std/futures.ext.lua" )
 dreamwork_load( "modules/engine/network.lua", false, LUA_MENU )
 dreamwork_load( "modules/engine/http.lua" )
 dreamwork_load( "std/net/http.lua" )
+dreamwork_load( "std/net/dns.lua" )
 
 dreamwork_load( "modules/engine/entity.lua", false, LUA_MENU )
 
