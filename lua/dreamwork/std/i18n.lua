@@ -625,12 +625,6 @@ if LUA_SERVER then
 
     local Client_getAll = Client.getAll
 
-    --- The messages to the clients that are not initialized yet.
-    ---
-    ---@type table<dreamwork.std.Client, string[]>
-    local pending = {}
-    setmetatable( pending, { __mode = "k" } )
-
     --- [SERVER]
     ---
     --- Called when a client reports its language, once initialized and on every change.
@@ -654,18 +648,6 @@ if LUA_SERVER then
 
         client_languages[ sender ] = tag
         PlayerLanguageChanged( sender, tag, previous )
-    end )
-
-    ---@param client dreamwork.std.Client
-    engine_hook.catch( "dreamwork.client.initialized", "std.i18n.pending", function( client )
-        local messages = pending[ client ]
-        if messages == nil then return end
-
-        pending[ client ] = nil
-
-        for index = 1, #messages, 1 do
-            network:send( messages[ index ], client )
-        end
     end )
 
     --- Writes the variables, only strings, numbers, `fluent.Number` and `fluent.DateTime` can be sent.
@@ -716,22 +698,11 @@ if LUA_SERVER then
         end
     end
 
-    ---@param client dreamwork.std.Client
-    ---@param data string
-    local function queue_message( client, data )
-        local messages = pending[ client ]
-        if messages == nil then
-            pending[ client ] = { data }
-        else
-            messages[ #messages + 1 ] = data
-        end
-    end
-
     --- [SERVER]
     ---
     --- Sends the message to clients, they format it in their languages and call `Localization.Received`.
     ---
-    --- Messages to clients that are not initialized yet are queued until they are.
+    --- Messages to clients that are not initialized yet wait for them, see `std.Network`.
     ---
     --- ```lua
     --- -- client
@@ -769,13 +740,11 @@ if LUA_SERVER then
 
         for i = 1, #target, 1 do
             local client = target[ i ]
-            if client.is_bot or not client.is_connected then
-                -- bots have no client state, disconnected clients never initialize
-            elseif client.is_initialized then
+
+            -- bots have no client state, disconnected clients never initialize
+            if not client.is_bot and client.is_connected then
                 receiver_count = receiver_count + 1
                 receivers[ receiver_count ] = client
-            else
-                queue_message( client, data )
             end
         end
 

@@ -275,6 +275,10 @@ local name_prefix = "\255\128\64"
 ---
 --- Transfers to the same peer are queued, one runs at a time per network.
 ---
+--- On the server, transmissions to a connected client that is not initialized yet
+--- wait for it ( `dreamwork.client.initialized` ) and are sent in order then,
+--- they fail if the client disconnects first.
+---
 --- The network must be created on the server first, the client can only
 --- open networks the server has registered. Creating a network with
 --- the name of an existing one returns the existing object.
@@ -635,8 +639,9 @@ if LUA_SERVER then
                 return entry
             end
 
+            -- bots have no net channel, its accessors throw
             local entity_id = peer.entity_id
-            if entity_id == nil then
+            if entity_id == nil or peer.is_bot then
                 return nil
             end
 
@@ -1520,7 +1525,7 @@ end
 ---@param data string
 ---@param peer dreamwork.std.Client | nil
 ---@param callback dreamwork.std.Network.FinishFn | nil
-local function transmit( network, data, peer, callback )
+local function transmit_now( network, data, peer, callback )
     if not peer_valid( peer ) then
         dreamwork_Logger:debug( "Network '%s' can not send to %s, it has no player entity.", network_names[ network ], peer_tostring( peer ) )
 
@@ -1548,6 +1553,230 @@ local function transmit( network, data, peer, callback )
         data = data,
         callback = callback
     }
+end
+
+---@type fun( network: dreamwork.std.Network, data: string, peer: ( dreamwork.std.Client | nil ), callback: dreamwork.std.Network.FinishFn | nil )
+local transmit
+
+---@type fun( network: dreamwork.std.Network, peer: dreamwork.std.Client ): boolean
+local pending_has
+
+---@type fun( network: dreamwork.std.Network, peer: dreamwork.std.Client ): boolean
+local pending_cancel
+
+if LUA_SERVER then
+
+    --- A transmission waiting for its client to be initialized.
+    ---
+    ---@class dreamwork.std.Network.Pending
+    ---@field network dreamwork.std.Network The network of the transmission.
+    ---@field data string The data to send.
+    ---@field callback dreamwork.std.Network.FinishFn | nil The finish callback of `Network:send`.
+
+    --- The transmissions waiting for one client, items live in `[ head, tail ]`.
+    ---
+    ---@class dreamwork.std.Network.PendingList
+    ---@field head integer The index of the first waiting item.
+    ---@field tail integer The index of the last waiting item, below `head` when empty.
+    ---@field size integer The sum of the data lengths of the waiting items, in bytes.
+    ---@field [integer] dreamwork.std.Network.Pending
+
+    --- The limit of the data waiting for one client, in bytes.
+    ---
+    --- Sends over it fail right away, so a client stuck on the loading screen can not pile up memory.
+    ---
+    ---@type integer
+    local max_pending_size = 64 * 1024 * 1024
+
+    --- The transmissions to connected clients that are not initialized yet, in send order over all networks.
+    ---
+    ---@type table<dreamwork.std.Client, dreamwork.std.Network.PendingList>
+    local pending = {}
+    gc_setTableRules( pending, true, false )
+
+    ---@param network dreamwork.std.Network
+    ---@param peer dreamwork.std.Client
+    ---@return boolean has_pending `true` if the network has a transmission waiting for the peer.
+    function pending_has( network, peer )
+        local list = pending[ peer ]
+        if list == nil then
+            return false
+        end
+
+        for i = list.head, list.tail, 1 do
+            if list[ i ].network == network then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    --- Drops the transmissions of the network waiting for the peer, their callbacks get `false`.
+    ---
+    ---@param network dreamwork.std.Network
+    ---@param peer dreamwork.std.Client
+    ---@return boolean cancelled `true` if anything was dropped.
+    function pending_cancel( network, peer )
+        local list = pending[ peer ]
+        if list == nil then
+            return false
+        end
+
+        ---@type dreamwork.std.Network.Pending[] | nil
+        local cancelled = nil
+
+        ---@type integer
+        local cancelled_count = 0
+
+        local head, tail = list.head, list.tail
+        local length = head - 1
+
+        -- compacts in place from `head`, so a running flush keeps its position
+        for i = head, tail, 1 do
+            local item = list[ i ]
+            if item.network == network then
+                if cancelled == nil then
+                    cancelled = {}
+                end
+
+                cancelled_count = cancelled_count + 1
+                cancelled[ cancelled_count ] = item
+
+                list.size = list.size - #item.data
+            else
+                length = length + 1
+                list[ length ] = item
+            end
+        end
+
+        if cancelled == nil then
+            return false
+        end
+
+        for i = tail, length + 1, -1 do
+            list[ i ] = nil
+        end
+
+        list.tail = length
+
+        if length < head then
+            pending[ peer ] = nil
+        end
+
+        for i = 1, cancelled_count, 1 do
+            local callback = cancelled[ i ].callback
+            if callback ~= nil then
+                exceptions_call( callback, network, false, peer )
+            end
+        end
+
+        return true
+    end
+
+    ---@param network dreamwork.std.Network
+    ---@param data string
+    ---@param peer dreamwork.std.Client | nil
+    ---@param callback dreamwork.std.Network.FinishFn | nil
+    function transmit( network, data, peer, callback )
+        -- the client is announced long before it can receive anything, so its transmissions wait for it,
+        -- sends during the flush go behind the rest of the list
+        local list = pending[ peer ]
+        if list == nil and (peer == nil or not peer.is_connected or peer.is_initialized) then
+            transmit_now( network, data, peer, callback )
+            return
+        end
+
+        ---@cast peer dreamwork.std.Client
+
+        local size = #data
+        if list ~= nil then
+            size = size + list.size
+        end
+
+        if size > max_pending_size then
+            dreamwork_Logger:warn( "Network '%s' can not hold %d bytes for %s until it is initialized, %d bytes would wait for it, the limit is %d bytes.", network_names[ network ], #data, peer_tostring( peer ), size, max_pending_size )
+
+            if callback ~= nil then
+                exceptions_call( callback, network, false, peer )
+            end
+
+            return
+        end
+
+        if list == nil then
+            dreamwork_Logger:debug( "Network '%s' holds transmissions to %s until it is initialized.", network_names[ network ], peer_tostring( peer ) )
+
+            list = {
+                head = 1,
+                tail = 0,
+                size = 0
+            }
+
+            pending[ peer ] = list
+        end
+
+        local tail = list.tail + 1
+        list.tail = tail
+        list.size = size
+
+        list[ tail ] = {
+            network = network,
+            data = data,
+            callback = callback
+        }
+    end
+
+    ---@param client dreamwork.std.Client
+    engine_hook.catch( "dreamwork.client.initialized", "std.network.pending", function( client )
+        local list = pending[ client ]
+        if list == nil then return end
+
+        -- the list stays registered while it drains, so callbacks append behind it,
+        -- `abort` and a disconnect from a callback see only the items that are left
+        ::flush_pending::
+
+        local head = list.head
+        if head > list.tail then
+            if pending[ client ] == list then
+                pending[ client ] = nil
+            end
+
+            return
+        end
+
+        local item = list[ head ]
+        list[ head ] = nil
+
+        list.head = head + 1
+        list.size = list.size - #item.data
+
+        exceptions_call( transmit_now, item.network, item.data, client, item.callback )
+
+        if pending[ client ] == list then
+            goto flush_pending
+        end
+    end )
+
+    ---@param client dreamwork.std.Client
+    engine_hook.catch( "dreamwork.client.disconnected", "std.network.pending", function( client )
+        local list = pending[ client ]
+        if list == nil then return end
+
+        pending[ client ] = nil
+
+        for i = list.head, list.tail, 1 do
+            local item = list[ i ]
+
+            local callback = item.callback
+            if callback ~= nil then
+                exceptions_call( callback, item.network, false, client )
+            end
+        end
+    end )
+
+else
+    transmit = transmit_now
 end
 
 ---@param network dreamwork.std.Network
@@ -1583,6 +1812,9 @@ end
 ---
 --- If the target is already receiving a transmission from this network, the data is queued behind it.
 ---
+--- A target client that is not initialized yet gets the data once it is, the callback waits for it.
+--- Up to 64 MiB can wait per client, sends over it fail right away.
+---
 ---@param data string The data to send.
 ---@param target ( dreamwork.std.Client | dreamwork.std.Client[] )? The target client(s), required on the server, ignored on the client.
 ---@param callback dreamwork.std.Network.FinishFn? The callback that is called when the transmission is finished or failed.
@@ -1607,14 +1839,22 @@ end
 ---
 --- Cancels the outgoing transmission to the target and all queued ones.
 ---
+--- On the server this also drops the transmissions waiting for the target client to be initialized.
+---
+--- All cancelled transmissions call their callbacks with `false`.
+---
 ---@param target dreamwork.std.Client? The target client, required on the server, ignored on the client.
 ---@return boolean cancelled `true` if anything was cancelled.
 function Network:abort( target )
     local key = (LUA_SERVER and target) or server_key
     local peer = LUA_SERVER and target or nil
 
-    local had_queue = queues[ self ][ key ] ~= nil
-    queue_flush( self, key, peer )
+    local had_queue = LUA_SERVER and target ~= nil and pending_cancel( self, target )
+
+    if queues[ self ][ key ] ~= nil then
+        had_queue = true
+        queue_flush( self, key, peer )
+    end
 
     local state = outgoing[ self ][ key ]
     if state == nil then
@@ -1630,10 +1870,10 @@ end
 --- Checks if the network is sending data to the target.
 ---
 ---@param target dreamwork.std.Client? The target client, required on the server, ignored on the client.
----@return boolean is_sending `true` if a transmission to the target is running.
+---@return boolean is_sending `true` if a transmission to the target is running or waits for the client to be initialized.
 ---@nodiscard
 function Network:isSending( target )
-    return outgoing[ self ][ (LUA_SERVER and target) or server_key ] ~= nil
+    return outgoing[ self ][ (LUA_SERVER and target) or server_key ] ~= nil or (LUA_SERVER and target ~= nil and pending_has( self, target ))
 end
 
 --- [SHARED]
