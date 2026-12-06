@@ -2026,6 +2026,56 @@ do
 
 end
 
+--- [SHARED AND MENU]
+---
+--- Returns the lines from `start_line` to `end_line` of a string, like `string.sub` does for bytes.
+---
+--- Lines are split on `\n`, the line breaks between the returned lines are kept,
+--- the one after the last returned line is not, `\r` is left as is.
+---
+---@param str string The string to cut.
+---@param start_line integer The first line to return, lines before `1` are skipped.
+---@param end_line integer? The last line to return, the last line of the string by default.
+---@return string lines The lines, an empty string if the range has no lines.
+---@nodiscard
+function string.subLines( str, start_line, end_line )
+    local line_number, position = 1, 1
+
+    ::start_finder::
+
+    if line_number < start_line then
+        local line_end = string_find( str, "\n", position, true )
+        if line_end == nil then
+            return ""
+        end
+
+        line_number = line_number + 1
+        position = line_end + 1
+        goto start_finder
+    end
+
+    if end_line == nil then
+        return string_sub( str, position, -1 )
+    end
+
+    local end_position = position - 1
+
+    ::end_finder::
+
+    if line_number <= end_line then
+        local line_end = string_find( str, "\n", end_position + 1, true )
+        if line_end == nil then
+            return string_sub( str, position, -1 )
+        end
+
+        line_number = line_number + 1
+        end_position = line_end
+        goto end_finder
+    end
+
+    return string_sub( str, position, end_position - 1 )
+end
+
 do
 
     --- [SHARED AND MENU]

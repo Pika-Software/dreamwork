@@ -63,7 +63,7 @@ local COLOR_SANDSTONE   = color_Scheme.sandstone
 local COLOR_SPRAY       = color_Scheme.spray
 local COLOR_MONA_LISA   = color_Scheme.mona_lisa
 local COLOR_LIGHT_GRAY  = color_Scheme.light_gray
-local COLOR_ERROR       = color_Scheme.error
+local REALM_COLOR       = color_Scheme.realm
 
 
 ---@type fun( error_value: any, stack_level: integer? )
@@ -393,7 +393,7 @@ do
         end
 
         if stack_size > 0 then
-            console_messageColored( "\n  call stack:\n", COLOR_SUVA_GRAY )
+            console_messageColored( "\n  Call stack:\n", COLOR_SUVA_GRAY )
         end
 
         for index = 1, stack_size, 1 do
@@ -436,12 +436,12 @@ do
             console_messageColored( ":", COLOR_SUVA_GRAY )
             console_messageColored( tostring( frame.currentline or -1 ) .. "\n", COLOR_SPRAY )
 
+            console_messageColored( "     thread: ", COLOR_SUVA_GRAY )
+
             local thread = frame.thread
             if thread == nil then
-                console_messageColored( "     thread: ", COLOR_SUVA_GRAY )
                 console_messageColored( "main\n", COLOR_LIGHT_GRAY )
             else
-                console_messageColored( "     thread: ", COLOR_SUVA_GRAY )
                 console_messageColored( string_format( "%p\n", thread ), COLOR_SPRAY )
             end
 

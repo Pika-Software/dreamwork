@@ -85,7 +85,7 @@ table.concat = glua_table.concat
 table.remove = glua_table.remove
 table.sort = glua_table.sort
 
-table.maxn = glua_table.maxn -- removed in Lua 5.2
+-- table.maxn = glua_table.maxn -- removed in Lua 5.2
 
 -- Lua 5.2
 local table_pack = glua_table.pack

@@ -27,7 +27,8 @@ if dreamwork == nil then
         ---@diagnostic disable-next-line: missing-fields
         std = {
             GAME_VERSION = VERSION or 0,
-            GAME_BRANCH = BRANCH or "unknown"
+            GAME_BRANCH = BRANCH or "unknown",
+            DEVELOPER = 1
         },
     }
 
