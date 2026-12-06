@@ -329,7 +329,7 @@ do
         ---
         --- The cached answers of `std.dns`, `expires` is the unix time in seconds.
         ---
-        ---@class dreamwork.storage.dns.cache
+        ---@class dreamwork.storage.dns.cache : dreamwork.std.dns.Store
         local cache = {}
         dns.cache = cache
 
@@ -449,7 +449,7 @@ do
         ---
         --- The static records of `std.dns`, answered before the cache, `expires` is `0` for records kept until removed.
         ---
-        ---@class dreamwork.storage.dns.records
+        ---@class dreamwork.storage.dns.records : dreamwork.std.dns.Store
         local records = {}
         dns.records = records
 

@@ -31,6 +31,10 @@ local debug_getinfo = debug.getinfo
 local debug_calledby = debug.calledby
 
 local string = std.string
+local string_sub = string.sub
+local string_byte = string.byte
+local string_find = string.find
+local string_fnv1a = string.fnv1a
 local string_match = string.match
 local string_format = string.format
 
@@ -44,6 +48,7 @@ local unicode = std.unicode
 
 local time = std.time
 local time_format = time.format
+local time_elapsed = time.elapsed
 
 local color = std.color
 local color_Scheme = color.Scheme
@@ -51,6 +56,8 @@ local color_Scheme = color.Scheme
 local class = std.class
 
 local type = std.type
+local hash = std.hash
+local tohex = std.tohex
 local isType = std.isType
 local isClass = std.isClass
 local tostring = std.tostring
@@ -226,6 +233,20 @@ function Error:__concat( other )
     return tostring( self ) .. tostring( other )
 end
 
+---@return integer hash
+---@protected
+function Error:__hash()
+    local stack = self.stack
+    if stack ~= nil then
+        local frame = stack:peek()
+        if frame ~= nil then
+            return string_fnv1a( type( self ) .. "\0" .. tostring( self ) .. "\0" .. (frame.source or "=[C]") .. ":" .. (frame.currentline or -1) )
+        end
+    end
+
+    return string_fnv1a( type( self ) .. "\0" .. tostring( self ) )
+end
+
 --- [SHARED AND MENU]
 ---
 --- Checks whether the error's stack has no captured frames.
@@ -329,7 +350,7 @@ do
     --- the console instead of building and returning a string.
     ---
     function Error:display()
-        console_messageColored( time_format( "\n┌> {day}-{month}-{year} - {hours}:{minutes}:{seconds}.{milliseconds}\n" ), COLOR_SUVA_GRAY )
+        console_messageColored( time_format( "\n┌─ #" .. tohex( self, 8 ) .. " ─> {hours}:{minutes}:{seconds}.{milliseconds} ({day}-{month}-{year})\n" ), COLOR_SUVA_GRAY )
 
         console_messageColored( "[", COLOR_WHITE_SMOKE )
         console_messageColored( realm_name, REALM_COLOR )
@@ -591,7 +612,69 @@ end
 
 do
 
+    --- Seconds an error stays quiet after it was displayed.
+    local COOLDOWN = 5
+
+    --- Errors remembered before everything is forgotten.
+    local MAX_ERRORS = 256
+
+    ---@type table<integer, number>
+    local shown_at = {}
+
+    ---@type table<integer, integer>
+    local repeat_counts = {}
+
+    local error_count = 0
+
+    --- [SHARED AND MENU]
+    ---
+    --- Decides whether the error should be displayed, repeats of the same error ( see `std.hash` )
+    --- are hidden for 5 seconds after it was displayed.
+    ---
+    ---@param error_object dreamwork.std.Error The error to check.
+    ---@param current_time number? The current time in seconds, `std.time.elapsed()` by default.
+    ---@return boolean show `true` if the error should be displayed.
+    ---@return integer repeats The number of hidden repeats since the error was displayed last time.
+    function dreamwork_exceptions.throttle( error_object, current_time )
+        if current_time == nil then
+            current_time = time_elapsed()
+        end
+
+        local error_hash = hash( error_object )
+
+        local last_shown = shown_at[ error_hash ]
+        if last_shown == nil then
+            if error_count == MAX_ERRORS then
+                shown_at, repeat_counts, error_count = {}, {}, 0
+            end
+
+            error_count = error_count + 1
+            repeat_counts[ error_hash ] = 0
+            shown_at[ error_hash ] = current_time
+            return true, 0
+        end
+
+        local repeats = repeat_counts[ error_hash ]
+
+        if (current_time - last_shown) < COOLDOWN then
+            repeats = repeats + 1
+            repeat_counts[ error_hash ] = repeats
+            return false, repeats
+        end
+
+        shown_at[ error_hash ] = current_time
+        repeat_counts[ error_hash ] = 0
+        return true, repeats
+    end
+
+end
+
+do
+
     local exceptions_tostring = dreamwork_exceptions.tostring
+    local exceptions_throttle = dreamwork_exceptions.throttle
+
+    local realm_name = unicode.capitalize( std.LUA_REALM )
 
     ---@param error_value any
     local function display_error( error_value )
@@ -600,7 +683,14 @@ do
         end
 
         ---@cast error_value dreamwork.std.Error
-        error_value:display()
+
+        if exceptions_throttle( error_value ) then
+            error_value:display()
+            return
+        end
+
+        -- the same line every time, so the game console collapses repeats into one line with a counter
+        console_messageColored( string_format( "[%s/%s #%s] repeated: %s\n", realm_name, type( error_value ), tohex( error_value, 8 ), tostring( error_value ) ), COLOR_SUVA_GRAY )
     end
 
     exceptions_hide( display_error )
@@ -1280,37 +1370,6 @@ end
 ---@overload fun( message: ( string | nil ), value: any ): dreamwork.std.EncodeError
 std.EncodeError = class.create( EncodeError )
 
---- [SHARED AND MENU]
----
---- An error that occurs when the compiler encounters an issue.
----
---- ```lua
---- local err = std.CompileError()
----
---- error( err )
---- ```
----
----@class dreamwork.std.CompileError : dreamwork.std.Error
----@field __class dreamwork.std.CompileErrorClass
----@field __parent dreamwork.std.Error
-local CompileError = class.base( "CompileError" )
-
---- [SHARED AND MENU]
----
---- The class used to create new `CompileError` instances.
----
---- ```lua
---- local err = std.CompileError()
---- error( err )
---- ```
----
----@class dreamwork.std.CompileErrorClass : dreamwork.std.CompileError, dreamwork.std.ErrorClass
----@field __base dreamwork.std.CompileError
----@field __parent dreamwork.std.ErrorClass
----@overload fun(): dreamwork.std.CompileError
-std.CompileError = class.create( CompileError )
-
--- TODO: CompileError, requires vfs to get file contents
 
 --- [SHARED AND MENU]
 ---
@@ -1523,4 +1582,93 @@ end
 ---@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): dreamwork.std.HTTPError
 std.HTTPError = class.create( HTTPError )
 
--- TODO: Error hashing to decrease spam ( __hash? )
+--- [SHARED AND MENU]
+---
+--- An error raised when a DNS lookup fails.
+---
+--- `rcode` is the DNS response code, `nil` when the response was missing or malformed.
+---
+--- ```lua
+--- std.DNSError( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
+--- std.DNSError( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
+--- std.DNSError.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
+--- ```
+---
+---@class dreamwork.std.DNSError : dreamwork.std.Error
+---@field __class dreamwork.std.DNSErrorClass
+---@field __parent dreamwork.std.Error
+---@field message string | nil The reason of the failure, or extra details about the response code.
+---@field rcode integer | nil The DNS response code, `nil` if no valid response was received.
+---@field name string | nil The queried name.
+---@field Messages table<integer, string> The response code description lookup table.
+local DNSError = class.base( "DNSError", false, ErrorClass )
+
+do
+
+    ---@type table<integer, string>
+    local rcode_messages = {
+        [ 1 ] = "FORMERR - Server could not interpret the query",
+        [ 2 ] = "SERVFAIL - Server failed to complete the request",
+        [ 3 ] = "NXDOMAIN - Name does not exist",
+        [ 4 ] = "NOTIMP - Server does not support the query",
+        [ 5 ] = "REFUSED - Server refused the query",
+        [ 6 ] = "YXDOMAIN - Name exists when it should not",
+        [ 7 ] = "YXRRSET - Record set exists when it should not",
+        [ 8 ] = "NXRRSET - Record set does not exist",
+        [ 9 ] = "NOTAUTH - Server is not authoritative for the zone",
+        [ 10 ] = "NOTZONE - Name is not within the zone"
+    }
+
+    DNSError.Messages = rcode_messages
+
+    ---@param rcode integer | nil
+    ---@param name string | nil
+    ---@param message string | nil
+    ---@protected
+    function DNSError:__init( rcode, name, message )
+        self.rcode = rcode
+        self.name = name
+        self.message = message
+    end
+
+    ---@param error_message string | nil
+    ---@return string
+    ---@protected
+    function DNSError:__message( error_message )
+        ---@type string
+        local message
+
+        local rcode = self.rcode
+        if rcode == nil then
+            message = "DNS lookup failed: " .. (error_message or "no valid response received")
+        else
+            message = "DNS " .. (rcode_messages[ rcode ] or string_format( "RCODE %d - Unknown response code", rcode ))
+            if error_message ~= nil then
+                message = message .. ": " .. error_message
+            end
+        end
+
+        local name = self.name
+        if name == nil then
+            return message
+        end
+
+        return string_format( "%s (name: %s)", message, name )
+    end
+
+end
+
+--- [SHARED AND MENU]
+---
+--- The class used to create new `DNSError` instances.
+---
+--- ```lua
+--- local err = std.DNSError( 3, "example.test" )
+--- std.error( err )
+--- ```
+---
+---@class dreamwork.std.DNSErrorClass : dreamwork.std.DNSError, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.DNSError
+---@field __parent dreamwork.std.ErrorClass
+---@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): dreamwork.std.DNSError
+std.DNSError = class.create( DNSError )
