@@ -218,50 +218,20 @@ end
 
 if LUA_SERVER or LUA_CLIENT then
 
-    -- ids below 8 are reserved
-    local EVENT_RECONNECT = 8
-
-    local events_network = std.Network( "dreamwork.events", LUA_CLIENT )
+    local engine_remote = dreamwork_engine.remote
 
     if LUA_CLIENT then
 
-        --- The events the server can ask the client for.
-        ---
-        ---@type table<integer, fun()>
-        local remote_events = {
-            [ EVENT_RECONNECT ] = function()
-                hook_call( "dreamwork.game.reconnect" )
-            end
-        }
-
-        ---@param reader dreamwork.std.BinaryReader
-        events_network:attach( function( _, reader )
-            local event_id = reader:readUInt( 8 )
-
-            local fn = remote_events[ event_id ]
-            if fn == nil then
-                dreamwork_Logger:warn( "Events network: unknown event %d ignored.", event_id )
-                return
-            end
-
-            fn()
+        -- the server asks the client to run `retry`, the client hooks decide if it does
+        engine_remote.receive( "dreamwork.game.reconnect", function()
+            hook_call( "dreamwork.game.reconnect" )
+            return true
         end )
 
     else
 
-        local BinaryWriter = std.BinaryWriter
-
         local client_toEntity = dreamwork_engine.client.toEntity
         local holylib_Reconnect = holylib.Reconnect
-
-        ---@param event_id integer 0-255
-        ---@param target dreamwork.std.Client
-        local function send_remote_event( event_id, target )
-            local writer = BinaryWriter()
-            writer:writeUInt( event_id, 8 )
-
-            events_network:send( writer:compile(), target )
-        end
 
         engine_hook.catch( "dreamwork.game.reconnect", "modules.engine.events.game", function( client )
             dreamwork_Logger:debug( "Game: reconnect of %s requested.", client )
@@ -284,7 +254,7 @@ if LUA_SERVER or LUA_CLIENT then
                 end
             end
 
-            send_remote_event( EVENT_RECONNECT, client )
+            engine_remote.send( "dreamwork.game.reconnect", nil, client )
             return true
         end, -1000 )
 

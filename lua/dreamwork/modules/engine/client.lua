@@ -21,9 +21,6 @@ local engine_entity = dreamwork_engine.entity
 ---@class garrysmod.player
 local glua_player = dreamwork_engine.requireLibrary( "player" )
 
----@type holylib
-local holylib = dreamwork_engine.requireLibrary( "HolyLib" )
-
 local player_GetAll = glua_player.GetAll
 
 if player_GetAll == nil then
@@ -633,6 +630,7 @@ if Client.reconnect == nil then
     ---
     --- On the server HolyLib reconnects a client with a player entity, the others are asked to run `retry`
     --- once they are initialized, bots can not reconnect.
+    ---
     --- On the client only the local one can reconnect, it runs `retry`.
     ---
     ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect or a handler refused it.
@@ -654,11 +652,21 @@ do
 
     if LUA_SERVER then
 
-        local HolyLib_Disconnect = holylib.Disconnect
+        ---@class holylib.gameserver
+        local glua_gameserver = dreamwork_engine.requireLibrary( "gameserver" )
 
-        if HolyLib_Disconnect ~= nil then
+        local gameserver_GetClientByUserID = glua_gameserver.GetClientByUserID
+
+        -- `HolyLib.Disconnect` takes the player entity, the game client also works before it exists
+        if gameserver_GetClientByUserID ~= nil then
             function kick_client( data, reason, silent )
-                return HolyLib_Disconnect( data.user_id, reason, silent )
+                local game_client = gameserver_GetClientByUserID( data.user_id )
+                if game_client == nil then
+                    return false
+                end
+
+                game_client:Disconnect( reason, silent )
+                return true
             end
         end
 

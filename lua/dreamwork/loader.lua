@@ -3182,6 +3182,7 @@ elseif LUA_CLIENT and vfs.isFile( "/game/lua/dreamwork/modules/mcp.lua" ) then
     -- TODO: server request to check is mcp available
 end
 
+dreamwork_load( "modules/engine/remote.lua", false, LUA_MENU )
 dreamwork_load( "modules/engine/events.lua" )
 dreamwork_load( "modules/cli/init.lua" )
 
