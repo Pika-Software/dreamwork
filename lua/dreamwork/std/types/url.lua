@@ -2268,6 +2268,32 @@ URLClass.serialize = serialize
 
 --- [SHARED AND MENU]
 ---
+--- Converts a domain to its ASCII form, like the host parser of `URL` and Node.js `url.domainToASCII`.
+---
+--- Applies the IDNA mapping (lowercase, `ß`, full-width dots, ...) and encodes non-ASCII labels as punycode.
+---
+--- Throws an error if the domain is invalid, unlike Node.js which returns `""`.
+---
+--- ```lua
+--- std.URL.domainToASCII( "Bücher.Example" ) -- "xn--bcher-kva.example"
+--- std.URL.domainToASCII( "example。com" )   -- "example.com"
+--- std.URL.domainToASCII( "xn--a.com" )      -- error: Invalid URL: Domain invalid punycode
+--- ```
+---
+---@param domain string The domain to convert.
+---@return string ascii_domain The lowercase ASCII domain.
+---@nodiscard
+function URLClass.domainToASCII( domain )
+    local ascii_domain = domain_to_ascii( domain )
+    if string_containsBytes( ascii_domain, FORBIDDEN_DOMAIN_BYTES ) then
+        error( "Invalid URL: Domain invalid code point" )
+    end
+
+    return ascii_domain
+end
+
+--- [SHARED AND MENU]
+---
 --- Percent-encodes a whole URI, like JavaScript `encodeURI`.
 ---
 --- Letters, digits, `-_.!~*'()` and the URI delimiters `;,/?:@&=+$#` are kept,

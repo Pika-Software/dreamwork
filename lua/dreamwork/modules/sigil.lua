@@ -39,9 +39,11 @@ local setmetatable = std.setmetatable
 ---
 --- Dreamwork Code Fabric
 ---
---- Library for code pre-build and exclusive features.
+--- Lua source preprocessor: `#if` / `#include` / `#define` / `#compile` directives, macros and syntax sugar ( compound assignments, `//`, bit operators ).
 ---
 ---@class dreamwork.sigil
+---@field directives table<string, dreamwork.sigil.Directive> Custom directives, can be extended.
+---@field globals table<string, dreamwork.sigil.Macro> Macros shared between all files.
 local sigil = {}
 dreamwork.sigil = sigil
 
@@ -53,8 +55,7 @@ dreamwork.sigil = sigil
 ---@param lua_code string
 ---@return dreamwork.std.CompileError
 local function compile_error( message, chunk_name, line, lua_code )
-    local code_excerpt, line_index = CodeError_excerpt( lua_code, line )
-    return CompileError( message, chunk_name, line, code_excerpt, line_index )
+    return CompileError( message, chunk_name, line, CodeError_excerpt( lua_code, line ) )
 end
 
 --- Raises a `std.CompileError` at the current line of the file.
@@ -1285,7 +1286,12 @@ local function process( context, code, name, file_path )
     local types, values, _, count = tokenize( code, is_directive )
 
     ---@type dreamwork.sigil.File
-    local file = { name = name, path = file_path, line = 1, code = code }
+    local file = {
+        name = name,
+        path = file_path,
+        line = 1,
+        code = code
+    }
 
     local buffer, buffer_size = {}, 0
 
@@ -1330,6 +1336,8 @@ local function process( context, code, name, file_path )
                 if condition == nil then
                     file_error( string_format( "#%s without #if.", directive_name ), file )
                 end
+
+                ---@cast condition table
 
                 if directive_name == "endif" then
                     conditions[ depth ] = nil
