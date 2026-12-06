@@ -374,6 +374,25 @@ function URL.serialize(state, exclude_fragment) end
 
 --- [SHARED AND MENU]
 ---
+--- Converts a domain to its ASCII form, like the host parser of `URL` and Node.js `url.domainToASCII`.
+---
+--- Applies the IDNA mapping (lowercase, `ß`, full-width dots, ...) and encodes non-ASCII labels as punycode.
+---
+--- Throws an error if the domain is invalid, unlike Node.js which returns `""`.
+---
+--- ```lua
+--- URL.domainToASCII( "Bücher.Example" ) -- "xn--bcher-kva.example"
+--- URL.domainToASCII( "example。com" )   -- "example.com"
+--- URL.domainToASCII( "xn--a.com" )      -- error: Invalid URL: Domain invalid punycode
+--- ```
+---
+---@param domain string The domain to convert.
+---@return string ascii_domain The lowercase ASCII domain.
+---@nodiscard
+function URL.domainToASCII(domain) end
+
+--- [SHARED AND MENU]
+---
 --- Percent-encodes a whole URI, like JavaScript `encodeURI`.
 ---
 --- Letters, digits, `-_.!~*'()` and the URI delimiters `;,/?:@&=+$#` are kept,
