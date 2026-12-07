@@ -195,10 +195,11 @@ function __BinaryWriter:writeBit(value) end
 
 --- [SHARED AND MENU]
 ---
---- Writes one bit as a boolean, same as `net.WriteBool`.
+--- Writes one bit as a boolean, same as `net.WriteBool`, or one byte when `as_byte` is `true`.
 ---
 ---@param value boolean The boolean.
-function __BinaryWriter:writeBoolean(value) end
+---@param as_byte boolean? `true` to write one byte (`1` or `0`), `false` (one bit) by default.
+function __BinaryWriter:writeBoolean(value, as_byte) end
 
 --- [SHARED AND MENU]
 ---
@@ -317,6 +318,13 @@ function __BinaryWriter:write(data) end
 
 --- [SHARED AND MENU]
 ---
+--- Writes one byte, the cursor doesn't have to be aligned.
+---
+---@param byte integer The byte (`0` - `255`), higher bits are dropped.
+function __BinaryWriter:writeByte(byte) end
+
+--- [SHARED AND MENU]
+---
 --- Writes bytes, the cursor doesn't have to be aligned.
 ---
 ---@param ... integer The bytes (`0` - `255`).
@@ -330,6 +338,16 @@ function __BinaryWriter:writeBytes(...) end
 ---@param data string The string.
 ---@param byte_count integer The size of the string in bytes.
 function __BinaryWriter:writeFixedString(data, byte_count) end
+
+--- [SHARED AND MENU]
+---
+--- Writes the hex string ( a hash, an id ) as raw bytes, half the size of the text.
+---
+--- Shorter data is padded with `\0` and longer data is cut, same as `writeFixedString`.
+---
+---@param hex string The hex string, `byte_count * 2` characters, any case.
+---@param byte_count integer The size of the data in bytes.
+function __BinaryWriter:writeHex(hex, byte_count) end
 
 --- [SHARED AND MENU]
 ---

@@ -1,5 +1,8 @@
 ---@meta _
 
+---@class garrysmod.HTML
+local engine_Panel = {}
+
 ---@alias WebClient.Status
 ---| "closed" # Panel destroyed or never created.
 ---| "loading" # Document is loading / not ready for JS yet.

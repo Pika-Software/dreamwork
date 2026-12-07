@@ -172,11 +172,12 @@ function __BinaryReader:readBit() end
 
 --- [SHARED AND MENU]
 ---
---- Reads one bit as a boolean, same as `net.ReadBool`.
+--- Reads one bit as a boolean, same as `net.ReadBool`, or one byte when `as_byte` is `true`.
 ---
----@return boolean value `true` if the bit is `1`.
+---@param as_byte boolean? `true` to read one byte (`0` is `false`, anything else is `true`), `false` (one bit) by default.
+---@return boolean value `true` if the bit is `1`, or the byte is not `0`.
 ---@nodiscard
-function __BinaryReader:readBoolean() end
+function __BinaryReader:readBoolean(as_byte) end
 
 --- [SHARED AND MENU]
 ---
@@ -289,6 +290,14 @@ function __BinaryReader:readInt(bit_count, is_little_endian) end
 
 --- [SHARED AND MENU]
 ---
+--- Reads one byte, the cursor doesn't have to be aligned.
+---
+---@return integer byte The byte (`0` - `255`).
+---@nodiscard
+function __BinaryReader:readByte() end
+
+--- [SHARED AND MENU]
+---
 --- Reads bytes, the cursor doesn't have to be aligned.
 ---
 --- Every byte is a separate return value, so use `read` for large amounts of data.
@@ -315,6 +324,15 @@ function __BinaryReader:read(byte_count) end
 ---@return string data The string.
 ---@nodiscard
 function __BinaryReader:readFixedString(byte_count) end
+
+--- [SHARED AND MENU]
+---
+--- Reads the raw bytes written by `writeHex` as an upper-case hex string, same as `base16.encode`.
+---
+---@param byte_count integer The size of the data in bytes.
+---@return string hex The upper-case hex string, `byte_count * 2` characters.
+---@nodiscard
+function __BinaryReader:readHex(byte_count) end
 
 --- [SHARED AND MENU]
 ---

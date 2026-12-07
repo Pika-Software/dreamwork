@@ -113,6 +113,7 @@ protobuf.Enum = EnumClass
 ---@field package fields protobuf.Field[]
 ---@field package field_count integer
 ---@field package by_number table<integer, protobuf.Field>
+---@field package by_name table<string, protobuf.Field>
 ---@field package syntax "proto2" | "proto3"
 ---@field package special "nullable" | "unwrap" | "value" | nil
 ---@field package unwrap_name string | nil
@@ -146,6 +147,8 @@ protobuf.Type = TypeClass
 ---@field read_packed ( fun( target: table ) ) | nil Reads packed values into the target.
 ---@field reset_value any
 ---@field reset_kind integer `RESET_*`
+---@field type protobuf.Type | protobuf.Enum | string The resolved type, the entry type for `map` fields.
+---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
 
 --- [SHARED AND MENU]
 ---
@@ -332,6 +335,21 @@ function TypeClass.bind(name, cls, create) end
 ---@return protobuf.FieldDescriptor[] fields The field descriptors.
 ---@nodiscard
 function Type:getFields() end
+
+--- [SHARED AND MENU]
+---
+--- Returns the resolved type of the field and its kind.
+---
+--- ```lua
+--- local value_type, kind = Scores:getFieldType( "teams" ) -- the `map` entry type, "map"
+--- local team_type = value_type:getFieldType( "value" )     -- my_pkg.Team
+--- ```
+---
+---@param name string The name of the field.
+---@return protobuf.Type | protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
+---@return "single" | "repeated" | "map" | nil kind The kind of the field.
+---@nodiscard
+function Type:getFieldType(name) end
 
 --- [SHARED AND MENU]
 ---

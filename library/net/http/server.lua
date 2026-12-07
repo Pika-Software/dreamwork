@@ -276,8 +276,6 @@ function Server:__represent() end
 ---@protected
 function Server:__init(name) end
 
---- Destroys the HolyLib server when the object is collected, only if this wrapper created it.
----
 ---@protected
 function Server:__gc() end
 
