@@ -1,7 +1,10 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
-local debug_getmetatable = std.debug.getmetatable
+local raw = std.raw
+
+local debug = std.debug
+local debug_getmetatable = debug.getmetatable
 
 local math = std.math
 local math_huge = math.huge
@@ -15,13 +18,16 @@ local string = std.string
 local string_find, string_format = string.find, string.format
 local string_byte, string_char, string_sub, string_rep = string.byte, string.char, string.sub, string.rep
 
-local rbit = std.raw.bit
+local rbit = raw.bit
 local rbit_band, rbit_bor, rbit_bnot = rbit.band, rbit.bor, rbit.bnot
 local rbit_lshift, rbit_rshift, rbit_bswap = rbit.lshift, rbit.rshift, rbit.bswap
 
 local class = std.class
 
 local bytepack = std.bytepack
+
+local base16 = std.base16
+local base16_decode = base16.decode
 
 local bitpack = std.bitpack
 local bitpack_write = bitpack.write
@@ -201,6 +207,7 @@ if ffi ~= nil and string_buffer ~= nil then
         writer.bytes = refresh( writer.buffer )
     end
 
+    ---@param writer dreamwork.std.BinaryWriter
     function initBuffer( writer )
         writer.buffer = string_buffer_new( MIN_CAPACITY )
         writer.chunks, writer.chunk_count = {}, 0
@@ -208,6 +215,10 @@ if ffi ~= nil and string_buffer ~= nil then
         writer.bytes = refresh( writer.buffer )
     end
 
+    ---@param writer dreamwork.std.BinaryWriter
+    ---@param position integer
+    ---@param end_position integer
+    ---@return ffi.cdata* | integer[]
     function reserve( writer, position, end_position )
         if position < writer.base then
             materialize( writer )
@@ -259,8 +270,10 @@ if ffi ~= nil and string_buffer ~= nil then
         ---@type string[]
         local chunks = writer.chunks
         chunks[ chunk_count + 1 ] = tail
+
         local str = table_concat( chunks, "", 1, chunk_count + 1 )
         chunks[ chunk_count + 1 ] = nil
+
         return str
     end
 
@@ -399,7 +412,9 @@ else
 
         for index = 1, byte_count, CHUNK_SIZE do
             chunk_count = chunk_count + 1
-            chunks[ chunk_count ] = string_char( table_unpack( bytes, index, math_min( index + CHUNK_SIZE - 1, byte_count ) ) )
+            chunks[ chunk_count ] = string_char(
+                table_unpack( bytes, index, math_min( index + CHUNK_SIZE - 1, byte_count ) )
+            )
         end
 
         return table_concat( chunks, "", 1, chunk_count )
@@ -478,8 +493,10 @@ else
 
         -- the tail joins the same `concat`, `..` would copy all chunks a second time
         chunks[ chunk_count + 1 ] = tailToString( writer, tail_count )
+
         local str = table_concat( chunks, "", 1, chunk_count + 1 )
         chunks[ chunk_count + 1 ] = nil
+
         return str
     end
 
@@ -490,10 +507,11 @@ else
         if length == 0 then
             writer.chunks, writer.chunk_count = {}, 0
             writer.base = 0
-        else
-            writer.chunks, writer.chunk_count = { str }, 1
-            writer.base = length * 8
+            return
         end
+
+        writer.chunks, writer.chunk_count = { str }, 1
+        writer.base = length * 8
     end
 
     function appendString( writer, data, data_length )
@@ -564,9 +582,10 @@ function BinaryWriter:__init( data )
         self.base = 0
         self.has_gaps = false
         initBuffer( self )
-    else
-        self:open( data )
+        return
     end
+
+    self:open( data )
 end
 
 --- [SHARED AND MENU]
@@ -601,6 +620,7 @@ function BinaryWriter:open( data )
     self.position = length * 8
     self.base = 0
     self.has_gaps = false
+
     openBuffer( self, str, length )
 end
 
@@ -812,8 +832,15 @@ local function writeBits( bytes, position, value, bit_count )
             rbit_lshift( bytes[ index + 3 ] or 0, 24 )
         )
 
-        local mask = rbit_lshift( rbit_rshift( 0xFFFFFFFF, 32 - bit_count ), bit_offset )
-        window = rbit_bor( rbit_band( window, rbit_bnot( mask ) ), rbit_band( rbit_lshift( value, bit_offset ), mask ) )
+        local mask = rbit_lshift(
+            rbit_rshift( 0xFFFFFFFF, 32 - bit_count ),
+            bit_offset
+        )
+
+        window = rbit_bor(
+            rbit_band( window, rbit_bnot( mask ) ),
+            rbit_band( rbit_lshift( value, bit_offset ), mask )
+        )
 
         bytes[ index ] = rbit_band( window, 0xFF )
         bytes[ index + 1 ] = rbit_band( rbit_rshift( window, 8 ), 0xFF )
@@ -878,8 +905,14 @@ local function writeBitsBE( bytes, position, value, bit_count )
         -- the same field as little endian: the highest `remaining_bits` go first,
         -- then the whole bytes in the reversed order
         value = rbit_bor(
-            rbit_band( rbit_rshift( value, byte_count * 8 ), rbit_lshift( 1, remaining_bits ) - 1 ),
-            rbit_lshift( rbit_rshift( rbit_bswap( value ), 32 - byte_count * 8 ), remaining_bits )
+            rbit_band(
+                rbit_rshift( value, byte_count * 8 ),
+                rbit_lshift( 1, remaining_bits ) - 1
+            ),
+            rbit_lshift(
+                rbit_rshift( rbit_bswap( value ), 32 - byte_count * 8 ),
+                remaining_bits
+            )
         )
     end
 
@@ -946,23 +979,42 @@ function BinaryWriter:writeBit( value )
 
     ---@cast value 0 | 1
 
-    bytes[ index ] = rbit_bor( rbit_band( bytes[ index ] or 0, rbit_bnot( rbit_lshift( 1, bit_offset ) ) ), rbit_lshift( rbit_band( value, 1 ), bit_offset ) )
+    bytes[ index ] = rbit_bor(
+        rbit_band(
+            bytes[ index ] or 0,
+            rbit_bnot( rbit_lshift( 1, bit_offset ) )
+        ),
+        rbit_lshift( rbit_band( value, 1 ), bit_offset )
+    )
+
     moveTo( self, position + 1 )
 end
 
 --- [SHARED AND MENU]
 ---
---- Writes one bit as a boolean, same as `net.WriteBool`.
+--- Writes one bit as a boolean, same as `net.WriteBool`, or one byte when `as_byte` is `true`.
 ---
 ---@param value boolean The boolean.
-function BinaryWriter:writeBoolean( value )
+---@param as_byte boolean? `true` to write one byte (`1` or `0`), `false` (one bit) by default.
+function BinaryWriter:writeBoolean( value, as_byte )
+    if as_byte then
+        return self:writeByte( value and 1 or 0 )
+    end
+
     local position = self.position
     local bytes = reserve( self, position, position + 1 )
 
     local index = rbit_rshift( position - self.base, 3 ) + 1
     local bit_offset = rbit_band( position, 7 )
 
-    bytes[ index ] = rbit_bor( rbit_band( bytes[ index ] or 0, rbit_bnot( rbit_lshift( 1, bit_offset ) ) ), rbit_lshift( value == true and 1 or 0, bit_offset ) )
+    bytes[ index ] = rbit_bor(
+        rbit_band(
+            bytes[ index ] or 0,
+            rbit_bnot( rbit_lshift( 1, bit_offset ) )
+        ),
+        rbit_lshift( value == true and 1 or 0, bit_offset )
+    )
+
     moveTo( self, position + 1 )
 end
 
@@ -1125,7 +1177,13 @@ local function writeString( writer, data, data_length )
         end
 
         -- keep the bits after the string in the last byte
-        bytes[ byte_index ] = rbit_bor( rbit_band( bytes[ byte_index ] or 0, rbit_band( rbit_lshift( 0xFF, bit_offset ), 0xFF ) ), carry )
+        bytes[ byte_index ] = rbit_bor(
+            rbit_band(
+                bytes[ byte_index ] or 0,
+                rbit_band( rbit_lshift( 0xFF, bit_offset ), 0xFF )
+            ),
+            carry
+        )
     end
 
     moveTo( writer, position + data_length * 8 )
@@ -1141,6 +1199,23 @@ function BinaryWriter:write( data )
     local data_length = #data
     writeString( self, data, data_length )
     return data_length
+end
+
+--- [SHARED AND MENU]
+---
+--- Writes one byte, the cursor doesn't have to be aligned.
+---
+---@param byte integer The byte (`0` - `255`), higher bits are dropped.
+function BinaryWriter:writeByte( byte )
+    local position = self.position
+
+    writeByte(
+        reserve( self, position, position + 8 ),
+        position - self.base,
+        byte
+    )
+
+    moveTo( self, position + 8 )
 end
 
 --- [SHARED AND MENU]
@@ -1192,6 +1267,18 @@ function BinaryWriter:writeFixedString( data, byte_count )
     else
         writeString( self, data, data_length )
     end
+end
+
+--- [SHARED AND MENU]
+---
+--- Writes the hex string ( a hash, an id ) as raw bytes, half the size of the text.
+---
+--- Shorter data is padded with `\0` and longer data is cut, same as `writeFixedString`.
+---
+---@param hex string The hex string, `byte_count * 2` characters, any case.
+---@param byte_count integer The size of the data in bytes.
+function BinaryWriter:writeHex( hex, byte_count )
+    self:writeFixedString( base16_decode( hex ), byte_count )
 end
 
 ---@param writer dreamwork.std.BinaryWriter

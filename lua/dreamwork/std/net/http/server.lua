@@ -932,14 +932,10 @@ do
 
 end
 
---- Destroys the HolyLib server when the object is collected, only if this wrapper created it.
----
 ---@protected
 function Server:__gc()
     local state = states[ self ]
-    if state == nil then
-        return
-    end
+    if state == nil then return end
 
     states[ self ] = nil
 
@@ -1197,6 +1193,8 @@ end
 ---@field available boolean `true` when HolyLib's `httpserver` module is loaded.
 ---@overload fun( name: string? ): dreamwork.std.http.Server
 local ServerClass = class.create( Server )
+http.Server = ServerClass
+
 ServerClass.Request = RequestClass
 ServerClass.Response = ResponseClass
 ServerClass.available = httpserver_available
@@ -1246,5 +1244,3 @@ function ServerClass.getAll()
 
     return result
 end
-
-http.Server = ServerClass

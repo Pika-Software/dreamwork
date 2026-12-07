@@ -24,6 +24,9 @@ local rbit_lshift, rbit_rshift = rbit.lshift, rbit.rshift
 local class = std.class
 local bytepack = std.bytepack
 
+local base16 = std.base16
+local base16_encode = base16.encode
+
 local pack = std.pack
 local pack_readBit = pack.readBit
 local pack_readInt = pack.readInt
@@ -176,7 +179,9 @@ local function bytesToString( bytes, byte_count )
 
     for index = 1, byte_count, CHUNK_SIZE do
         chunk_count = chunk_count + 1
-        chunks[ chunk_count ] = string_char( table_unpack( bytes, index, math_min( index + CHUNK_SIZE - 1, byte_count ) ) )
+        chunks[ chunk_count ] = string_char(
+            table_unpack( bytes, index, math_min( index + CHUNK_SIZE - 1, byte_count ) )
+        )
     end
 
     return table_concat( chunks, "", 1, chunk_count )
@@ -207,17 +212,37 @@ local function readUnaligned( target, data, position, byte_count )
     for i = 1, block_end, 4 do
         local uint8_1, uint8_2, uint8_3, uint8_4 = string_byte( data, index + i, index + i + 3 )
 
-        target[ i ] = rbit_band( rbit_bor( rbit_rshift( low, bit_offset ), rbit_lshift( uint8_1, inverse_offset ) ), 0xFF )
-        target[ i + 1 ] = rbit_band( rbit_bor( rbit_rshift( uint8_1, bit_offset ), rbit_lshift( uint8_2, inverse_offset ) ), 0xFF )
-        target[ i + 2 ] = rbit_band( rbit_bor( rbit_rshift( uint8_2, bit_offset ), rbit_lshift( uint8_3, inverse_offset ) ), 0xFF )
-        target[ i + 3 ] = rbit_band( rbit_bor( rbit_rshift( uint8_3, bit_offset ), rbit_lshift( uint8_4, inverse_offset ) ), 0xFF )
+        target[ i ] = rbit_band( rbit_bor(
+            rbit_rshift( low, bit_offset ),
+            rbit_lshift( uint8_1, inverse_offset )
+        ), 0xFF )
+
+        target[ i + 1 ] = rbit_band( rbit_bor(
+            rbit_rshift( uint8_1, bit_offset ),
+            rbit_lshift( uint8_2, inverse_offset )
+        ), 0xFF )
+
+        target[ i + 2 ] = rbit_band( rbit_bor(
+            rbit_rshift( uint8_2, bit_offset ),
+            rbit_lshift( uint8_3, inverse_offset )
+        ), 0xFF )
+
+        target[ i + 3 ] = rbit_band( rbit_bor(
+            rbit_rshift( uint8_3, bit_offset ),
+            rbit_lshift( uint8_4, inverse_offset )
+        ), 0xFF )
 
         low = uint8_4
     end
 
     for i = block_end + 1, byte_count, 1 do
         local high = string_byte( data, index + i, index + i )
-        target[ i ] = rbit_band( rbit_bor( rbit_rshift( low, bit_offset ), rbit_lshift( high, inverse_offset ) ), 0xFF )
+
+        target[ i ] = rbit_band( rbit_bor(
+            rbit_rshift( low, bit_offset ),
+            rbit_lshift( high, inverse_offset )
+        ), 0xFF )
+
         low = high
     end
 end
@@ -448,11 +473,16 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Reads one bit as a boolean, same as `net.ReadBool`.
+--- Reads one bit as a boolean, same as `net.ReadBool`, or one byte when `as_byte` is `true`.
 ---
----@return boolean value `true` if the bit is `1`.
+---@param as_byte boolean? `true` to read one byte (`0` is `false`, anything else is `true`), `false` (one bit) by default.
+---@return boolean value `true` if the bit is `1`, or the byte is not `0`.
 ---@nodiscard
-function BinaryReader:readBoolean()
+function BinaryReader:readBoolean( as_byte )
+    if as_byte then
+        return self:readByte() ~= 0
+    end
+
     return pack_readBit( self.data, advance( self, 1, 2 ) ) == 1
 end
 
@@ -583,6 +613,30 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Reads one byte, the cursor doesn't have to be aligned.
+---
+---@return integer byte The byte (`0` - `255`).
+---@nodiscard
+function BinaryReader:readByte()
+    local position = advance( self, 8, 2 )
+
+    local index = rbit_rshift( position, 3 ) + 1
+    local bit_offset = rbit_band( position, 7 )
+
+    if bit_offset == 0 then
+        return string_byte( self.data, index )
+    end
+
+    local byte_1, byte_2 = string_byte( self.data, index, index + 1 )
+
+    return rbit_band( rbit_bor(
+        rbit_rshift( byte_1, bit_offset ),
+        rbit_lshift( byte_2, 8 - bit_offset )
+    ), 0xFF )
+end
+
+--- [SHARED AND MENU]
+---
 --- Reads bytes, the cursor doesn't have to be aligned.
 ---
 --- Every byte is a separate return value, so use `read` for large amounts of data.
@@ -644,6 +698,17 @@ function BinaryReader:readFixedString( byte_count )
     return self:read( byte_count )
 end
 
+--- [SHARED AND MENU]
+---
+--- Reads the raw bytes written by `writeHex` as an upper-case hex string, same as `base16.encode`.
+---
+---@param byte_count integer The size of the data in bytes.
+---@return string hex The upper-case hex string, `byte_count * 2` characters.
+---@nodiscard
+function BinaryReader:readHex( byte_count )
+    return base16_encode( self:readFixedString( byte_count ) )
+end
+
 ---@param reader dreamwork.std.BinaryReader
 ---@param terminator integer
 ---@param stack_level integer
@@ -683,7 +748,12 @@ local function readTerminated( reader, terminator, stack_level )
         index = index + 1
 
         local high = string_byte( data, index, index )
-        local byte = rbit_band( rbit_bor( rbit_rshift( low, bit_offset ), rbit_lshift( high, inverse_offset ) ), 0xFF )
+
+        local byte = rbit_band( rbit_bor(
+            rbit_rshift( low, bit_offset ),
+            rbit_lshift( high, inverse_offset )
+        ), 0xFF )
+
         low = high
 
         if byte == terminator then

@@ -1308,7 +1308,7 @@ if LUA_HOST then
 
                 if opcode == MSG_EXEC_RESULT then
                     local request_id = read_request_id( reader )
-                    local success = reader:readBoolean()
+                    local success = reader:readBoolean( true )
                     local payload = read_payload( reader )
 
                     if pending_exec[ request_id ] ~= sender then
@@ -1322,7 +1322,7 @@ if LUA_HOST then
 
                 if opcode == MSG_SCREENSHOT_RESULT then
                     local request_id = read_request_id( reader )
-                    local success = reader:readBoolean()
+                    local success = reader:readBoolean( true )
                     local payload = read_payload( reader )
 
                     if pending_screenshots[ request_id ] ~= sender then
@@ -1691,7 +1691,7 @@ if LUA_CLIENT then
         channel:transmit( function( _, writer )
             write_opcode( writer, MSG_EXEC_RESULT )
             write_request_id( writer, request_id )
-            writer:writeBoolean( ok )
+            writer:writeBoolean( ok, true )
             write_payload( writer, payload or "" )
         end )
     end
@@ -1746,7 +1746,7 @@ if LUA_CLIENT then
         channel:transmit( function( _, writer )
             write_opcode( writer, MSG_SCREENSHOT_RESULT )
             write_request_id( writer, request_id )
-            writer:writeBoolean( ok )
+            writer:writeBoolean( ok, true )
             write_payload( writer, payload or "" )
         end )
     end

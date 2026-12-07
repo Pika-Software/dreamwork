@@ -4,8 +4,7 @@ local exceptions_call = dreamwork_exceptions.call
 local dreamwork_engine = dreamwork.engine
 local engine_gui = dreamwork_engine.gui
 
----@type garrysmod.HTML
----@diagnostic disable-next-line: assign-type-mismatch
+---@class garrysmod.HTML
 local engine_Panel = dreamwork_engine.Panel
 local Panel_IsValid = engine_Panel.IsValid
 local Panel_IsLoading = engine_Panel.IsLoading
