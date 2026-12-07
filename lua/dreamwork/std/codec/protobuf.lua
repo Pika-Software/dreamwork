@@ -689,6 +689,7 @@ protobuf.Enum = EnumClass
 ---@field package fields dreamwork.std.protobuf.Field[]
 ---@field package field_count integer
 ---@field package by_number table<integer, dreamwork.std.protobuf.Field>
+---@field package by_name table<string, dreamwork.std.protobuf.Field>
 ---@field package syntax "proto2" | "proto3"
 ---@field package special "nullable" | "unwrap" | "value" | nil
 ---@field package unwrap_name string | nil
@@ -723,6 +724,8 @@ protobuf.Type = TypeClass
 ---@field read_packed ( fun( target: table ) ) | nil Reads packed values into the target.
 ---@field reset_value any
 ---@field reset_kind integer `RESET_*`
+---@field type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string The resolved type, the entry type for `map` fields.
+---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
 
 --- [SHARED AND MENU]
 ---
@@ -961,7 +964,9 @@ local function compile_field( message_type, descriptor, syntax )
     ---@diagnostic disable-next-line: missing-fields
     local field = {
         name = name,
-        number = number
+        number = number,
+        type = field_type,
+        is_repeated = is_repeated
     }
 
     -- the other members of the oneof are cleared when this one is read
@@ -996,6 +1001,7 @@ local function compile_field( message_type, descriptor, syntax )
         if entry_descriptor ~= nil and entry_descriptor.map_entry then
             -- map<K, V>: repeated entries of { key = 1, value = 2 }
             compile_type( field_type )
+            field.is_repeated = false
 
             local key_field = field_type.by_number[ 1 ]
             local value_field = field_type.by_number[ 2 ]
@@ -1335,6 +1341,9 @@ function compile_type( message_type )
     ---@type table<integer, dreamwork.std.protobuf.Field>
     local by_number = {}
 
+    ---@type table<string, dreamwork.std.protobuf.Field>
+    local by_name = {}
+
     local syntax = message_type.syntax
 
     local success, result = pcall( function()
@@ -1347,6 +1356,7 @@ function compile_type( message_type )
             end
 
             by_number[ field.number ] = field
+            by_name[ field.name ] = field
         end
 
         return nil
@@ -1365,6 +1375,7 @@ function compile_type( message_type )
     message_type.fields = fields
     message_type.field_count = #fields
     message_type.by_number = by_number
+    message_type.by_name = by_name
 
     local unwrap_name = message_type.unwrap_name
     if unwrap_name ~= nil then
@@ -1575,10 +1586,19 @@ function encode_body( message_type, value )
 
     local value_type = raw_type( value )
 
-    if value_type == "table" or value_type == "userdata" or value_type == "cdata" then
+    if value_type == "table" or value_type == "userdata" then
         local to_proto = value.__toProto
         if to_proto ~= nil then
             value = to_proto( value )
+        end
+    elseif value_type == "cdata" then
+        -- ffi structs throw on missing members, the hook is looked up on the bound class
+        local cls = message_type.class
+        if cls ~= nil then
+            local to_proto = raw_get( raw_get( cls, "__base" ), "__toProto" )
+            if to_proto ~= nil then
+                value = to_proto( value )
+            end
         end
     end
 
@@ -2193,6 +2213,39 @@ end
 ---@nodiscard
 function Type:getFields()
     return self.descriptor.fields
+end
+
+--- [SHARED AND MENU]
+---
+--- Returns the resolved type of the field and its kind.
+---
+--- ```lua
+--- local value_type, kind = Scores:getFieldType( "teams" ) -- the `map` entry type, "map"
+--- local team_type = value_type:getFieldType( "value" )     -- my_pkg.Team
+--- ```
+---
+---@param name string The name of the field.
+---@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
+---@return "single" | "repeated" | "map" | nil kind The kind of the field.
+---@nodiscard
+function Type:getFieldType( name )
+    compile_type( self )
+
+    local field = self.by_name[ name ]
+    if field == nil then
+        return nil, nil
+    end
+
+    if field.is_repeated then
+        return field.type, "repeated"
+    end
+
+    local field_type = field.type
+    if is_type( field_type ) and field_type.descriptor.map_entry then
+        return field_type, "map"
+    end
+
+    return field_type, "single"
 end
 
 -- Generic types
