@@ -157,7 +157,7 @@ local DirectoryClass = std.Directory
 --- globals are written into the package environment, missing ones are read from `std`,
 --- `std` tables are given as read-only views, so a package never changes `std`.
 ---
---- Named objects created by a package (`Timer`, `Network`, `Message`, `NetTable`, `http.Server`) get the `{id}::` prefix,
+--- Named objects created by a package (`Timer`, `Network`, `Message`, `Replica`, `http.Server`) get the `{id}::` prefix,
 --- e.g. `pika_software/my_pkg@1.0.0::tick`,
 --- handlers attached by a package are detached, and its timers, servers and timeouts are stopped when it unloads.
 ---
@@ -2011,18 +2011,20 @@ local function startup()
             return
         end
 
+        local packages_transport = transport.Packages
+
         local previous_handler = loader.TransportHandler
         if previous_handler ~= nil then
-            transport.Updated:detach( previous_handler )
+            packages_transport.Updated:detach( previous_handler )
         end
 
         local synchronize = internal.synchronize
 
         loader.TransportHandler = synchronize
-        transport.Updated:attach( synchronize )
+        packages_transport.Updated:attach( synchronize )
 
         -- a reloaded package manager applies the files the transport already has, it tells only about changes
-        local files = transport.getFiles()
+        local files = packages_transport:getFiles()
         if raw_next( files ) ~= nil then
             synchronize( files )
         end
@@ -2060,7 +2062,7 @@ local function startup()
     end
 
     if LUA_SERVER and dreamwork_transport ~= nil then
-        dreamwork_transport.setReady( true )
+        dreamwork_transport.Packages:setReady( true )
     end
 
     internal.watcher_start()

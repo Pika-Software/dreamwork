@@ -27,13 +27,18 @@ local LUA_SERVER = std.LUA_SERVER
 local Client = std.Client
 
 local raw = std.raw
+local raw_get = raw.get
+local raw_next = raw.next
 local raw_pairs = raw.pairs
+
+local setmetatable = std.setmetatable
 local raw_tonumber = raw.tonumber
 
 local string = std.string
 local string_sub = string.sub
 local string_match = string.match
 local string_format = string.format
+local string_lower = string.lower
 
 local table = std.table
 local table_sort = table.sort
@@ -59,8 +64,8 @@ local console = std.console
 local console_Variable = console.Variable
 
 local crypto = std.crypto
-local crypto_SHA256 = crypto.SHA256
-local SHA256_digest = crypto_SHA256.digest
+local crypto_SHA1 = crypto.SHA1
+local SHA1_digest = crypto_SHA1.digest
 
 local CRC32 = std.CRC32
 local CRC32_digest = CRC32.digest
@@ -70,6 +75,10 @@ local time_now = time.now
 
 local json = std.json
 local json_serialize = json.serialize
+
+local base16 = std.base16
+local base16_encode = base16.encode
+local base16_decode = base16.decode
 
 local base64 = std.base64
 local base64_encode = base64.encode
@@ -93,6 +102,13 @@ local Event = std.Event
 local Future = std.Future
 local NetworkClass = std.Network
 
+local class = std.class
+
+local dreamwork_sandbox = dreamwork.sandbox
+local sandbox_owner = dreamwork_sandbox.owner
+local sandbox_claim = dreamwork_sandbox.claim
+local sandbox_prefix = dreamwork_sandbox.prefix
+
 local pcall = std.pcall
 local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
@@ -100,9 +116,10 @@ local clearTimeout = std.clearTimeout
 
 --- [SHARED]
 ---
---- Delivers files from the server to the clients, the package manager sends client bundles with it.
+--- Delivers files from the server to the clients, the files are given to it by `std.FileChannel` channels,
+--- the package manager sends the client bundles with the `dreamwork.packages` channel.
 ---
---- The list of files (names, SHA-256 hashes and sizes) always goes over `std.Network`.
+--- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `std.Network`.
 --- The client asks for the files it has no cache of, the server puts their contents into one bundle,
 --- compresses it (see `dreamwork_transport_compression`) and splits it into segments
 --- (see `dreamwork_transport_segment_size`), the segments are downloaded with the transport selected by `dreamwork_transport`:
@@ -113,7 +130,7 @@ local clearTimeout = std.clearTimeout
 ---   Only connected players can download (see `dreamwork_transport_http_whitelist`),
 ---   the segments are sent as base64 (HolyLib cuts binary content at `\0`).
 ---   `GET /dreamwork/health` is open for monitors: `200` with `{ "status": "ok", "ready", "revision", "files", "uptime" }`,
----   `503` with `"status": "starting"` until the server has its files ready.
+---   `503` with `"status": "starting"` until the package files are ready.
 ---   The game client refuses requests to private addresses, so on LAN set `dreamwork_transport_http_url`
 ---   to a public address or the files come over `network`.
 --- * `static` - the segments are written to `/garrysmod/data/dreamwork/transport` as `<bundle>-<index>.dat`
@@ -122,8 +139,8 @@ local clearTimeout = std.clearTimeout
 ---   Nothing checks who downloads, the bundle names are known only to connected players,
 ---   so do not let the web server list the directory. The files are not in memory, the `network` fallback reads them.
 ---
---- Bundles are kept on the server (the bundle of all files is made as soon as the files are ready),
---- so clients that miss the same files share one bundle.
+--- Bundles are kept on the server (the bundle of all ready files is made as soon as they change),
+--- so clients that miss the same files share one bundle, files with the same content in several channels are sent once.
 ---
 --- Clients keep downloaded files in `/garrysmod/data/dreamwork/cache/transport` by their hashes,
 --- so only changed files are downloaded on the next connection. `dreamwork.storage.transport` keeps their CRC-32,
@@ -132,10 +149,10 @@ local clearTimeout = std.clearTimeout
 --- The cache is shared by every server, files used in the current session are never deleted.
 ---
 ---@class dreamwork.transport
----@field Updated dreamwork.std.Event Called on the client with `table<string, dreamwork.transport.File>` when the files from the server change.
----@field Receiving dreamwork.std.Event Called on the client when files start to download, with `dreamwork.transport.ManifestEntry[]`, their count, their total size in bytes and the transport of the server (`"http"`, `"static"` or `"network"`).
+---@field Packages dreamwork.std.FileChannel The channel of the client bundles of the packages, new clients cannot join until it is ready.
+---@field Receiving dreamwork.std.Event Called on the client when files of any channel start to download, with `dreamwork.transport.ManifestEntry[]`, their count, their total size in bytes and the transport of the server (`"http"`, `"static"` or `"network"`).
 ---@field Progress dreamwork.std.Event Called on the client while files download, with the downloaded bytes and the total bytes, compressed bytes are scaled to the size of the files.
----@field Received dreamwork.std.Event Called on the client for every downloaded file, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it (`"http"`, `"static"`, or `"network"` if any segment of the bundle came over the network) and `true` if it was received.
+---@field Received dreamwork.std.Event Called on the client for every downloaded file of any channel, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it (`"http"`, `"static"`, or `"network"` if any segment of the bundle came over the network) and `true` if it was received.
 local transport = dreamwork.transport or {}
 dreamwork.transport = transport
 
@@ -146,12 +163,64 @@ dreamwork.transport = transport
 ---@class dreamwork.transport.File
 ---@field name string The name of the file.
 ---@field content string The content of the file.
----@field hash string The SHA-256 hash of the content, lowercase hex.
+---@field hash string The SHA-1 hash of the content, lowercase hex.
 ---@field size integer The size of the content in bytes.
 
----@type dreamwork.std.Event
-local Updated = transport.Updated or Event( "transport.Updated" )
-transport.Updated = Updated
+--- [SHARED]
+---
+--- The data of a channel.
+---
+---@class dreamwork.transport.Channel
+---@field name string The full name, with the prefix of the package that made it.
+---@field files table<string, dreamwork.transport.File> The files by their names.
+---@field ready boolean `true` once the server marked the files as ready, on the client `true` once they were received.
+---@field released boolean | nil `true` on the server once the package that made the channel unloaded.
+---@field Updated dreamwork.std.Event | nil
+---@field Received dreamwork.std.Event | nil
+
+-- the base survives a reload of the transport, so the channels made before get the new methods
+
+--- [SHARED]
+---
+--- A named set of files sent from the server to the clients over the global transport.
+---
+--- The server adds files and marks them as ready, the clients receive the ready files
+--- of every channel the server has, even before they create the channel.
+--- The channels of a package are prefixed with its id (`{id}::{name}`) and dropped when the package unloads.
+---
+---@class dreamwork.std.FileChannel : dreamwork.std.Object
+---@field __class dreamwork.std.FileChannelClass
+---@field Updated dreamwork.std.Event Called on the client with `table<string, dreamwork.transport.File>` when the received files of the channel change.
+---@field Received dreamwork.std.Event Called on the client for every downloaded file of the channel, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it and `true` if it was received.
+local FileChannel = transport.FileChannelBase or class.base( "FileChannel", true )
+transport.FileChannelBase = FileChannel
+
+-- the class is made on every load, a reloaded `std.class` has another `__call`, the one the sandbox skips to find the package
+
+--- [SHARED]
+---
+--- The class of `FileChannel`, call it to create or get a channel.
+---
+---@class dreamwork.std.FileChannelClass : dreamwork.std.FileChannel, dreamwork.std.Class
+---@field __base dreamwork.std.FileChannel
+---@overload fun( name: string ): dreamwork.std.FileChannel
+local FileChannelClass = class.create( FileChannel )
+std.FileChannel = FileChannelClass
+
+-- the channels survive a reload of the transport
+
+---@type table<string, dreamwork.std.FileChannel>
+local channels = transport.Channels or {}
+transport.Channels = channels
+
+--- The data of the channels, released channels stay usable without files until they are collected.
+---
+---@type table<dreamwork.std.FileChannel, dreamwork.transport.Channel>
+local channel_data = transport.ChannelData or setmetatable( {}, { __mode = "k" } )
+transport.ChannelData = channel_data
+
+--- The name of the channel of the package manager.
+local PACKAGES_CHANNEL = "dreamwork.packages"
 
 ---@type dreamwork.std.console.Variable<string>
 local selected_transport = console_Variable( {
@@ -244,14 +313,90 @@ end
 --- The bits of the compression number, room for 8 compressions.
 local COMPRESSION_BITS = 3
 
+--- The size of a SHA-1 hash in bytes, the hashes are sent as bytes and kept as lowercase hex.
+---
+--- SHA-1 is ~5x faster than SHA-256 (natively ~800 MB/s), the hashes find files, they do not make them trusted:
+--- the server sends any Lua anyway, and replacing a file of another server needs a second preimage.
+local HASH_BYTES = 20
+
+--- Writes the hash as bytes.
+---
+---@param writer dreamwork.std.BinaryWriter
+---@param hash string The hash, lowercase hex.
+local function write_hash( writer, hash )
+    writer:writeFixedString( base16_decode( hash ), HASH_BYTES )
+end
+
+--- Reads the hash written by `write_hash`.
+---
+---@param reader dreamwork.std.BinaryReader
+---@return string hash The hash, lowercase hex.
+local function read_hash( reader )
+    return string_lower( base16_encode( reader:readFixedString( HASH_BYTES ) ) )
+end
+
+---@param name string The name of the channel.
+---@return dreamwork.std.FileChannel | nil object The existing channel with this name.
+---@protected
+function FileChannelClass:__new( name )
+    local owner = sandbox_owner( 2 )
+    if owner ~= nil then
+        name = sandbox_prefix( owner, name )
+    end
+
+    return channels[ name ]
+end
+
+---@return string
+---@protected
+function FileChannel:__represent()
+    return string_format( "FileChannel: %p [%s]", self, channel_data[ self ].name )
+end
+
+---@param key any
+---@protected
+function FileChannel:__index( key )
+    local value = raw_get( FileChannel, key )
+    if value ~= nil then
+        return value
+    end
+
+    local data = channel_data[ self ]
+    if data ~= nil and (key == "Updated" or key == "Received") then
+        return data[ key ]
+    end
+
+    return nil
+end
+
 --- [SHARED]
 ---
---- Returns the files: the files given to the transport on the server, the last received files on the client.
+--- Returns the name of the channel, with the prefix of the package that made it.
+---
+---@return string name
+---@nodiscard
+function FileChannel:getName()
+    return channel_data[ self ].name
+end
+
+--- [SHARED]
+---
+--- Returns the files of the channel: the added files on the server, the received ones on the client.
 ---
 ---@return table<string, dreamwork.transport.File> files The files by their names, do not modify.
 ---@nodiscard
-function transport.getFiles()
-    return transport.Files or {}
+function FileChannel:getFiles()
+    return channel_data[ self ].files
+end
+
+--- [SHARED]
+---
+--- Checks if the files are ready: marked as ready on the server, received on the client.
+---
+---@return boolean is_ready
+---@nodiscard
+function FileChannel:isReady()
+    return channel_data[ self ].ready
 end
 
 if LUA_SERVER then
@@ -313,8 +458,9 @@ if LUA_SERVER then
     --- Changes of the format make new bundle names, so CDNs never mix them.
     local BUNDLE_VERSION = 1
 
-    --- The bundles are dropped from the oldest used while they take more memory.
+    --- The bundles are dropped from the oldest used while they take more memory, or while there are more of them.
     local MAX_BUNDLE_MEMORY = 0x10000000
+    local MAX_BUNDLES = 256
 
     --- The time a compressor runs before it waits for the next tick, in seconds.
     local TICK_BUDGET = 0.004
@@ -339,17 +485,50 @@ if LUA_SERVER then
     local glua_util = dreamwork_engine.requireLibrary( "util" )
     local is_lzma_async = glua_util.AsyncCompress ~= nil
 
-    -- the files, the revision and the ready flag survive a reload of the transport
+    -- the channels and the revision survive a reload of the transport
 
-    ---@type table<string, dreamwork.transport.File>
-    local files = transport.Files or {}
-    transport.Files = files
-
+    --- The files of all channels by their hashes, the same content in several channels is kept once.
+    ---
     ---@type table<string, dreamwork.transport.File>
     local files_by_hash = {}
 
-    for _, file in raw_pairs( files ) do
-        files_by_hash[ file.hash ] = file
+    --- The number of files of all channels with the hash.
+    ---
+    ---@type table<string, integer>
+    local hash_references = {}
+
+    ---@param file dreamwork.transport.File
+    local function reference_file( file )
+        local hash = file.hash
+        hash_references[ hash ] = (hash_references[ hash ] or 0) + 1
+
+        if files_by_hash[ hash ] == nil then
+            files_by_hash[ hash ] = file
+        end
+    end
+
+    ---@param file dreamwork.transport.File
+    local function release_file( file )
+        local hash = file.hash
+
+        local count = hash_references[ hash ] - 1
+        if count == 0 then
+            hash_references[ hash ] = nil
+            files_by_hash[ hash ] = nil
+        else
+            hash_references[ hash ] = count
+        end
+    end
+
+    for _, data in raw_pairs( channel_data ) do
+        for _, file in raw_pairs( data.files ) do
+            -- the files of a transport with another hash get the hash of this one
+            if #file.hash ~= HASH_BYTES * 2 then
+                file.hash = SHA1_digest( file.content, true )
+            end
+
+            reference_file( file )
+        end
     end
 
     --- The revision of the file list, changes with every change.
@@ -357,17 +536,18 @@ if LUA_SERVER then
     ---@type integer
     local revision = transport.Revision or 0
 
-    --- `false` until the files are ready, clients wait for it.
-    ---
-    ---@type boolean
-    local is_ready = transport.Ready == true
+    --- The changes of the packages channel, new clients wait until the bundle covers the last one.
+    local packages_revision = 0
+
+    --- The `packages_revision` the bundle of all ready files was made (or failed) for, `-1` before the first one.
+    local prepared_revision = -1
 
     --- [SERVER]
     ---
     --- The contents of files joined and compressed, split into segments.
     ---
     ---@class dreamwork.transport.Bundle
-    ---@field key string The SHA-256 of the hashes of the files and the settings, lowercase hex.
+    ---@field key string The SHA-1 of the hashes of the files and the settings, lowercase hex.
     ---@field id string The name of the bundle in URLs and messages, unique for every bundle made.
     ---@field method string The compression: `"none"`, `"lzma"`, `"deflate"` or `"gzip"`.
     ---@field size integer The size of the joined contents in bytes.
@@ -380,27 +560,63 @@ if LUA_SERVER then
     ---@field memory integer The bytes of the segments and their base64.
     ---@field used number The uptime of the last use.
 
-    -- the bundles survive a reload of the transport, the clients can be downloading them
+    -- the bundles survive a reload of the transport, the clients can be downloading them,
+    -- and the bundles the previous instance is still making end up in the same tables
 
     ---@type table<string, dreamwork.transport.Bundle>
     local bundles_by_key = transport.Bundles or {}
     transport.Bundles = bundles_by_key
 
     ---@type table<string, dreamwork.transport.Bundle>
-    local bundles_by_id = {}
-
-    --- The bytes of all bundles.
-    local bundle_memory = 0
-
-    for _, bundle in raw_pairs( bundles_by_key ) do
-        bundles_by_id[ bundle.id ] = bundle
-        bundle_memory = bundle_memory + bundle.memory
-    end
+    local bundles_by_id = transport.BundlesById or {}
+    transport.BundlesById = bundles_by_id
 
     --- The bundles being made by their keys, the futures give the bundle or `nil`.
     ---
     ---@type table<string, dreamwork.std.Future>
-    local building = {}
+    local building = transport.Building or {}
+    transport.Building = building
+
+    --- [SERVER]
+    ---
+    --- The limits of a client, so one client cannot keep the server compressing or sending.
+    ---
+    ---@class dreamwork.transport.Peer
+    ---@field building boolean `true` while a bundle is made for the client.
+    ---@field build_bytes integer The bytes of the files of the bundles made for the client in the current window.
+    ---@field window number The uptime the current window started.
+    ---@field queued integer The bytes of segments sent to the client and not delivered yet.
+
+    --- The bytes of files a client can have bundled in `CLIENT_BUILD_WINDOW` seconds, bundles that exist already are free,
+    --- a bundle counts at least `CLIENT_BUILD_MIN_BYTES`, so many small bundles cost as well.
+    local CLIENT_BUILD_BYTES = 0x4000000
+    local CLIENT_BUILD_MIN_BYTES = 0x10000
+    local CLIENT_BUILD_WINDOW = 60
+
+    --- The bytes of segments a client can have queued, the client asks for 2 MiB at once.
+    local CLIENT_QUEUED_BYTES = 0x800000
+
+    ---@type table<dreamwork.std.Client, dreamwork.transport.Peer>
+    local peers = setmetatable( {}, { __mode = "k" } )
+
+    ---@param client dreamwork.std.Client
+    ---@return dreamwork.transport.Peer
+    local function get_peer( client )
+        local peer = peers[ client ]
+        if peer == nil then
+            ---@type dreamwork.transport.Peer
+            peer = {
+                building = false,
+                build_bytes = 0,
+                window = 0,
+                queued = 0
+            }
+
+            peers[ client ] = peer
+        end
+
+        return peer
+    end
 
     ---@type dreamwork.std.Network | nil
     local network
@@ -571,7 +787,6 @@ if LUA_SERVER then
     local function drop_bundle( bundle )
         bundles_by_key[ bundle.key ] = nil
         bundles_by_id[ bundle.id ] = nil
-        bundle_memory = bundle_memory - bundle.memory
 
         if bundle.stored then
             delete_segments( bundle )
@@ -580,23 +795,27 @@ if LUA_SERVER then
 
     --- Drops the least recently used bundles, except the given one, while they take too much memory.
     ---
+    --- There are a few bundles, so their memory is counted every time.
+    ---
     ---@param kept dreamwork.transport.Bundle
     local function trim_bundles( kept )
         ::bundle_trimmer::
 
-        if bundle_memory > MAX_BUNDLE_MEMORY then
-            local oldest
+        local memory, bundle_count = 0, 0
+        local oldest
 
-            for _, bundle in raw_pairs( bundles_by_key ) do
-                if bundle ~= kept and (oldest == nil or bundle.used < oldest.used) then
-                    oldest = bundle
-                end
-            end
+        for _, bundle in raw_pairs( bundles_by_key ) do
+            memory = memory + bundle.memory
+            bundle_count = bundle_count + 1
 
-            if oldest ~= nil then
-                drop_bundle( oldest )
-                goto bundle_trimmer
+            if bundle ~= kept and (oldest == nil or bundle.used < oldest.used) then
+                oldest = bundle
             end
+        end
+
+        if (memory > MAX_BUNDLE_MEMORY or bundle_count > MAX_BUNDLES) and oldest ~= nil then
+            drop_bundle( oldest )
+            goto bundle_trimmer
         end
     end
 
@@ -676,21 +895,32 @@ if LUA_SERVER then
     ---@return string key
     local function bundle_key( hashes, count )
         -- the bundles of `static` are in files, the others are in memory
-        return SHA256_digest( string_format( "%d|%s|%d|%s|", BUNDLE_VERSION, compression.value, segment_size.value, active_transport == "static" and "files" or "memory" ) .. table_concat( hashes, ",", 1, count ), true )
+        return SHA1_digest( string_format( "%d|%s|%d|%s|", BUNDLE_VERSION, compression.value, segment_size.value, active_transport == "static" and "files" or "memory" ) .. table_concat( hashes, ",", 1, count ), true )
     end
 
-    --- Returns the hashes of all files, sorted.
+    --- Returns the hashes of the files of the ready channels, sorted, without duplicates.
     ---
     ---@return string[] hashes
     ---@return integer count
-    local function all_hashes()
+    local function ready_hashes()
         ---@type string[]
         local hashes = {}
         local count = 0
 
-        for hash in raw_pairs( files_by_hash ) do
-            count = count + 1
-            hashes[ count ] = hash
+        ---@type table<string, boolean>
+        local seen = {}
+
+        for _, data in raw_pairs( channel_data ) do
+            if data.ready and not data.released then
+                for _, file in raw_pairs( data.files ) do
+                    local hash = file.hash
+                    if not seen[ hash ] then
+                        seen[ hash ] = true
+                        count = count + 1
+                        hashes[ count ] = hash
+                    end
+                end
+            end
         end
 
         table_sort( hashes )
@@ -699,13 +929,12 @@ if LUA_SERVER then
 
     --- Returns the bundle of the files, made once for the same files and settings.
     ---
+    ---@param key string The key of the bundle, see `bundle_key`.
     ---@param hashes string[] The hashes of the files, sorted, without duplicates, all known.
     ---@param count integer
     ---@return dreamwork.transport.Bundle | nil bundle The bundle, `nil` if it could not be made.
     ---@async
-    local function get_bundle( hashes, count )
-        local key = bundle_key( hashes, count )
-
+    local function get_bundle( key, hashes, count )
         local bundle = bundles_by_key[ key ]
         if bundle ~= nil then
             bundle.used = dreamwork_getUpTime()
@@ -751,63 +980,67 @@ if LUA_SERVER then
 
         bundles_by_key[ key ] = result
         bundles_by_id[ result.id ] = result
-        bundle_memory = bundle_memory + result.memory
         trim_bundles( result )
 
         future:setResult( result )
         return result
     end
 
-    --- The key of the bundle of all files that could not be made, new clients are let in anyway,
-    --- they would wait forever otherwise.
+    --- Makes the bundle of all ready files, the one every new client asks for.
     ---
-    ---@type string | nil
-    local failed_key
-
-    --- Makes the bundle of all files, the one every new client asks for.
+    --- A bundle that could not be made lets new clients in anyway, they would wait forever otherwise.
     ---
     ---@async
     local function prepare_bundle()
-        local hashes, count = all_hashes()
-        if count ~= 0 and get_bundle( hashes, count ) == nil then
-            failed_key = bundle_key( hashes, count )
+        local prepared = packages_revision
+
+        local hashes, count = ready_hashes()
+        if count ~= 0 then
+            get_bundle( bundle_key( hashes, count ), hashes, count )
         end
+
+        if prepared > prepared_revision then
+            prepared_revision = prepared
+        end
+    end
+
+    ---@return dreamwork.transport.Channel | nil
+    local function packages_data()
+        local packages = channels[ PACKAGES_CHANNEL ]
+        if packages == nil then
+            return nil
+        end
+
+        return channel_data[ packages ]
     end
 
     --- [SERVER]
     ---
-    --- Checks if new clients can download the files right away: the files are ready
-    --- and the bundle of all files is made with the current settings.
+    --- Checks if new clients can download the package files right away: the packages channel is ready
+    --- and the bundle of all ready files was made after its last change.
     ---
-    --- With no files there is nothing to download, so a pending notification of that
-    --- empty list does not delay joins. `CheckPassword` rejects until this is true,
-    --- and the loader schedules that notification even when it published nothing.
+    --- With no package files there is nothing to wait for. `CheckPassword` rejects until this is true,
+    --- the other channels never delay joins.
     ---
     ---@return boolean is_prepared
     ---@nodiscard
     function transport.isPrepared()
-        if network == nil or not is_ready then
+        local data = packages_data()
+        if network == nil or data == nil or not data.ready then
             return false
         end
 
-        local hashes, count = all_hashes()
-        if count == 0 then
+        if raw_next( data.files ) == nil then
             return true
         end
 
-        -- the bundle of the files that are about to be replaced is not worth downloading
-        if update_scheduled then
-            return false
-        end
-
-        local key = bundle_key( hashes, count )
-        return bundles_by_key[ key ] ~= nil or key == failed_key
+        return prepared_revision >= packages_revision
     end
 
     local function notify()
         update_scheduled = false
 
-        if network == nil or not is_ready then
+        if network == nil then
             return
         end
 
@@ -839,9 +1072,15 @@ if LUA_SERVER then
     end
 
     --- Changes come in batches (a package with its dependencies), the clients are told once.
-    local function changed()
+    ---
+    ---@param data dreamwork.transport.Channel
+    local function changed( data )
         revision = (revision + 1) % 0x100000000
         transport.Revision = revision
+
+        if data.name == PACKAGES_CHANNEL then
+            packages_revision = packages_revision + 1
+        end
 
         if not update_scheduled then
             update_scheduled = true
@@ -849,30 +1088,87 @@ if LUA_SERVER then
         end
     end
 
+    ---@param self dreamwork.std.FileChannel
+    local function release_channel( self )
+        local data = channel_data[ self ]
+        if data == nil or data.released then
+            return
+        end
+
+        -- not ready first, so the files go without another change
+        local was_ready = data.ready
+        data.ready = false
+
+        self:clear()
+        data.released = true
+
+        if channels[ data.name ] == self then
+            channels[ data.name ] = nil
+        end
+
+        if was_ready then
+            changed( data )
+        end
+    end
+
+    ---@param name string The name of the channel, unique on the server, the same on the clients.
+    ---@protected
+    function FileChannel:__init( name )
+        local owner = sandbox_owner( 2 )
+        if owner ~= nil then
+            name = sandbox_prefix( owner, name )
+            sandbox_claim( owner, self, release_channel )
+        end
+
+        channels[ name ] = self
+
+        channel_data[ self ] = {
+            name = name,
+            files = {},
+            ready = false
+        }
+    end
+
     --- [SERVER]
     ---
-    --- Adds the file, a file with the same name is replaced.
+    --- Adds the file, a file with the same name is replaced, the same content again changes nothing.
+    ---
+    --- Does nothing once the package that made the channel unloaded.
     ---
     ---@param name string The name of the file, must not contain `\0`.
     ---@param content string The content of the file.
-    function transport.addFile( name, content )
+    function FileChannel:addFile( name, content )
+        local data = channel_data[ self ]
+        if data.released then
+            return
+        end
+
+        local files = data.files
+        local hash = SHA1_digest( content, true )
+
         local previous = files[ name ]
         if previous ~= nil then
-            files_by_hash[ previous.hash ] = nil
+            if previous.hash == hash then
+                return
+            end
+
+            release_file( previous )
         end
 
         ---@type dreamwork.transport.File
         local file = {
             name = name,
             content = content,
-            hash = SHA256_digest( content, true ),
+            hash = hash,
             size = #content
         }
 
         files[ name ] = file
-        files_by_hash[ file.hash ] = file
+        reference_file( file )
 
-        changed()
+        if data.ready then
+            changed( data )
+        end
     end
 
     --- [SERVER]
@@ -880,34 +1176,74 @@ if LUA_SERVER then
     --- Removes the file.
     ---
     ---@param name string The name of the file.
-    ---@return boolean removed `true` if the file existed.
-    function transport.delFile( name )
+    ---@return boolean removed `true` if the file existed, `false` once the package that made the channel unloaded.
+    function FileChannel:delFile( name )
+        local data = channel_data[ self ]
+        if data.released then
+            return false
+        end
+
+        local files = data.files
+
         local file = files[ name ]
         if file == nil then
             return false
         end
 
         files[ name ] = nil
+        release_file( file )
 
-        if files_by_hash[ file.hash ] == file then
-            files_by_hash[ file.hash ] = nil
+        if data.ready then
+            changed( data )
         end
 
-        changed()
         return true
     end
 
     --- [SERVER]
     ---
-    --- Marks the files as ready, clients that connected earlier wait for it.
+    --- Removes all files.
+    ---
+    function FileChannel:clear()
+        local data = channel_data[ self ]
+        if data == nil then
+            return
+        end
+
+        local files = data.files
+        if raw_next( files ) == nil then
+            return
+        end
+
+        for name, file in raw_pairs( files ) do
+            files[ name ] = nil
+            release_file( file )
+        end
+
+        if data.ready then
+            changed( data )
+        end
+    end
+
+    --- [SERVER]
+    ---
+    --- Marks the files as ready or not, the clients receive only the files of ready channels
+    --- and keep the files they have while the channel is not ready.
+    ---
+    --- Does nothing once the package that made the channel unloaded.
     ---
     ---@param ready boolean `true` when the files are ready.
-    function transport.setReady( ready )
-        is_ready = ready == true
-        transport.Ready = is_ready
+    function FileChannel:setReady( ready )
+        local data = channel_data[ self ]
+        if data.released then
+            return
+        end
 
-        if is_ready then
-            changed()
+        ready = ready == true
+
+        if data.ready ~= ready then
+            data.ready = ready
+            changed( data )
         end
     end
 
@@ -919,54 +1255,51 @@ if LUA_SERVER then
         current_network:transmit( function( _, writer )
             writer:writeUInt( OPCODE_MANIFEST, 8 )
             writer:writeUInt( revision, 32 )
-            writer:writeBoolean( is_ready )
             writer:writeString( transport_name )
             writer:writeUInt( http_port.value, 16 )
             writer:writeString( http_url.value )
 
-            local count = 0
-            for _ in raw_pairs( files ) do
-                count = count + 1
+            local channel_count = 0
+            for _ in raw_pairs( channels ) do
+                channel_count = channel_count + 1
             end
 
-            writer:writeUInt( count, 16 )
+            writer:writeUInt( channel_count, 32 )
 
-            for name, file in raw_pairs( files ) do
+            -- the clients keep the files of the channels that are not ready
+            for name, channel in raw_pairs( channels ) do
+                local data = channel_data[ channel ]
+
                 writer:writeString( name )
-                writer:writeString( file.hash )
-                writer:writeUInt( file.size, 32 )
+                writer:writeBoolean( data.ready )
+
+                if data.ready then
+                    local files = data.files
+
+                    local count = 0
+                    for _ in raw_pairs( files ) do
+                        count = count + 1
+                    end
+
+                    writer:writeUInt( count, 32 )
+
+                    for file_name, file in raw_pairs( files ) do
+                        writer:writeString( file_name )
+                        write_hash( writer, file.hash )
+                        writer:writeUInt( file.size, 32 )
+                    end
+                end
             end
         end, sender )
     end
 
-    --- Makes the bundle and tells the client about it.
+    --- Tells the client about the bundle.
     ---
     ---@param current_network dreamwork.std.Network
     ---@param sender dreamwork.std.Client
     ---@param ticket integer
-    ---@param hashes string[]
-    ---@param count integer
-    ---@async
-    local function send_bundle( current_network, sender, ticket, hashes, count )
-        local bundle
-
-        -- a file changed after the manifest was sent, the client gets the new one with the update
-        local is_known = true
-        for index = 1, count, 1 do
-            if files_by_hash[ hashes[ index ] ] == nil then
-                is_known = false
-                break
-            end
-        end
-
-        if is_known then
-            bundle = get_bundle( hashes, count )
-        end
-
-        if not sender.is_connected then
-            return
-        end
-
+    ---@param bundle dreamwork.transport.Bundle | nil `nil` if there is no bundle for the client.
+    local function send_bundle_info( current_network, sender, ticket, bundle )
         current_network:transmit( function( _, writer )
             writer:writeUInt( OPCODE_BUNDLE_INFO, 8 )
             writer:writeUInt( ticket, 32 )
@@ -986,11 +1319,85 @@ if LUA_SERVER then
         end, sender )
     end
 
+    --- Checks if the client can make one more bundle that does not exist yet.
+    ---
+    ---@param peer dreamwork.transport.Peer
+    ---@param size integer The bytes of the files of the bundle.
+    ---@return boolean
+    local function take_build( peer, size )
+        local now = dreamwork_getUpTime()
+        if now - peer.window >= CLIENT_BUILD_WINDOW then
+            peer.window = now
+            peer.build_bytes = 0
+        end
+
+        local build_bytes = peer.build_bytes + math_max( size, CLIENT_BUILD_MIN_BYTES )
+
+        -- the first bundle of a window is always made, the files can be larger than the limit
+        if peer.build_bytes ~= 0 and build_bytes > CLIENT_BUILD_BYTES then
+            return false
+        end
+
+        peer.build_bytes = build_bytes
+        return true
+    end
+
+    --- Makes the bundle and tells the client about it.
+    ---
+    ---@param current_network dreamwork.std.Network
+    ---@param sender dreamwork.std.Client
+    ---@param peer dreamwork.transport.Peer
+    ---@param ticket integer
+    ---@param hashes string[]
+    ---@param count integer
+    ---@async
+    local function send_bundle( current_network, sender, peer, ticket, hashes, count )
+        local bundle
+
+        -- a file changed after the manifest was sent, the client gets the new one with the update
+        local is_known = true
+        local size = 0
+
+        for index = 1, count, 1 do
+            local file = files_by_hash[ hashes[ index ] ]
+            if file == nil then
+                is_known = false
+                break
+            end
+
+            size = size + file.size
+        end
+
+        if is_known then
+            local key = bundle_key( hashes, count )
+
+            -- every set of files is a new bundle, so a client cannot keep the server compressing
+            if bundles_by_key[ key ] ~= nil or building[ key ] ~= nil or take_build( peer, size ) then
+                bundle = get_bundle( key, hashes, count )
+            else
+                dreamwork.Logger:warn( "Transport refused a bundle of %d file(s) to '%s' [%d], too many bytes bundled in %d s.", count, sender.name or "unknown", sender.user_id, CLIENT_BUILD_WINDOW )
+            end
+        end
+
+        peer.building = false
+
+        if sender.is_connected then
+            send_bundle_info( current_network, sender, ticket, bundle )
+        end
+    end
+
     ---@param current_network dreamwork.std.Network
     ---@param sender dreamwork.std.Client
     ---@param reader dreamwork.std.BinaryReader
     local function receive_bundle( current_network, sender, reader )
         local ticket = reader:readUInt( 32 )
+
+        -- one bundle at a time, a client asks for the next one only after the answer
+        local peer = get_peer( sender )
+        if peer.building then
+            send_bundle_info( current_network, sender, ticket, nil )
+            return
+        end
 
         ---@type string[]
         local hashes = {}
@@ -999,8 +1406,8 @@ if LUA_SERVER then
         ---@type table<string, boolean>
         local seen = {}
 
-        for _ = 1, reader:readUInt( 16 ), 1 do
-            local hash = reader:readString()
+        for _ = 1, reader:readUInt( 32 ), 1 do
+            local hash = read_hash( reader )
             if not seen[ hash ] then
                 seen[ hash ] = true
                 count = count + 1
@@ -1010,7 +1417,14 @@ if LUA_SERVER then
 
         table_sort( hashes )
 
-        futures_run( send_bundle, nil, current_network, sender, ticket, hashes, count )
+        peer.building = true
+
+        futures_run( send_bundle, function( success, message )
+            if not success then
+                peer.building = false
+                dreamwork.Logger:error( "Transport bundle for '%s' [%d] failed: %s", sender.name or "unknown", sender.user_id, message )
+            end
+        end, current_network, sender, peer, ticket, hashes, count )
     end
 
     ---@param current_network dreamwork.std.Network
@@ -1027,6 +1441,8 @@ if LUA_SERVER then
             segment_count = bundle.segment_count
         end
 
+        local peer = get_peer( sender )
+
         -- an unknown bundle gets one answer that it is gone
         for _ = 1, math_min( reader:readUInt( 32 ), segment_count ), 1 do
             local index = reader:readUInt( 32 )
@@ -1035,6 +1451,16 @@ if LUA_SERVER then
             if bundle ~= nil then
                 segment = read_segment( bundle, index )
             end
+
+            local size = segment == nil and 0 or #segment
+
+            -- the client asks for more only as segments come, so more than that is not answered
+            local queued = peer.queued
+            if queued ~= 0 and queued + size > CLIENT_QUEUED_BYTES then
+                break
+            end
+
+            peer.queued = queued + size
 
             current_network:transmit( function( _, writer )
                 writer:writeUInt( OPCODE_SEGMENT, 8 )
@@ -1048,7 +1474,9 @@ if LUA_SERVER then
                     writer:writeBoolean( true )
                     writer:writeCountedString( segment, 32 )
                 end
-            end, sender )
+            end, sender, function()
+                peer.queued = peer.queued - size
+            end )
         end
     end
 
@@ -1126,7 +1554,6 @@ if LUA_SERVER then
                 bundle.encoded[ segment_index ] = encoded
 
                 bundle.memory = bundle.memory + #encoded
-                bundle_memory = bundle_memory + #encoded
             end
 
             response:setHeader( "Cache-Control", cache_control )
@@ -1136,9 +1563,12 @@ if LUA_SERVER then
         -- monitors are not players, so it is never whitelisted, `503` until the files are ready
         result:get( HEALTH_ROUTE, function( _, response )
             local file_count = 0
-            for _ in raw_pairs( files ) do
+            for _ in raw_pairs( files_by_hash ) do
                 file_count = file_count + 1
             end
+
+            local data = packages_data()
+            local is_ready = data ~= nil and data.ready
 
             response:setHeader( "Cache-Control", "no-store" )
             response:send( is_ready and 200 or 503, json_serialize( {
@@ -1226,9 +1656,7 @@ if LUA_SERVER then
         end
 
         -- a reloaded transport has the files ready already
-        if is_ready then
-            futures_run( prepare_bundle )
-        end
+        futures_run( prepare_bundle )
 
         -- a client that joins earlier would wait in the loading screen for the files
         engine_hook.catch( "CheckPassword", "modules.transport", function()
@@ -1240,10 +1668,48 @@ if LUA_SERVER then
 
 else
 
-    --- The files of the last applied manifest.
+    --- The received files of the channels by their names, kept for the channels made later.
     ---
-    ---@type table<string, dreamwork.transport.File>
-    transport.Files = {}
+    ---@type table<string, table<string, dreamwork.transport.File>>
+    local received_files = transport.ReceivedFiles or {}
+    transport.ReceivedFiles = received_files
+
+    ---@param self dreamwork.std.FileChannel
+    local function release_channel( self )
+        local data = channel_data[ self ]
+        if data == nil then
+            return
+        end
+
+        data.files = {}
+        data.ready = false
+
+        if channels[ data.name ] == self then
+            channels[ data.name ] = nil
+        end
+    end
+
+    ---@param name string The name of the channel, the same as on the server.
+    ---@protected
+    function FileChannel:__init( name )
+        local owner = sandbox_owner( 2 )
+        if owner ~= nil then
+            name = sandbox_prefix( owner, name )
+            sandbox_claim( owner, self, release_channel )
+        end
+
+        channels[ name ] = self
+
+        local files = received_files[ name ]
+
+        channel_data[ self ] = {
+            name = name,
+            files = files or {},
+            ready = files ~= nil,
+            Updated = Event( "FileChannel.Updated" ),
+            Received = Event( "FileChannel.Received" )
+        }
+    end
 
     ---@type dreamwork.std.Event
     local Receiving = transport.Receiving or Event( "transport.Receiving" )
@@ -1274,18 +1740,26 @@ else
     local progress_total = 0
 
     ---@class dreamwork.transport.ManifestEntry
+    ---@field channel string The name of the channel of the file.
     ---@field name string
     ---@field hash string
     ---@field size integer
 
+    --- The files of a ready channel, or a channel that is not ready without them.
+    ---
+    ---@class dreamwork.transport.ManifestChannel
+    ---@field name string
+    ---@field ready boolean
+    ---@field entries dreamwork.transport.ManifestEntry[]
+    ---@field entry_count integer
+
     ---@class dreamwork.transport.Manifest
     ---@field revision integer
-    ---@field ready boolean
     ---@field transport string
     ---@field port integer
     ---@field url string
-    ---@field entries dreamwork.transport.ManifestEntry[]
-    ---@field entry_count integer
+    ---@field channels dreamwork.transport.ManifestChannel[]
+    ---@field channel_count integer
 
     --- [CLIENT]
     ---
@@ -1350,6 +1824,11 @@ else
     ---@param success boolean
     local function file_done( entry, method, success )
         Received:call( entry, method, success )
+
+        local channel = channels[ entry.channel ]
+        if channel ~= nil then
+            channel_data[ channel ].Received:call( entry, method, success )
+        end
     end
 
     --- Tells about the progress, the compressed bytes are scaled to the size of the files.
@@ -1480,7 +1959,7 @@ else
         local record = storage_transport.read( hash )
         if record == nil then
             -- cached before the records existed, checked once with its hash
-            if SHA256_digest( content, true ) ~= hash then
+            if SHA1_digest( content, true ) ~= hash then
                 drop_cache( hash )
                 return nil
             end
@@ -1839,9 +2318,9 @@ else
     ---@param hashes string[] The hashes of the files, sorted, without duplicates.
     ---@param count integer
     ---@param entries_by_hash table<string, dreamwork.transport.ManifestEntry[]>
-    ---@param files table<string, dreamwork.transport.File>
+    ---@param files_by_channel table<string, table<string, dreamwork.transport.File>>
     ---@async
-    local function download_bundle( manifest, hashes, count, entries_by_hash, files )
+    local function download_bundle( manifest, hashes, count, entries_by_hash, files_by_channel )
         local current_network = network
 
         last_ticket = (last_ticket + 1) % 0x100000000
@@ -1887,10 +2366,10 @@ else
             current_network:transmit( function( _, writer )
                 writer:writeUInt( OPCODE_BUNDLE, 8 )
                 writer:writeUInt( ticket, 32 )
-                writer:writeUInt( count, 16 )
+                writer:writeUInt( count, 32 )
 
                 for index = 1, count, 1 do
-                    writer:writeString( hashes[ index ] )
+                    write_hash( writer, hashes[ index ] )
                 end
             end )
 
@@ -1953,7 +2432,7 @@ else
                 content = string_sub( data, position, position + (size - 1) )
                 position = position + size
 
-                if SHA256_digest( content, true ) == hash then
+                if SHA1_digest( content, true ) == hash then
                     write_cache( hash, content )
                 else
                     dreamwork.Logger:error( "Transport received damaged '%s'.", entries[ 1 ].name )
@@ -1965,7 +2444,7 @@ else
                 local entry = entries[ entry_index ]
 
                 if content ~= nil then
-                    files[ entry.name ] = {
+                    files_by_channel[ entry.channel ][ entry.name ] = {
                         name = entry.name,
                         content = content,
                         hash = hash,
@@ -2007,11 +2486,106 @@ else
         end
     end
 
+    --- Checks if the file sets have the same names and contents.
+    ---
+    ---@param a table<string, dreamwork.transport.File>
+    ---@param b table<string, dreamwork.transport.File>
+    ---@return boolean
+    local function is_same_files( a, b )
+        for name, file in raw_pairs( a ) do
+            local other = b[ name ]
+            if other == nil or other.hash ~= file.hash then
+                return false
+            end
+        end
+
+        for name in raw_pairs( b ) do
+            if a[ name ] == nil then
+                return false
+            end
+        end
+
+        return true
+    end
+
+    --- Keeps the received files of the channel and tells about them if they changed or came first.
+    ---
+    ---@param name string
+    ---@param files table<string, dreamwork.transport.File> | nil `nil` if the server has no such channel anymore.
+    local function update_channel( name, files )
+        local previous = received_files[ name ]
+        if previous ~= nil and files ~= nil and is_same_files( previous, files ) then
+            return
+        end
+
+        received_files[ name ] = files
+
+        local channel = channels[ name ]
+        if channel == nil then
+            return
+        end
+
+        local data = channel_data[ channel ]
+        data.ready = files ~= nil
+
+        if files == nil then
+            -- the channel was removed from the server, its files are gone
+            files = {}
+
+            if previous == nil or raw_next( previous ) == nil then
+                data.files = files
+                return
+            end
+        end
+
+        data.files = files
+        data.Updated:call( files )
+    end
+
+    --- The delay before the files that failed to download are asked again, doubled on every failure.
+    local RETRY_DELAY_MIN = 5
+    local RETRY_DELAY_MAX = 120
+
+    local retry_delay = RETRY_DELAY_MIN
+
+    ---@type integer | nil
+    local retry_timeout
+
+    local request
+
+    --- Asks the server for the files again later.
+    local function schedule_retry()
+        if retry_timeout ~= nil then
+            clearTimeout( retry_timeout )
+        end
+
+        retry_timeout = setTimeout( function()
+            retry_timeout = nil
+            request()
+        end, retry_delay )
+
+        retry_delay = math_min( retry_delay * 2, RETRY_DELAY_MAX )
+    end
+
     ---@param manifest dreamwork.transport.Manifest
     ---@async
     local function apply_manifest( manifest )
+        ---@type table<string, table<string, dreamwork.transport.File>>
+        local files_by_channel = {}
+
+        -- the received files are checked already, only the new ones are read from the cache
+
         ---@type table<string, dreamwork.transport.File>
-        local files = {}
+        local known_files = {}
+
+        for _, files in raw_pairs( received_files ) do
+            for _, file in raw_pairs( files ) do
+                known_files[ file.hash ] = file
+            end
+        end
+
+        ---@type table<string, boolean>
+        local listed = {}
 
         ---@type dreamwork.transport.ManifestEntry[]
         local missing = {}
@@ -2025,31 +2599,56 @@ else
         local entries_by_hash = {}
 
         local total_bytes = 0
-        local entries = manifest.entries
+        local manifest_channels = manifest.channels
 
-        for index = 1, manifest.entry_count, 1 do
-            local entry = entries[ index ]
+        for channel_index = 1, manifest.channel_count, 1 do
+            local manifest_channel = manifest_channels[ channel_index ]
+            listed[ manifest_channel.name ] = true
 
-            local file = read_cache( entry )
-            if file == nil then
-                missing_count = missing_count + 1
-                missing[ missing_count ] = entry
+            if manifest_channel.ready then
+                ---@type table<string, dreamwork.transport.File>
+                local files = {}
+                files_by_channel[ manifest_channel.name ] = files
 
-                -- files with the same content are downloaded once
-                local hash = entry.hash
-                local same = entries_by_hash[ hash ]
-                if same == nil then
-                    entries_by_hash[ hash ] = { entry }
+                local entries = manifest_channel.entries
 
-                    hash_count = hash_count + 1
-                    hashes[ hash_count ] = hash
+                for index = 1, manifest_channel.entry_count, 1 do
+                    local entry = entries[ index ]
 
-                    total_bytes = total_bytes + entry.size
-                else
-                    same[ #same + 1 ] = entry
+                    local file = known_files[ entry.hash ]
+                    if file == nil then
+                        file = read_cache( entry )
+                    elseif file.name ~= entry.name then
+                        ---@type dreamwork.transport.File
+                        file = {
+                            name = entry.name,
+                            content = file.content,
+                            hash = file.hash,
+                            size = file.size
+                        }
+                    end
+
+                    if file == nil then
+                        missing_count = missing_count + 1
+                        missing[ missing_count ] = entry
+
+                        -- files with the same content are downloaded once
+                        local hash = entry.hash
+                        local same = entries_by_hash[ hash ]
+                        if same == nil then
+                            entries_by_hash[ hash ] = { entry }
+
+                            hash_count = hash_count + 1
+                            hashes[ hash_count ] = hash
+
+                            total_bytes = total_bytes + entry.size
+                        else
+                            same[ #same + 1 ] = entry
+                        end
+                    else
+                        files[ entry.name ] = file
+                    end
                 end
-            else
-                files[ entry.name ] = file
             end
         end
 
@@ -2058,15 +2657,56 @@ else
             Receiving:call( missing, missing_count, total_bytes, manifest.transport )
 
             table_sort( hashes )
-            download_bundle( manifest, hashes, hash_count, entries_by_hash, files )
+            download_bundle( manifest, hashes, hash_count, entries_by_hash, files_by_channel )
         end
 
-        applied_revision = manifest.revision
-        transport.Files = files
-        Updated:call( files )
+        local failed_count = 0
 
-        -- the files of this manifest are marked as used already
-        exceptions_call( prune_cache )
+        -- a channel without all its files keeps the files it had, the packages would unload otherwise
+        for channel_index = 1, manifest.channel_count, 1 do
+            local manifest_channel = manifest_channels[ channel_index ]
+            if manifest_channel.ready then
+                local name = manifest_channel.name
+                local files = files_by_channel[ name ]
+
+                local file_count = 0
+                for _ in raw_pairs( files ) do
+                    file_count = file_count + 1
+                end
+
+                if file_count == manifest_channel.entry_count then
+                    exceptions_call( update_channel, name, files )
+                else
+                    failed_count = failed_count + (manifest_channel.entry_count - file_count)
+                end
+            end
+        end
+
+        for name in raw_pairs( received_files ) do
+            if not listed[ name ] then
+                exceptions_call( update_channel, name, nil )
+            end
+        end
+
+        if failed_count == 0 then
+            applied_revision = manifest.revision
+            retry_delay = RETRY_DELAY_MIN
+
+            if retry_timeout ~= nil then
+                clearTimeout( retry_timeout )
+                retry_timeout = nil
+            end
+        else
+            -- the revision is not applied, so the same manifest is taken again
+            dreamwork.Logger:warn( "Transport failed to receive %d file(s), asking again in %d s.", failed_count, retry_delay )
+            schedule_retry()
+        end
+
+        -- once a session, the files of this manifest are marked as used already
+        if not transport.CachePruned then
+            transport.CachePruned = true
+            exceptions_call( prune_cache )
+        end
     end
 
     ---@param manifest dreamwork.transport.Manifest
@@ -2089,7 +2729,7 @@ else
         end, manifest )
     end
 
-    local function request()
+    function request()
         if network ~= nil then
             network:transmit( function( _, writer )
                 writer:writeUInt( OPCODE_REQUEST, 8 )
@@ -2102,31 +2742,51 @@ else
         ---@type dreamwork.transport.Manifest
         local manifest = {
             revision = reader:readUInt( 32 ),
-            ready = reader:readBoolean(),
             transport = reader:readString(),
             port = reader:readUInt( 16 ),
             url = reader:readString(),
-            entries = {},
-            entry_count = 0
+            channels = {},
+            channel_count = 0
         }
 
-        -- the server tells about the ready files with an update
-        if not manifest.ready or manifest.revision == applied_revision then
+        if manifest.revision == applied_revision then
             return
         end
 
-        local entries = manifest.entries
-        local count = reader:readUInt( 16 )
+        local manifest_channels = manifest.channels
+        local channel_count = reader:readUInt( 32 )
 
-        for index = 1, count, 1 do
-            entries[ index ] = {
-                name = reader:readString(),
-                hash = reader:readString(),
-                size = reader:readUInt( 32 )
+        for channel_index = 1, channel_count, 1 do
+            local name = reader:readString()
+
+            ---@type dreamwork.transport.ManifestChannel
+            local manifest_channel = {
+                name = name,
+                ready = reader:readBoolean(),
+                entries = {},
+                entry_count = 0
             }
+
+            if manifest_channel.ready then
+                local entries = manifest_channel.entries
+                local count = reader:readUInt( 32 )
+
+                for index = 1, count, 1 do
+                    entries[ index ] = {
+                        channel = name,
+                        name = reader:readString(),
+                        hash = read_hash( reader ),
+                        size = reader:readUInt( 32 )
+                    }
+                end
+
+                manifest_channel.entry_count = count
+            end
+
+            manifest_channels[ channel_index ] = manifest_channel
         end
 
-        manifest.entry_count = count
+        manifest.channel_count = channel_count
         apply( manifest )
     end
 
@@ -2271,6 +2931,10 @@ else
     end
 
 end
+
+---@type dreamwork.std.FileChannel
+local packages = FileChannelClass( PACKAGES_CHANNEL )
+transport.Packages = packages
 
 -- a reloaded transport starts again by itself, the package manager started the previous one
 if transport.Started then

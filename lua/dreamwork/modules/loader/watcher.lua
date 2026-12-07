@@ -84,8 +84,8 @@ local removed = {}
 
 local is_enabled = false
 
----@type dreamwork.transport | nil
-local dreamwork_transport = LUA_SERVER and dreamwork.transport or nil
+---@type dreamwork.std.FileChannel | nil
+local packages_transport = LUA_SERVER and dreamwork.transport and dreamwork.transport.Packages or nil
 
 --- The number of running reloads, the transport holds the client updates until all of them finish.
 local reload_count = 0
@@ -285,10 +285,10 @@ end
 ---@param folder string
 ---@param manifest_changed boolean
 local function run_reload( folder, manifest_changed )
-    local transport = dreamwork_transport
+    local transport = packages_transport
 
     if transport ~= nil and reload_count == 0 then
-        transport.setReady( false )
+        transport:setReady( false )
     end
 
     reload_count = reload_count + 1
@@ -297,7 +297,7 @@ local function run_reload( folder, manifest_changed )
         reload_count = reload_count - 1
 
         if transport ~= nil and reload_count == 0 then
-            transport.setReady( true )
+            transport:setReady( true )
         end
     end, folder, manifest_changed )
 end

@@ -571,7 +571,7 @@ do
 
     --- [SHARED AND MENU]
     ---
-    --- The records of the files downloaded by `dreamwork.transport`, by their SHA-256 hashes:
+    --- The records of the files downloaded by `dreamwork.transport`, by their SHA-1 hashes:
     --- the size and CRC-32 to check the cached file quickly and the last use for the cleanup.
     ---
     ---@class dreamwork.storage.transport
@@ -585,7 +585,7 @@ do
     ---
     --- Returns the record of the file.
     ---
-    ---@param hash string The SHA-256 hash of the file, lowercase hex.
+    ---@param hash string The SHA-1 hash of the file, lowercase hex.
     ---@return dreamwork.storage.transport.Record | nil record The record, or `nil` if the file is not stored.
     ---@nodiscard
     function transport.read( hash )
@@ -597,7 +597,7 @@ do
     ---
     --- Stores the record of the file, marked as used now.
     ---
-    ---@param hash string The SHA-256 hash of the file, lowercase hex.
+    ---@param hash string The SHA-1 hash of the file, lowercase hex.
     ---@param size integer The size of the file in bytes.
     ---@param checksum integer The CRC-32 of the file.
     function transport.write( hash, size, checksum )
@@ -608,7 +608,7 @@ do
     ---
     --- Marks the file as used now, so the cleanup keeps it.
     ---
-    ---@param hash string The SHA-256 hash of the file, lowercase hex.
+    ---@param hash string The SHA-1 hash of the file, lowercase hex.
     function transport.touch( hash )
         sqlite_query( "UPDATE 'dreamwork.storage.transport' SET timestamp=? WHERE hash=?", time_now( "ms", false ), hash )
     end
@@ -617,7 +617,7 @@ do
     ---
     --- Removes the record of the file, does nothing if the file is not stored.
     ---
-    ---@param hash string The SHA-256 hash of the file, lowercase hex.
+    ---@param hash string The SHA-1 hash of the file, lowercase hex.
     function transport.delete( hash )
         sqlite_query( "DELETE FROM 'dreamwork.storage.transport' WHERE hash=?", hash )
     end

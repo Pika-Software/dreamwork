@@ -4,8 +4,8 @@ local dreamwork = dreamwork
 local dreamwork_sigil = dreamwork.sigil
 local sigil_preprocess = dreamwork_sigil.preprocess
 
----@type dreamwork.transport | nil
-local dreamwork_transport = dreamwork.transport
+---@type dreamwork.std.FileChannel | nil
+local packages_transport = dreamwork.transport and dreamwork.transport.Packages
 
 ---@class dreamwork.std
 local std = dreamwork.std
@@ -69,7 +69,7 @@ end
 --- [SHARED]
 ---
 --- Client bundles: the server packs the files of client packages with Lua preprocessed for the client
---- and gives them to `dreamwork.transport`, the client registers and loads the packages it received.
+--- and gives them to the `dreamwork.packages` transport channel, the client registers and loads the packages it received.
 ---
 
 ---@type dreamwork.std.Event
@@ -170,7 +170,7 @@ end
 ---@param state dreamwork.Package.State
 ---@async
 local function publish( state )
-    local transport = dreamwork_transport
+    local transport = packages_transport
     if transport == nil then
         return
     end
@@ -266,12 +266,12 @@ local function publish( state )
         local file_path, content = external_paths[ index ], external_contents[ index ]
 
         local name = id .. "/" .. file_path
-        transport.addFile( name, content )
+        transport:addFile( name, content )
 
         external_names[ index ] = name
         is_external[ name ] = true
 
-        lines[ index ] = transport.getFiles()[ name ].hash .. " " .. file_path
+        lines[ index ] = transport:getFiles()[ name ].hash .. " " .. file_path
         external_size = external_size + #content
     end
 
@@ -281,7 +281,7 @@ local function publish( state )
         for index = 1, #previous_names, 1 do
             local name = previous_names[ index ]
             if not is_external[ name ] then
-                transport.delFile( name )
+                transport:delFile( name )
             end
         end
     end
@@ -294,7 +294,7 @@ local function publish( state )
 
     local data = zip:compile()
 
-    transport.addFile( id, data )
+    transport:addFile( id, data )
     state.published = true
 
     if external_count == 0 then
@@ -316,19 +316,19 @@ local function unpublish( state )
 
     state.published = false
 
-    local transport = dreamwork_transport
+    local transport = packages_transport
     if transport == nil then
         return
     end
 
-    transport.delFile( state.id )
+    transport:delFile( state.id )
 
     local names = state.external_files
     if names ~= nil then
         state.external_files = nil
 
         for index = 1, #names, 1 do
-            transport.delFile( names[ index ] )
+            transport:delFile( names[ index ] )
         end
     end
 end
