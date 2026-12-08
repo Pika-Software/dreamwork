@@ -72,10 +72,10 @@ local LUA_SERVER = std.LUA_SERVER
 ---@field TickBudget number The time in seconds a compressor or decompressor runs before it waits for the next tick.
 ---@field StreamSlice integer The size in bytes of the parts the stream compressors and decompressors get their input in.
 ---@field Messages table<string, dreamwork.std.protobuf.Type> The protobuf types of the network messages by their names in `dreamwork/transport.proto`, each message is sent as its opcode byte and the encoded type.
----@field Files table<string, dreamwork.transport.File> | nil [SERVER] The files of all channels by their hashes, the same content in several channels is kept once.
----@field referenceFile fun( file: dreamwork.transport.File ) | nil [SERVER] Counts a channel file by its hash, the first file with a hash is kept in `Files` and compressed in the background.
----@field releaseFile fun( file: dreamwork.transport.File ) | nil [SERVER] Uncounts a channel file, the last file with a hash is dropped from `Files` with its compressed content.
----@field getCompressed ( async fun( hash: string ): dreamwork.transport.Compressed | nil ) | nil [SERVER] Returns the compressed content of the file with the hash, compressed once, waits for the compression if it is not done; `nil` if the file is gone.
+---@field Files table<string, dreamwork.transport.File> The files of all channels by their hashes, the same content in several channels is kept once.
+---@field referenceFile fun( file: dreamwork.transport.File ) Counts a channel file by its hash, the first file with a hash is kept in `Files` and compressed in the background.
+---@field releaseFile fun( file: dreamwork.transport.File ) Uncounts a channel file, the last file with a hash is dropped from `Files` with its compressed content.
+---@field getCompressed async fun( hash: string ): dreamwork.transport.Compressed | nil Returns the compressed content of the file with the hash, compressed once, waits for the compression if it is not done; `nil` if the file is gone.
 local transport = dreamwork.transport or {}
 dreamwork.transport = transport
 
