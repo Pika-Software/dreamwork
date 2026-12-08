@@ -13,13 +13,13 @@ local transport_group = dreamwork_cli.group( "transport", "File transport from t
 local settings = {
     {
         name = "type",
-        variable = "transport",
+        variable = "transport_type",
         type = "string",
         choices = { "network", "http", "static" }
     },
     {
-        name = "http_connections",
-        variable = "transport_http_connections",
+        name = "http_threads",
+        variable = "transport_http_threads",
         type = "integer"
     }
 }

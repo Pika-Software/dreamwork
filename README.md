@@ -63,7 +63,7 @@ garrysmod/addons/my_addon/packages/my_lib/lua/init.lua
 ```
 
 Every file of the package is kept in memory at `/packages/{author}/{name}@{version}` in the virtual file system, relative `File` and `Directory` paths of the package code point there.
-Named objects created by a package (`Timer`, `Network`, `Message`, `NetTable`, `http.Server`, fonts, localizations) get the `{id}::` prefix, e.g. `pika_software/my_pkg@1.2.0::tick`, so packages never collide.
+Named objects created by a package (`Timer`, `Network`, `Message`, `Replica`, `http.Server`, fonts, localizations) get the `{id}::` prefix, e.g. `pika_software/my_pkg@1.2.0::tick`, so packages never collide.
 Nothing is mounted into the game (its file system mixes the files of every mount), so the engine does not load the materials, models or sounds of packages by itself.
 
 ### `package.json`
@@ -325,13 +325,28 @@ Lua files are packed as they are, the clients still get them preprocessed. The s
 
 ## File Transport
 
-`dreamwork.transport` [SHARED] delivers files from the server to the clients. The package manager sends client packages with it.
+`dreamwork.transport` [SHARED] delivers files from the server to the clients. Files are given to it through `std.FileChannel` channels; the package manager sends client packages with the `dreamwork.packages` channel.
 
-- The list of files (names, SHA-256 hashes and sizes) always goes over `std.Network`.
-- A client asks only for the files it has no cached copy of. The server joins them into one **bundle**, compresses it and splits it into **segments**.
-- Clients that miss the same files share one bundle, and the bundle of all files is made as soon as the files are ready.
+```lua
+-- server
+local maps = std.FileChannel( "maps" )
+maps:addFile( "lobby.json", content )
+maps:setReady( true ) -- clients receive only the files of ready channels
+
+-- client
+local maps = std.FileChannel( "maps" )
+maps.Updated:attach( function( files ) print( files[ "lobby.json" ].content ) end )
+local files = maps:getFiles() -- the files received so far, also before the channel was made
+```
+
+- Inside a package, the channel name is prefixed with the package id (`{id}::maps`) and the channel is dropped when the package unloads.
+- Only the `dreamwork.packages` channel holds new clients back (`CheckPassword`) until its files are ready.
+- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `std.Network`.
+- The server compresses every file once, in the background as soon as it is added, and keeps the compressed files in `data/dreamwork/cache/transport-server` for its next start (files not used for `dreamwork_cache_lifetime` days are deleted). Changing `dreamwork_transport_compression` compresses them again.
+- A client asks only for the files it has no cached copy of. The server joins their compressed contents into one **bundle** and splits it into **segments**; the client decompresses every file alone, so a damaged file fails alone.
+- Clients that miss the same files share one bundle, the bundle of all ready files is made as soon as they change, and the same content in several channels is sent once. Bundles not used for a `dreamwork_gc_interval` are dropped (except the bundle of all ready files), and the least recently used ones over 256 MiB.
 - Clients cache files in `data/dreamwork/cache/transport` by hash, so only changed files are downloaded on the next connection.
-  The cache is shared by every server. The local database keeps the CRC-32 of each cached file, checked on every use (CRC-32 is ~9x faster than SHA-256, about 1.3 GiB/s): a damaged file is downloaded again.
+  The cache is shared by every server. The local database keeps the CRC-32 of each cached file, checked on every use (CRC-32 is ~1.6x faster than SHA-1, about 1.3 GiB/s): a damaged file is downloaded again.
   Files not used for `dreamwork_transport_cache_lifetime` days, and the least recently used ones over `dreamwork_transport_cache_size`, are deleted after each update, the files used in the current session never are.
 - Package files of 64 KiB or more (other than Lua) are sent as their own transport files, so a change of the package code does not download its videos, sounds or other large files again.
 - With `http` and `static`, any segment that fails to download falls back to `network`, so a broken web server slows the download but never breaks it.
@@ -357,7 +372,7 @@ Measured on 2026-11-13: a fresh client download of a 16 MiB incompressible bundl
 | `static`  | 2.32–2.36 s | ~6.8 MiB/s | Steady across runs, not cached by Cloudflare (`.dat` is not cached by default).                                       |
 
 - Every HTTP request through a CDN costs about 0.5 s of round trip whatever its size, so the number of request rounds dominates. By default (`dreamwork_transport_segment_size 0`) a bundle is split into two segments per connection, 256 KiB to 4 MiB each.
-- `dreamwork_transport_compression auto` compresses a sample with lzma and deflate and keeps the bundle uncompressed if neither saves 3%. Without HolyLib, lzma blocks the main thread, so bundles over 4 MiB use deflate.
+- `dreamwork_transport_compression auto` compresses a sample of every file with lzma and deflate and keeps the file uncompressed if neither saves 3%. Files up to 128 bytes, and files that do not get smaller, are never compressed. Without HolyLib, lzma blocks the main thread, so files over 4 MiB use deflate.
 - Bundles are kept in memory (`http`, `network`) or on disk (`static`) up to 256 MiB, and the least recently used ones are dropped first.
 
 ### Which one to use
