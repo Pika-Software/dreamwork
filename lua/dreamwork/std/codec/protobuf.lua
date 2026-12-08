@@ -11,6 +11,8 @@ local sandbox_claim = dreamwork_sandbox.claim
 local vfs = dreamwork.vfs
 local vfs_readFile = vfs.readFile
 
+local ffi = std.ffi
+
 local raw = std.raw
 local raw_get = raw.get
 local raw_set = raw.set
@@ -24,12 +26,14 @@ local gc = std.gc
 local gc_setTableRules = gc.setTableRules
 
 local math = std.math
+local math_max = math.max
+local math_huge = math.huge
 local math_floor = math.floor
 
 local string = std.string
+local string_hasPrefix = string.hasPrefix
 local string_byte, string_char = string.byte, string.char
 local string_sub, string_format = string.sub, string.format
-local string_hasPrefix = string.hasPrefix
 
 local table = std.table
 local table_concat = table.concat
@@ -47,6 +51,8 @@ local class_new = class.new
 local error = std.error
 local pcall = std.pcall
 local tostring = std.tostring
+local loadstring = std.loadstring
+
 local DecodeError = std.DecodeError
 local EncodeError = std.EncodeError
 
@@ -55,6 +61,7 @@ local BinaryReader = std.BinaryReader.__base
 
 ---@class dreamwork.std.BinaryWriter
 local BinaryWriter = std.BinaryWriter.__base
+
 
 --- [SHARED AND MENU]
 ---
@@ -140,29 +147,57 @@ local UINT32 = 0x100000000
 local INT32_MAX = 0x7FFFFFFF
 
 -- Encoder
--- the output is a list of string parts joined once at the end, length prefixes of nested messages
--- are put into a reserved slot after the message is written
+-- the backend gives `put` (raw bytes), `put_varint32`, `put_varint64`, `put_fixed32`, `put_float`, `put_double`,
+-- `begin_length` / `end_length` (the length prefix of a nested message, written after its content)
+-- and `encoder_open` / `encoder_result` / `encoder_close` (a new state per nested `encode` call, hooks can encode too)
 
----@type string[]
-local parts = {}
+---@type fun( str: string )
+local put
 
-local part_count = 0
+---@type fun( value: integer )
+local put_varint32
 
---- The number of bytes written so far.
-local size = 0
+---@type fun( low: integer, high: integer )
+local put_varint64
 
----@param str string
-local function put( str )
-    part_count = part_count + 1
-    parts[ part_count ] = str
-    size = size + #str
-end
+---@type fun( value: integer )
+local put_fixed32
+
+---@type fun( value: number )
+local put_float
+
+---@type fun( value: number )
+local put_double
+
+---@type fun(): integer, integer
+local begin_length
+
+---@type fun( slot: integer, start: integer )
+local end_length
+
+---@type fun()
+local encoder_open
+
+---@type fun(): string
+local encoder_result
+
+---@type fun()
+local encoder_close
+
+--- The number of nested `encode` calls.
+local encoder_depth = 0
+
+--- The saved states of the outer `encode` calls by depth.
+---
+---@type table[]
+local encoder_frames = {}
 
 --- Returns the varint bytes of the unsigned 32-bit integer.
 ---
 ---@param value integer
 ---@return string
 local function varint32_string( value )
+    -- no cache of the strings: table lookups here crash the LuaJIT 2.1.0-beta3 of the client in compiled traces
     if value < 0x80 then
         return string_char( value )
     elseif value < 0x4000 then
@@ -202,7 +237,8 @@ local function varint64_string( low, high )
 
     ::high_loop::
 
-    if high == 0 then
+    -- the 10th byte ends the varint, NaN halves would loop forever
+    if high == 0 or count == 10 then
         varint_scratch[ count ] = byte
         return string_char( table_unpack( varint_scratch, 1, count ) )
     end
@@ -244,33 +280,414 @@ local function is_zero64( value )
     return value[ 1 ] == 0 and value[ 2 ] == 0
 end
 
+local string_buffer = string.buffer
+
+if ffi ~= nil and string_buffer ~= nil then
+
+    -- `string.buffer` backend: bytes are written in place through `ref()`, strings over `SPLICE_THRESHOLD` bytes
+    -- and length prefixes are kept as splices (offset, string) and put between the bytes by `encoder_result`,
+    -- so the buffer is never shifted and long strings are copied once
+
+    local string_buffer_new = string_buffer.new
+
+    --- Longer strings are spliced, shorter ones are copied byte by byte.
+    local SPLICE_THRESHOLD = 16
+
+    --- The first reservation, in bytes.
+    local MIN_CAPACITY = 4096
+
+    --- Buffers that grew over this size are dropped after the encode, so one big message doesn't keep its memory.
+    local MAX_KEPT_CAPACITY = 0x100000
+
+    ---@type string.buffer
+    local buffer
+
+    --- Joins the bytes and the splices.
+    ---
+    ---@type string.buffer
+    local output
+
+    ---@type ffi.cdata*
+    local bytes
+
+    --- The `0`-based position of the next byte in `bytes`.
+    local offset = 0
+
+    --- The number of bytes in `bytes` that can be written.
+    local capacity = 0
+
+    ---@type integer[]
+    local splice_positions
+
+    ---@type string[]
+    local splice_strings
+
+    local splice_count = 0
+
+    --- The number of spliced bytes so far, the size of the message is `offset + spliced`.
+    local spliced = 0
+
+    --- The buffers of each depth, reused by the next `encode` at the same depth.
+    ---
+    ---@type table[]
+    local pools = {}
+
+    --- Makes room for at least `byte_count` bytes after `offset`.
+    ---
+    ---@param byte_count integer
+    local function grow( byte_count )
+        -- the written bytes are committed, so the reservation keeps them when the buffer moves
+        buffer:commit( offset - #buffer )
+
+        local _, length = buffer:reserve( math_max( byte_count, capacity, MIN_CAPACITY ) )
+        bytes = buffer:ref()
+        capacity = offset + length
+    end
+
+    function put( str )
+        local length = #str
+
+        if length > SPLICE_THRESHOLD then
+            splice_count = splice_count + 1
+            splice_positions[ splice_count ] = offset
+            splice_strings[ splice_count ] = str
+            spliced = spliced + length
+            return
+        end
+
+        if offset + length > capacity then
+            grow( length )
+        end
+
+        for index = 1, length, 1 do
+            bytes[ offset ] = string_byte( str, index )
+            offset = offset + 1
+        end
+    end
+
+    function put_varint32( value )
+        if offset + 5 > capacity then
+            grow( 5 )
+        end
+
+        -- 5 bytes at most, larger values ( and NaN ) would write past the reservation
+        if value < 0x80 then
+            bytes[ offset ] = value
+            offset = offset + 1
+        elseif value < 0x4000 then
+            bytes[ offset ] = value % 0x80 + 0x80
+            bytes[ offset + 1 ] = math_floor( value / 0x80 )
+            offset = offset + 2
+        elseif value < 0x200000 then
+            bytes[ offset ] = value % 0x80 + 0x80
+            bytes[ offset + 1 ] = math_floor( value / 0x80 ) % 0x80 + 0x80
+            bytes[ offset + 2 ] = math_floor( value / 0x4000 )
+            offset = offset + 3
+        elseif value < 0x10000000 then
+            bytes[ offset ] = value % 0x80 + 0x80
+            bytes[ offset + 1 ] = math_floor( value / 0x80 ) % 0x80 + 0x80
+            bytes[ offset + 2 ] = math_floor( value / 0x4000 ) % 0x80 + 0x80
+            bytes[ offset + 3 ] = math_floor( value / 0x200000 )
+            offset = offset + 4
+        elseif value < UINT32 then
+            bytes[ offset ] = value % 0x80 + 0x80
+            bytes[ offset + 1 ] = math_floor( value / 0x80 ) % 0x80 + 0x80
+            bytes[ offset + 2 ] = math_floor( value / 0x4000 ) % 0x80 + 0x80
+            bytes[ offset + 3 ] = math_floor( value / 0x200000 ) % 0x80 + 0x80
+            bytes[ offset + 4 ] = math_floor( value / 0x10000000 )
+            offset = offset + 5
+        else
+            error( EncodeError( string_format( "%s is not an unsigned 32-bit integer", tostring( value ) ), value ), 0 )
+        end
+    end
+
+    function put_varint64( low, high )
+        if high == 0 then
+            put_varint32( low )
+            return
+        end
+
+        if offset + 10 > capacity then
+            grow( 10 )
+        end
+
+        -- bits 0-27 of the low half, then bits 28-31 of the low half with bits 0-2 of the high half
+        bytes[ offset ] = low % 0x80 + 0x80
+        bytes[ offset + 1 ] = math_floor( low / 0x80 ) % 0x80 + 0x80
+        bytes[ offset + 2 ] = math_floor( low / 0x4000 ) % 0x80 + 0x80
+        bytes[ offset + 3 ] = math_floor( low / 0x200000 ) % 0x80 + 0x80
+        offset = offset + 4
+
+        local byte = math_floor( low / 0x10000000 ) + (high % 8) * 0x10
+        high = math_floor( high / 8 )
+
+        -- the 10th byte ends the varint, so NaN halves can't write past the reservation
+        local last = offset + 5
+
+        ::high_loop::
+
+        if high == 0 or offset == last then
+            bytes[ offset ] = byte
+            offset = offset + 1
+            return
+        end
+
+        bytes[ offset ] = byte + 0x80
+        offset = offset + 1
+
+        byte = high % 0x80
+        high = math_floor( high / 0x80 )
+
+        goto high_loop
+    end
+
+    function put_fixed32( value )
+        if offset + 4 > capacity then
+            grow( 4 )
+        end
+
+        bytes[ offset ] = value % 0x100
+        bytes[ offset + 1 ] = math_floor( value / 0x100 ) % 0x100
+        bytes[ offset + 2 ] = math_floor( value / 0x10000 ) % 0x100
+        bytes[ offset + 3 ] = math_floor( value / 0x1000000 )
+        offset = offset + 4
+    end
+
+    function put_float( value )
+        if offset + 4 > capacity then
+            grow( 4 )
+        end
+
+        local byte1, byte2, byte3, byte4 = bytepack_writeFloatLE( value )
+        bytes[ offset ] = byte1
+        bytes[ offset + 1 ] = byte2
+        bytes[ offset + 2 ] = byte3
+        bytes[ offset + 3 ] = byte4
+        offset = offset + 4
+    end
+
+    function put_double( value )
+        if offset + 8 > capacity then
+            grow( 8 )
+        end
+
+        local byte1, byte2, byte3, byte4, byte5, byte6, byte7, byte8 = bytepack_writeDoubleLE( value )
+        bytes[ offset ] = byte1
+        bytes[ offset + 1 ] = byte2
+        bytes[ offset + 2 ] = byte3
+        bytes[ offset + 3 ] = byte4
+        bytes[ offset + 4 ] = byte5
+        bytes[ offset + 5 ] = byte6
+        bytes[ offset + 6 ] = byte7
+        bytes[ offset + 7 ] = byte8
+        offset = offset + 8
+    end
+
+    function begin_length()
+        -- the prefix is a splice at the start of the content, filled by `end_length`
+        splice_count = splice_count + 1
+        splice_positions[ splice_count ] = offset
+        splice_strings[ splice_count ] = ""
+        return splice_count, offset + spliced
+    end
+
+    function end_length( slot, start )
+        local prefix = varint32_string( offset + spliced - start )
+        splice_strings[ slot ] = prefix
+        spliced = spliced + #prefix
+    end
+
+    function encoder_open()
+        local depth = encoder_depth + 1
+        encoder_depth = depth
+
+        local frame = encoder_frames[ depth ]
+        if frame == nil then
+            frame = {}
+            encoder_frames[ depth ] = frame
+        end
+
+        frame[ 1 ], frame[ 2 ], frame[ 3 ], frame[ 4 ], frame[ 5 ] = buffer, output, bytes, offset, capacity
+        frame[ 6 ], frame[ 7 ], frame[ 8 ], frame[ 9 ] = splice_positions, splice_strings, splice_count, spliced
+
+        local pool = pools[ depth ]
+        if pool == nil then
+            pool = { string_buffer_new( MIN_CAPACITY ), string_buffer_new( MIN_CAPACITY ), {}, {} }
+            pools[ depth ] = pool
+        end
+
+        buffer, output, splice_positions, splice_strings = pool[ 1 ], pool[ 2 ], pool[ 3 ], pool[ 4 ]
+        buffer:reset()
+        -- `bytes` is left as is: with no capacity the first write calls `grow`, which refreshes it
+        offset, capacity = 0, 0
+        splice_count, spliced = 0, 0
+    end
+
+    function encoder_result()
+        if splice_count == 0 then
+            if offset == 0 then
+                return ""
+            end
+
+            buffer:commit( offset - #buffer )
+            return buffer:tostring()
+        end
+
+        output:reset()
+
+        local from = 0
+
+        for index = 1, splice_count, 1 do
+            local at = splice_positions[ index ]
+            if at ~= from then
+                output:putcdata( bytes + from, at - from )
+                from = at
+            end
+
+            output:put( splice_strings[ index ] )
+            splice_strings[ index ] = nil
+        end
+
+        if offset ~= from then
+            output:putcdata( bytes + from, offset - from )
+        end
+
+        splice_count = 0
+        return output:tostring()
+    end
+
+    function encoder_close()
+        local depth = encoder_depth
+
+        -- strings of a failed encode are released too
+        for index = 1, splice_count, 1 do
+            splice_strings[ index ] = nil
+        end
+
+        if capacity > MAX_KEPT_CAPACITY or #output > MAX_KEPT_CAPACITY then
+            pools[ depth ] = nil
+        end
+
+        local frame = encoder_frames[ depth ]
+        buffer, output, bytes, offset, capacity = frame[ 1 ], frame[ 2 ], frame[ 3 ], frame[ 4 ], frame[ 5 ]
+        splice_positions, splice_strings, splice_count, spliced = frame[ 6 ], frame[ 7 ], frame[ 8 ], frame[ 9 ]
+
+        for index = 1, 9, 1 do
+            frame[ index ] = nil
+        end
+
+        encoder_depth = depth - 1
+    end
+
+else
+
+    -- parts backend: the output is a list of strings joined once at the end,
+    -- length prefixes of nested messages are put into a reserved slot after the message is written
+
+    ---@type string[]
+    local parts = {}
+
+    local part_count = 0
+
+    --- The number of bytes written so far.
+    local size = 0
+
+    function put( str )
+        part_count = part_count + 1
+        parts[ part_count ] = str
+        size = size + #str
+    end
+
+    function put_varint32( value )
+        local str = varint32_string( value )
+        part_count = part_count + 1
+        parts[ part_count ] = str
+        size = size + #str
+    end
+
+    function put_varint64( low, high )
+        put( varint64_string( low, high ) )
+    end
+
+    function put_fixed32( value )
+        put( string_char( value % 0x100, math_floor( value / 0x100 ) % 0x100, math_floor( value / 0x10000 ) % 0x100, math_floor( value / 0x1000000 ) ) )
+    end
+
+    function put_float( value )
+        put( string_char( bytepack_writeFloatLE( value ) ) )
+    end
+
+    function put_double( value )
+        put( string_char( bytepack_writeDoubleLE( value ) ) )
+    end
+
+    function begin_length()
+        part_count = part_count + 1
+        parts[ part_count ] = ""
+        return part_count, size
+    end
+
+    function end_length( slot, start )
+        local prefix = varint32_string( size - start )
+        parts[ slot ] = prefix
+        size = size + #prefix
+    end
+
+    function encoder_open()
+        local depth = encoder_depth + 1
+        encoder_depth = depth
+
+        local frame = encoder_frames[ depth ]
+        if frame == nil then
+            frame = {}
+            encoder_frames[ depth ] = frame
+        end
+
+        frame[ 1 ], frame[ 2 ], frame[ 3 ] = parts, part_count, size
+        parts, part_count, size = {}, 0, 0
+    end
+
+    function encoder_result()
+        return table_concat( parts, "", 1, part_count )
+    end
+
+    function encoder_close()
+        local frame = encoder_frames[ encoder_depth ]
+        parts, part_count, size = frame[ 1 ], frame[ 2 ], frame[ 3 ]
+        frame[ 1 ] = nil
+
+        encoder_depth = encoder_depth - 1
+    end
+
+end
+
 ---@param value integer
 local function write_uint32( value )
-    put( varint32_string( value ) )
+    put_varint32( value )
 end
 
 ---@param value integer
 local function write_int32( value )
     if value < 0 then
         -- negative int32 values are sign-extended to 64 bits, 10 bytes
-        put( varint64_string( value + UINT32, 0xFFFFFFFF ) )
+        put_varint64( value + UINT32, 0xFFFFFFFF )
     else
-        put( varint32_string( value ) )
+        put_varint32( value )
     end
 end
 
 ---@param value integer
 local function write_sint32( value )
     if value < 0 then
-        put( varint32_string( -2 * value - 1 ) )
+        put_varint32( -2 * value - 1 )
     else
-        put( varint32_string( 2 * value ) )
+        put_varint32( 2 * value )
     end
 end
 
 ---@param value number | integer[]
 local function write_uint64( value )
-    put( varint64_string( split64( value ) ) )
+    put_varint64( split64( value ) )
 end
 
 ---@param value number | integer[]
@@ -286,61 +703,40 @@ local function write_sint64( value )
         zigzag_high = 0xFFFFFFFF - zigzag_high
     end
 
-    put( varint64_string( zigzag_low, zigzag_high ) )
+    put_varint64( zigzag_low, zigzag_high )
 end
 
 ---@param value boolean
 local function write_bool( value )
-    put( string_char( value and 1 or 0 ) )
+    put_varint32( value and 1 or 0 )
 end
 
 ---@param value integer
 local function write_fixed32( value )
-    value = value % UINT32
-    put( string_char( value % 0x100, math_floor( value / 0x100 ) % 0x100, math_floor( value / 0x10000 ) % 0x100, math_floor( value / 0x1000000 ) ) )
+    put_fixed32( value % UINT32 )
 end
 
 ---@param value number | integer[]
 local function write_fixed64( value )
     local low, high = split64( value )
-    put( string_char(
-        low % 0x100, math_floor( low / 0x100 ) % 0x100, math_floor( low / 0x10000 ) % 0x100, math_floor( low / 0x1000000 ),
-        high % 0x100, math_floor( high / 0x100 ) % 0x100, math_floor( high / 0x10000 ) % 0x100, math_floor( high / 0x1000000 )
-    ) )
+    put_fixed32( low )
+    put_fixed32( high )
 end
 
 ---@param value number
 local function write_float( value )
-    put( string_char( bytepack_writeFloatLE( value ) ) )
+    put_float( value )
 end
 
 ---@param value number
 local function write_double( value )
-    put( string_char( bytepack_writeDoubleLE( value ) ) )
+    put_double( value )
 end
 
 ---@param value string
 local function write_bytes( value )
-    put( varint32_string( #value ) )
+    put_varint32( #value )
     put( value )
-end
-
---- Reserves the slot of a length prefix, returns the slot and the size before the content.
----
----@return integer slot
----@return integer start
-local function begin_length()
-    part_count = part_count + 1
-    parts[ part_count ] = ""
-    return part_count, size
-end
-
----@param slot integer
----@param start integer
-local function end_length( slot, start )
-    local prefix = varint32_string( size - start )
-    parts[ slot ] = prefix
-    size = size + #prefix
 end
 
 -- Decoder
@@ -650,6 +1046,7 @@ local scalar_codecs = {
 ---@field file string The name of the file that declares it. **Read-only.**
 ---@field values table<string, integer> The numbers of the values by their names. **Read-only.**
 ---@field names table<integer, string> The names of the values by their numbers, the first name for aliases. **Read-only.**
+---@field package codec dreamwork.std.protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
 local Enum = class.base( "protobuf.Enum", false, nil )
 
 ---@return string
@@ -696,6 +1093,9 @@ protobuf.Enum = EnumClass
 ---@field package unwrap_field dreamwork.std.protobuf.Field | nil
 ---@field package create ( fun(): any ) | nil
 ---@field package from_proto ( fun( obj: any, value: any ) ) | nil
+---@field package new_message ( fun(): table ) | nil Creates a message table with the initial values, set by `compile_type`.
+---@field package read_fields ( fun( target: any ) ) | nil Reads the fields until the end of the current message, set by `compile_type`.
+---@field package write_fields ( fun( value: any ) ) | nil Writes the fields of the value, set by `compile_type`.
 local Type = class.base( "protobuf.Type", false, nil )
 
 ---@return string
@@ -726,6 +1126,16 @@ protobuf.Type = TypeClass
 ---@field reset_kind integer `RESET_*`
 ---@field type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string The resolved type, the entry type for `map` fields.
 ---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
+---@field is_map boolean | nil `true` for `map` fields.
+---@field is_nullable boolean | nil `true` for message fields of nullable types (`nil` is a value).
+---@field siblings string[] | nil The other members of the oneof, cleared when the field is read.
+---@field value_read ( fun(): any ) | nil Reads one value of a scalar or enum field.
+---@field value_write ( fun( value: any ) ) | nil Writes one value of a scalar or enum field.
+---@field tag string The tag bytes of one value.
+---@field is_packed boolean | nil `true` if the repeated scalar field is written packed.
+---@field has_presence boolean | nil `true` if the singular scalar field is written when it has the default value.
+---@field is_64 boolean | nil `true` for 64-bit scalar types.
+---@field default any The default value of the scalar type, not written without presence.
 
 --- [SHARED AND MENU]
 ---
@@ -845,6 +1255,7 @@ local compile_type
 
 local encode_body
 local decode_message
+local generate_codec
 
 ---@param message_type dreamwork.std.protobuf.Type
 ---@param value any
@@ -905,6 +1316,11 @@ local function get_codec( field_type )
 
     ---@cast field_type dreamwork.std.protobuf.Enum
 
+    local cached = field_type.codec
+    if cached ~= nil then
+        return cached
+    end
+
     local values, enum_name = field_type.values, field_type.name
 
     ---@param value integer | string
@@ -926,7 +1342,17 @@ local function get_codec( field_type )
         write_int32( value )
     end
 
-    return { wire = WIRE_VARINT, write = write_enum, read = read_int32, default = 0, is_64 = false }
+    ---@type dreamwork.std.protobuf.ScalarCodec
+    local codec = {
+        wire = WIRE_VARINT,
+        write = write_enum,
+        read = read_int32,
+        default = 0,
+        is_64 = false
+    }
+
+    field_type.codec = codec
+    return codec
 end
 
 --- Creates the encode/decode functions of the field.
@@ -990,10 +1416,13 @@ local function compile_field( message_type, descriptor, syntax )
         end
     end
 
+    field.siblings = siblings
+
     if is_message then
         ---@cast field_type dreamwork.std.protobuf.Type
 
         local tag = varint32_string( number * 8 + WIRE_LEN )
+        field.tag = tag
         field.wire = WIRE_LEN
         field.packable = false
 
@@ -1002,6 +1431,7 @@ local function compile_field( message_type, descriptor, syntax )
             -- map<K, V>: repeated entries of { key = 1, value = 2 }
             compile_type( field_type )
             field.is_repeated = false
+            field.is_map = true
 
             local key_field = field_type.by_number[ 1 ]
             local value_field = field_type.by_number[ 2 ]
@@ -1097,6 +1527,7 @@ local function compile_field( message_type, descriptor, syntax )
         end
 
         local is_nullable = is_nullable_type( field_type )
+        field.is_nullable = is_nullable
 
         if is_repeated then
             field.reset_kind = RESET_TABLE
@@ -1170,7 +1601,10 @@ local function compile_field( message_type, descriptor, syntax )
     local wire, write, read = codec.wire, codec.write, codec.read
 
     local tag = varint32_string( number * 8 + wire )
+    field.tag = tag
     field.wire = wire
+    field.value_read = read
+    field.value_write = write
 
     if is_repeated then
         field.reset_kind = RESET_TABLE
@@ -1179,6 +1613,7 @@ local function compile_field( message_type, descriptor, syntax )
         field.packable = is_packable
 
         local is_packed = is_packable and descriptor.packed ~= false and (descriptor.packed == true or syntax == "proto3")
+        field.is_packed = is_packed
 
         if is_packed then
             local packed_tag = varint32_string( number * 8 + WIRE_LEN )
@@ -1256,6 +1691,9 @@ local function compile_field( message_type, descriptor, syntax )
     end
 
     field.packable = false
+    field.has_presence = has_presence
+    field.is_64 = codec.is_64
+    field.default = codec.default
 
     if has_presence then
         local default = descriptor.default
@@ -1385,6 +1823,12 @@ function compile_type( message_type )
             end
         end
     end
+
+    local generated, generate_error = pcall( generate_codec, message_type )
+    if not generated then
+        message_type.compiled = false
+        error( generate_error, 0 )
+    end
 end
 
 --- Sets the initial values of the fields, defaults for fields without presence and new tables for repeated and map fields.
@@ -1411,26 +1855,30 @@ local function reset_fields( message_type, target, is_new )
     end
 end
 
---- Reads the fields until the end of the current message.
+--- Reads the tag of the next field, `0` at the end of the current message.
 ---
----@param message_type dreamwork.std.protobuf.Type
----@param target table
-local function decode_fields( message_type, target )
-    local by_number = message_type.by_number
-
-    ::field_loop::
-
+---@return integer tag
+local function read_tag()
     if position > limit then
-        return
+        return 0
     end
 
     local tag = read_varint32()
-    local number = math_floor( tag / 8 )
-    local wire_type = tag % 8
-
-    if number == 0 then
+    if tag < 8 then
         decode_error( "invalid field number 0" )
     end
+
+    return tag
+end
+
+--- Reads the field with the tag through the functions of its field, unknown fields are skipped.
+---
+---@param by_number table<integer, dreamwork.std.protobuf.Field>
+---@param tag integer
+---@param target table
+local function read_field( by_number, tag, target )
+    local number = math_floor( tag / 8 )
+    local wire_type = tag % 8
 
     local field = by_number[ number ]
 
@@ -1444,8 +1892,361 @@ local function decode_fields( message_type, target )
     else
         decode_error( string_format( "wrong wire type %d of field '%s'", wire_type, field.name ) )
     end
+end
 
-    goto field_loop
+--- Starts the nested message with the length read from the data.
+---
+---@return integer saved_limit The limit to restore with `leave`.
+local function enter()
+    local length = read_varint32()
+    local end_position = position + length - 1
+
+    if end_position > limit then
+        decode_error( "unexpected end of data" )
+    end
+
+    local saved_limit = limit
+    limit = end_position
+    return saved_limit
+end
+
+---@param saved_limit integer
+local function leave( saved_limit )
+    limit = saved_limit
+end
+
+--- Reads the length of packed values.
+---
+---@return integer end_position The position of the last byte of the values.
+local function packed_end()
+    local length = read_varint32()
+    local end_position = position + length - 1
+
+    if end_position > limit then
+        decode_error( "unexpected end of data" )
+    end
+
+    return end_position
+end
+
+---@param end_position integer
+---@return boolean
+local function packed_more( end_position )
+    if position <= end_position then
+        return true
+    end
+
+    if position ~= end_position + 1 then
+        decode_error( "packed field overruns its length" )
+    end
+
+    return false
+end
+
+--- Returns the value as Lua code, `nil` if it can't be written as a literal.
+---
+---@param value any
+---@return string | nil
+local function lua_literal( value )
+    local value_type = raw_type( value )
+
+    if value_type == "boolean" then
+        return value and "true" or "false"
+    elseif value_type == "string" then
+        return string_format( "%q", value )
+    elseif value_type == "number" and value == value and value ~= math_huge and value ~= -math_huge and not (value == 0 and 1 / value < 0) then
+        return string_format( "%.17g", value )
+    end
+
+    return nil
+end
+
+--- Upvalues of LuaJIT functions are limited to 60, fields over the limit go through their field functions.
+local MAX_UPVALUES = 48
+
+--- Creates the list of values passed to generated code, `upvalue( value )` returns the name of the value in the code.
+---
+---@return fun( value: any, is_unique: boolean? ): string upvalue Adds the value (once unless `is_unique`), returns its name.
+---@return any[] values The values, `u1` is the first.
+local function create_upvalues()
+    ---@type table<any, string>
+    local names = {}
+
+    ---@type any[]
+    local values = {}
+
+    local count = 0
+
+    ---@param value any
+    ---@param is_unique boolean?
+    ---@return string
+    local function upvalue( value, is_unique )
+        local name = not is_unique and names[ value ] or nil
+        if name == nil then
+            count = count + 1
+            name = "u" .. count
+
+            if not is_unique then
+                names[ value ] = name
+            end
+
+            values[ count ] = value
+        end
+
+        return name
+    end
+
+    return upvalue, values
+end
+
+--- Compiles the generated code, the chunk gets the upvalues as `u1, u2, ...` and returns the generated functions.
+---
+---@param code string The code after the upvalue declarations.
+---@param values any[]
+---@param chunk_name string
+---@return function ...
+local function compile_generated( code, values, chunk_name )
+    local count = #values
+
+    ---@type string[]
+    local names = {}
+    for index = 1, count, 1 do
+        names[ index ] = "u" .. index
+    end
+
+    return loadstring( "local " .. table_concat( names, ", " ) .. " = ...\n" .. code, chunk_name, {} )( table_unpack( values, 1, count ) )
+end
+
+--- Creates `message_type.new` (a new message with initial values) and `message_type.read_fields`
+--- (reads the fields until the end of the current message) as Lua code compiled for the type,
+--- with constant field names and the tag dispatch inlined.
+---
+---@param message_type dreamwork.std.protobuf.Type
+local function generate_decoder( message_type )
+    local fields = message_type.fields
+    local upvalue, upvalue_values = create_upvalues()
+
+    local read_tag_name = upvalue( read_tag )
+    local read_field_name = upvalue( read_field )
+    local by_number_name = upvalue( message_type.by_number )
+
+    ---@type string[]
+    local entries = {}
+
+    ---@type integer[]
+    local tags = {}
+
+    ---@type table<integer, string>
+    local branches = {}
+
+    for index = 1, message_type.field_count, 1 do
+        local field = fields[ index ]
+        local key = string_format( "%q", field.name )
+        local kind = field.reset_kind
+
+        if kind == RESET_VALUE then
+            entries[ #entries + 1 ] = "[" .. key .. "] = " .. (lua_literal( field.reset_value ) or upvalue( field.reset_value, true ))
+        elseif kind == RESET_TABLE then
+            entries[ #entries + 1 ] = "[" .. key .. "] = {}"
+        elseif kind == RESET_INT64 then
+            entries[ #entries + 1 ] = "[" .. key .. "] = { 0, 0 }"
+        end
+
+        -- maps and nullable lists are read by their field functions
+        if #upvalue_values < MAX_UPVALUES and not field.is_map and not (field.is_repeated and field.is_nullable) then
+            local clear = ""
+
+            local siblings = field.siblings
+            if siblings ~= nil then
+                for sibling_index = 1, #siblings, 1 do
+                    clear = clear .. string_format( "t[%q] = nil ", siblings[ sibling_index ] )
+                end
+            end
+
+            local list = "local l = t[" .. key .. "] if l == nil then l = {} t[" .. key .. "] = l end "
+
+            local value_read = field.value_read
+
+            ---@type string
+            local value
+
+            if value_read == nil then
+                local field_type = field.type
+                ---@cast field_type dreamwork.std.protobuf.Type
+
+                local type_name, decode_message_name = upvalue( field_type ), upvalue( decode_message )
+
+                if field_type.special == nil then
+                    -- classes can be bound after the type is compiled
+                    value = string_format( "local s = %s() local m local new = %s.new_message if new == nil or %s.create ~= nil then m = %s( %s ) else m = new() %s.read_fields( m ) end %s( s ) ",
+                        upvalue( enter ), type_name, type_name, decode_message_name, type_name, type_name, upvalue( leave ) )
+                else
+                    value = string_format( "local s = %s() local m = %s( %s ) %s( s ) ", upvalue( enter ), decode_message_name, type_name, upvalue( leave ) )
+                end
+            else
+                value = "local m = " .. upvalue( value_read ) .. "() "
+            end
+
+            local tag = field.number * 8 + field.wire
+            tags[ #tags + 1 ] = tag
+
+            if field.is_repeated then
+                branches[ tag ] = value .. list .. "l[ #l + 1 ] = m"
+
+                if field.packable then
+                    local packed_tag = field.number * 8 + WIRE_LEN
+                    tags[ #tags + 1 ] = packed_tag
+
+                    branches[ packed_tag ] = string_format( "%slocal e = %s() local n = #l ::packed:: if %s( e ) then n = n + 1 l[ n ] = %s() goto packed end",
+                        list, upvalue( packed_end ), upvalue( packed_more ), upvalue( value_read ) )
+                end
+            else
+                branches[ tag ] = value .. clear .. "t[" .. key .. "] = m"
+            end
+        end
+    end
+
+    table_sort( tags )
+
+    ---@type string[]
+    local lines = {}
+
+    ---@param first integer
+    ---@param last integer
+    ---@param indent string
+    local function dispatch( first, last, indent )
+        if last - first > 5 then
+            -- binary split, wide messages don't compare every tag
+            local middle = math_floor( (first + last) / 2 )
+
+            lines[ #lines + 1 ] = string_format( "%sif tag < %d then", indent, tags[ middle ] )
+
+            dispatch( first, middle - 1, indent .. "    " )
+            lines[ #lines + 1 ] = indent .. "else"
+
+            dispatch( middle, last, indent .. "    " )
+            lines[ #lines + 1 ] = indent .. "end"
+            return
+        end
+
+        for index = first, last, 1 do
+            local tag = tags[ index ]
+            lines[ #lines + 1 ] = string_format( "%s%s tag == %d then %s", indent, index == first and "if" or "elseif", tag, branches[ tag ] )
+        end
+
+        lines[ #lines + 1 ] = string_format( "%s%s %s( %s, tag, t )", indent, first > last and "do" or "else", read_field_name, by_number_name )
+        lines[ #lines + 1 ] = indent .. "end"
+    end
+
+    dispatch( 1, #tags, "        " )
+
+    local code = string_format( [[
+return function()
+    return { %s }
+end, function( t )
+    ::fields::
+    local tag = %s()
+    if tag == 0 then
+        return
+    end
+%s
+    goto fields
+end]], table_concat( entries, ", " ), read_tag_name, table_concat( lines, "\n" ) )
+
+    local new, read_fields = compile_generated( code, upvalue_values, "=protobuf(" .. message_type.name .. ").decode" )
+    message_type.new_message = new
+    message_type.read_fields = read_fields
+end
+
+--- Creates `message_type.write_fields` (writes the fields of the value in field number order)
+--- as Lua code compiled for the type, with constant field names and tags.
+---
+---@param message_type dreamwork.std.protobuf.Type
+local function generate_encoder( message_type )
+    local fields = message_type.fields
+    local upvalue, upvalue_values = create_upvalues()
+
+    local put_name = upvalue( put_varint32 )
+    local fields_name = upvalue( fields )
+
+    ---@type string[]
+    local lines = {}
+
+    for index = 1, message_type.field_count, 1 do
+        local field = fields[ index ]
+        local value_write = field.value_write
+        local tag = string_format( "%d", field.number * 8 + field.wire )
+
+        -- the field function, through the field list so it costs no upvalue
+        local field_encode = string_format( "%s[ %d ].encode", fields_name, index )
+
+        local condition = ""
+
+        ---@type string
+        local body
+
+        if #upvalue_values >= MAX_UPVALUES or field.is_map or field.is_nullable then
+            body = field_encode .. "( v )"
+        elseif value_write == nil then
+            local field_type = field.type
+            ---@cast field_type dreamwork.std.protobuf.Type
+
+            local type_name, encode_body_name = upvalue( field_type ), upvalue( encode_body )
+            local begin_name, end_name = upvalue( begin_length ), upvalue( end_length )
+
+            ---@type string
+            local nested
+
+            if field_type.special == nil then
+                -- plain tables are written directly, objects and values with `__toProto` go through `encode_body`
+                nested = string_format( "local s, b = %s() local w = %s.write_fields if w ~= nil and %s( x ) == \"table\" and x.__toProto == nil then w( x ) else %s( %s, x ) end %s( s, b )",
+                    begin_name, type_name, upvalue( raw_type ), encode_body_name, type_name, end_name )
+            else
+                nested = string_format( "local s, b = %s() %s( %s, x ) %s( s, b )", begin_name, encode_body_name, type_name, end_name )
+            end
+
+            if field.is_repeated then
+                -- the field function throws the error of `nil` elements
+                body = string_format( "for i = 1, v.n or #v, 1 do local x = v[ i ] if x == nil then %s( v ) end %s( %s ) %s end",
+                    field_encode, put_name, tag, nested )
+            else
+                body = string_format( "local x = v %s( %s ) %s", put_name, tag, nested )
+            end
+        elseif field.is_repeated then
+            local write_name = upvalue( value_write )
+
+            if field.is_packed then
+                body = string_format( "local c = #v if c ~= 0 then %s( %d ) local s, b = %s() for i = 1, c, 1 do %s( v[ i ] ) end %s( s, b ) end",
+                    put_name, field.number * 8 + WIRE_LEN, upvalue( begin_length ), write_name, upvalue( end_length ) )
+            else
+                body = string_format( "for i = 1, #v, 1 do %s( %s ) %s( v[ i ] ) end", put_name, tag, write_name )
+            end
+        else
+            if not field.has_presence then
+                -- proto3 fields without presence skip their defaults
+                if field.is_64 then
+                    condition = " and not " .. upvalue( is_zero64 ) .. "( v )"
+                else
+                    local default = field.default
+                    condition = " and v ~= " .. (lua_literal( default ) or upvalue( default, true ))
+                end
+            end
+
+            body = string_format( "%s( %s ) %s( v )", put_name, tag, upvalue( value_write ) )
+        end
+
+        lines[ index ] = string_format( "    do local v = value[ %q ] if v ~= nil%s then %s end end", field.name, condition, body )
+    end
+
+    message_type.write_fields = compile_generated( "return function( value )\n" .. table_concat( lines, "\n" ) .. "\nend", upvalue_values, "=protobuf(" .. message_type.name .. ").encode" )
+end
+
+--- Generates the decode and encode functions of the compiled type.
+---
+---@param message_type dreamwork.std.protobuf.Type
+function generate_codec( message_type )
+    generate_decoder( message_type )
+    generate_encoder( message_type )
 end
 
 ---@param message_type dreamwork.std.protobuf.Type
@@ -1453,10 +2254,8 @@ end
 local function decode_special( message_type )
     local special = message_type.special
 
-    ---@type table
-    local temporary = {}
-    reset_fields( message_type, temporary, true )
-    decode_fields( message_type, temporary )
+    local temporary = message_type.new_message()
+    message_type.read_fields( temporary )
 
     if special == "unwrap" then
         ---@diagnostic disable-next-line: need-check-nil
@@ -1503,10 +2302,8 @@ function decode_message( message_type )
             return decode_special( message_type )
         end
 
-        ---@type table
-        local message = {}
-        reset_fields( message_type, message, true )
-        decode_fields( message_type, message )
+        local message = message_type.new_message()
+        message_type.read_fields( message )
         return message
     end
 
@@ -1515,7 +2312,7 @@ function decode_message( message_type )
     local from_proto = message_type.from_proto
     if from_proto == nil then
         reset_fields( message_type, obj, true )
-        decode_fields( message_type, obj )
+        message_type.read_fields( obj )
         return obj
     end
 
@@ -1523,9 +2320,8 @@ function decode_message( message_type )
     if message_type.special ~= nil then
         value = decode_special( message_type )
     else
-        value = {}
-        reset_fields( message_type, value, true )
-        decode_fields( message_type, value )
+        value = message_type.new_message()
+        message_type.read_fields( value )
     end
 
     from_proto( obj, value )
@@ -1607,16 +2403,7 @@ function encode_body( message_type, value )
         return
     end
 
-    local fields = message_type.fields
-
-    for index = 1, message_type.field_count, 1 do
-        local field = fields[ index ]
-
-        local field_value = value[ field.name ]
-        if field_value ~= nil then
-            field.encode( field_value )
-        end
-    end
+    message_type.write_fields( value )
 end
 
 -- Registration
@@ -2001,20 +2788,25 @@ local function type_of( value )
     return nil
 end
 
---- Encodes the value with the encoder state saved, so hooks can encode too.
----
 ---@param message_type dreamwork.std.protobuf.Type
 ---@param value any
 ---@return string
-local function encode( message_type, value )
-    local saved_parts, saved_count, saved_size = parts, part_count, size
-    parts, part_count, size = {}, 0, 0
-
+local function encode_result( message_type, value )
     encode_body( message_type, value )
-    local result = table_concat( parts, "", 1, part_count )
+    return encoder_result()
+end
 
-    parts, part_count, size = saved_parts, saved_count, saved_size
-    return result
+--- Encodes the value in a new encoder state, the outer state is restored after errors too, so hooks can encode.
+---
+---@param message_type dreamwork.std.protobuf.Type
+---@param value any
+---@return boolean success
+---@return string result The encoded message or the error.
+local function encode( message_type, value )
+    encoder_open()
+    local success, result = pcall( encode_result, message_type, value )
+    encoder_close()
+    return success, result
 end
 
 --- Decodes the message from the whole string with the decoder state saved.
@@ -2060,15 +2852,14 @@ local function decode( message_type, str, target )
             end
 
             reset_fields( message_type, target, false )
-            decode_fields( message_type, target )
+            message_type.read_fields( target )
         else
             local value
             if message_type.special ~= nil then
                 value = decode_special( message_type )
             else
-                value = {}
-                reset_fields( message_type, value, true )
-                decode_fields( message_type, value )
+                value = message_type.new_message()
+                message_type.read_fields( value )
             end
 
             from_proto( target, value )
@@ -2093,10 +2884,8 @@ end
 ---@return string data The encoded message.
 ---@nodiscard
 function Type:encode( value )
-    local success, result = pcall( encode, self, value )
+    local success, result = encode( self, value )
     if not success then
-        -- the encoder state is lost on errors, start over with new parts
-        parts, part_count, size = {}, 0, 0
         error( result, 2 )
     end
 
@@ -2473,9 +3262,8 @@ end
 function BinaryWriter:writeProto( value, proto_type )
     proto_type = writer_type( value, proto_type )
 
-    local success, result = pcall( encode, proto_type, value )
+    local success, result = encode( proto_type, value )
     if not success then
-        parts, part_count, size = {}, 0, 0
         error( result, 2 )
     end
 

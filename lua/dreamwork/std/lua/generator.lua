@@ -27,6 +27,7 @@ local lexer = lua.lexer
 local lexer_isIdentifier = lexer.isIdentifier
 local lexer_countNewlines = lexer.countNewlines
 
+
 --- [SHARED AND MENU]
 ---
 --- Lua code generator, turns AST from `std.lua.parser` ( or a hand-made one ) back into Lua code.
@@ -904,7 +905,7 @@ function generator.generate( node, options )
         end
     } )
 
-    buffer, buffer_size = {}, 0
+    -- buffer, buffer_size = {}, 0
     last_byte, last_number = 0, false
     depth, current_line = 0, 1
 
