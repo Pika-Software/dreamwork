@@ -1,3 +1,5 @@
+local dreamwork_Logger = dreamwork.Logger
+
 local dreamwork_exceptions = dreamwork.exceptions
 local exceptions_call = dreamwork_exceptions.call
 
@@ -36,6 +38,7 @@ local raw_type = raw.type
 local raw_index = raw.index
 local raw_pairs = raw.pairs
 local raw_tostring = raw.tostring
+local raw_tonumber = raw.tonumber
 
 local string = std.string
 local string_format = string.format
@@ -48,8 +51,14 @@ local table_concat = table.concat
 
 local type = std.type
 local error = std.error
+local pcall = std.pcall
 
 local Emitter = std.Emitter
+local futures = std.futures
+local setTimeout = std.setTimeout
+
+local json = std.json
+local json_deserialize = json.deserialize
 
 local base64_encode = std.base64.encode
 local ValueError = std.ValueError
@@ -1050,5 +1059,144 @@ end
 ---
 ---@class dreamwork.std.WebClientClass : dreamwork.std.WebClient, dreamwork.std.Class
 ---@field __base dreamwork.std.WebClient
+---@field features dreamwork.std.WebClient.Features | nil The browser engine and its WebAssembly features (Awesomium, stock CEF or GModPatchTool CEF), probed in a hidden client on the first rendered frame; `nil` until then, or if the probe failed.
 ---@overload fun( width: integer?, height: integer? ): dreamwork.std.WebClient
 std.WebClient = class.create( WebClient )
+
+
+--- `WebAssembly.validate` probe modules, one per feature (`dw-tests/scripts/wasm_probes`).
+local WASM_PROBES = [[{
+    sign_ext:'0061736d010000000105016000017f030201000a070105004100c00b',
+    saturating_float_to_int:'0061736d010000000105016000017f030201000a0b0109004300000000fc000b',
+    mutable_globals:'0061736d0100000002080101610162037f01',
+    multi_value:'0061736d010000000106016000027f7f030201000a08010600410041000b',
+    bulk_memory:'0061736d010000000104016000000302010005030100010a0e010c00410041004100fc0a00000b',
+    reference_types:'0061736d010000000105016000016f030201000a06010400d06f0b',
+    simd:'0061736d010000000105016000017b030201000a0a0108004100fd0ffd620b',
+    relaxed_simd:'0061736d010000000105016000017b030201000a0f010d004100fd0f4100fd0ffd80020b',
+    exceptions:'0061736d01000000010401600000030201000d030100000a09010700064007000b0b',
+    exnref:'0061736d0100000001080260000060000169030201010d030100000a0f010d0002691f40010100000b000b0b',
+    tail_calls:'0061736d01000000010401600000030201000a0601040012000b',
+    threads:'0061736d01000000010401600000030201000504010301010a0b0109004100fe1002001a0b',
+    extended_const:'0061736d010000000609017f00410141026a0b',
+    memory64:'0061736d010000000503010401',
+    gc:'0061736d010000000105015f017800',
+}]]
+
+--- Reports the browser engine and its WebAssembly features through the `"message"` bridge.
+---
+--- ES5 only: Awesomium runs it too.
+local FEATURES_JS = "(function(){" ..
+    "var r={ua:navigator.userAgent,h264:false,wasm:false};" ..
+
+    -- GModPatchTool detection: its CEF builds ship proprietary codecs (H.264), the stock one does not
+    [[try{r.h264=document.createElement('video').canPlayType('video/mp4; codecs=\"avc1.42E01E, mp4a.40.2\"')==='probably'}catch(e){}
+    if(typeof WebAssembly==='object'){]] ..
+    "var P=" .. WASM_PROBES .. ",w={};" ..
+    [[for(var k in P){var h=P[k],b=new Uint8Array(h.length/2);for(var i=0;i<b.length;i++)b[i]=parseInt(h.substr(i*2,2),16);
+    try{w[k]=WebAssembly.validate(b)}catch(e){w[k]=false}}]] ..
+
+    -- shared memory validates without cross-origin isolation, but cannot be created then
+    [[w.threads=w.threads&&typeof SharedArrayBuffer==='function';
+    try{new WebAssembly.Global({value:'i64'},BigInt(0));w.bigint=true}catch(e){w.bigint=false}
+    w.jspi=typeof WebAssembly.Suspending==='function';
+    r.wasm=w
+    }
+    dreamwork.message('features',JSON.stringify(r))
+    })()]]
+
+--- Seconds to wait for the features probe page.
+local FEATURES_TIMEOUT = 15
+
+---@alias dreamwork.std.WebClient.Engine
+---| "chromium" # CEF: the stock Chromium 86 build (2020) or a newer GModPatchTool build (`patched`).
+---| "awesomium" # Awesomium (WebKit, 2013): deprecated, no WebAssembly.
+
+--- WebAssembly features of a browser engine, `true` if the engine validates (or supports) them.
+---
+--- The names match `WebAssembly.features.native` where both backends have the feature.
+---
+---@class dreamwork.std.WebClient.WebAssemblyFeatures
+---@field sign_ext boolean Sign-extension operators.
+---@field saturating_float_to_int boolean Non-trapping float-to-int conversions.
+---@field mutable_globals boolean Import / export of mutable globals.
+---@field multi_value boolean Multiple results and block parameters.
+---@field bulk_memory boolean Bulk memory operations (`memory.copy`, `memory.fill`, ...).
+---@field reference_types boolean `externref`, `funcref` values and multiple tables.
+---@field simd boolean Fixed-width SIMD128.
+---@field relaxed_simd boolean Relaxed SIMD.
+---@field exceptions boolean Legacy exception handling (`try` / `catch`, what `-fwasm-exceptions` emits).
+---@field exnref boolean Exception handling with `exnref` (`try_table`).
+---@field tail_calls boolean Tail calls (`return_call`).
+---@field threads boolean Shared memory and atomics, `SharedArrayBuffer` included.
+---@field extended_const boolean Extended constant expressions.
+---@field memory64 boolean 64-bit memory indexes.
+---@field gc boolean Garbage collected structs and arrays.
+---@field bigint boolean JavaScript `BigInt` ↔ `i64` integration.
+---@field jspi boolean JavaScript Promise Integration (`WebAssembly.Suspending`).
+
+--- The browser engine behind `WebClient` and what it supports.
+---
+---@class dreamwork.std.WebClient.Features
+---@field engine dreamwork.std.WebClient.Engine The browser engine.
+---@field version integer | nil The Chromium major version, `nil` on Awesomium.
+---@field patched boolean `true` if the CEF build comes from GModPatchTool (solsticegamestudios), detected by its H.264 support.
+---@field user_agent string The `navigator.userAgent` string.
+---@field webassembly dreamwork.std.WebClient.WebAssemblyFeatures | nil The WebAssembly features, `nil` if the engine has no WebAssembly.
+
+---@param payload string
+---@return dreamwork.std.WebClient.Features
+local function parse_features( payload )
+    local report = json_deserialize( payload )
+
+    local user_agent = report.ua
+    ---@cast user_agent string
+
+    local webassembly = report.wasm
+
+    local version = string_match( user_agent, "Chrome/(%d+)" )
+    local is_chromium = version ~= nil and string_match( user_agent, "Awesomium" ) == nil
+
+    return {
+        engine = is_chromium and "chromium" or "awesomium",
+        version = is_chromium and raw_tonumber( version, 10 ) or nil,
+        patched = is_chromium and report.h264 == true,
+        user_agent = user_agent,
+        webassembly = webassembly ~= false and webassembly or nil
+    }
+end
+
+local WebClientClass = std.WebClient
+
+-- probed on the first rendered frame, like GModPatchTool's own detection (`PreRender`): the menu has no `Tick`
+futures.run( function()
+    futures.frame()
+
+    local client = WebClientClass()
+
+    client:attach( "message", function( _, channel, payload )
+        if channel == "features" and not client:isClosed() then
+            local ok, result = pcall( parse_features, payload )
+            if ok then
+                WebClientClass.features = result
+            else
+                ---@diagnostic disable-next-line: cast-type-mismatch
+                ---@cast result string
+                dreamwork_Logger:error( "WebClient features probe failed: %s", result )
+            end
+
+            client:close()
+        end
+    end )
+
+    client.html = "<!DOCTYPE html><html><body></body></html>"
+    client:run( FEATURES_JS )
+
+    -- the timer keeps `client` alive until the probe answers
+    setTimeout( function()
+        if not client:isClosed() then
+            client:close()
+            dreamwork_Logger:warn( "WebClient features probe did not answer in %d seconds", FEATURES_TIMEOUT )
+        end
+    end, FEATURES_TIMEOUT )
+end )
