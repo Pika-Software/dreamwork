@@ -11,16 +11,17 @@ local exceptions_call = dreamwork.exceptions.call
 
 local detour = dreamwork.detour
 
+local has_filesystem = HolyLib ~= nil and filesystem ~= nil
+
 ---@type garrysmod.file
 local glua_file = dreamwork_engine.requireLibrary( "file" )
 
----@type holylib.filesystem | nil
-local filesystem = filesystem
-local has_filesystem = filesystem ~= nil
+---@type holylib.filesystem
+local filesystem = dreamwork_engine.requireLibrary( "filesystem" )
 
 dreamwork_Logger:info( "'%s' was loaded & connected as core file system driver.", has_filesystem and "holylib" or "garrysmod" )
 
-local driver = filesystem or glua_file
+local driver = has_filesystem and filesystem or glua_file
 
 local driver_Time = driver.Time
 local driver_Find = driver.Find
@@ -635,7 +636,7 @@ local mount_points = {
     [ "DATA" ] = {
         writable = not DATA_READ_ONLY,
         deletable = true,
-        -- https://wiki.facepunch.com/gmod/file.Write
+        -- https://wiki.facepunch.com/gmod/file.Write, HolyLib's `filesystem` writes any extension
         extensions = {
             txt = true,
             dat = true,
@@ -693,6 +694,10 @@ local mount_points = {
         deletable = false
     }
 }
+
+if has_filesystem then
+    mount_points[ "DATA" ].extensions = nil
+end
 
 ---@type table<string, boolean>
 local restricted_names = {
@@ -1200,6 +1205,35 @@ local function lookup( vfs_path )
     return node
 end
 
+--- Returns the deepest existing node on the path, a write creates the missing directories in its mount.
+---
+---@param vfs_path string
+---@return dreamwork.vfs.Node node
+---@return boolean is_complete `true` if the whole path exists.
+local function lookup_closest( vfs_path )
+    if vfs_path == "/" then
+        return root, true
+    end
+
+    local segments, segment_count = string_byteSplit( vfs_path, 0x2F --[[ / ]], 2 )
+    local node = root
+
+    for index = 1, segment_count, 1 do
+        if node_children[ node ] == nil then
+            return node, false
+        end
+
+        local next_node = child_get( node, segments[ index ] )
+        if next_node == nil then
+            return node, false
+        end
+
+        node = next_node
+    end
+
+    return node, true
+end
+
 function collect_upper( directory, directory_path, nodes, paths, count, memory )
     for name, child in raw_pairs( node_children[ directory ] ) do
         if node_is_mount_root( child ) then
@@ -1476,7 +1510,7 @@ end
 --- Returns where writes into the file, or into the directory, are stored.
 ---
 ---@param node dreamwork.vfs.Node
----@return dreamwork.vfs.Storage | nil storage `nil` if the file cannot be written, the extension is not allowed by its search path.
+---@return dreamwork.vfs.Storage | nil storage `nil` if the file cannot be written, the extension is not allowed by its search path ( `DATA` without HolyLib ).
 local function write_storage( node )
     if node_memory[ node ] then
         return "memory"
@@ -1526,9 +1560,35 @@ local function write_data( search_path, relative_path, data, append_mode )
     return true
 end
 
+--- Calls `file.AsyncWrite` or `file.AsyncAppend` and awaits the result.
+---
+---@param fn fun( relative_path: string, data: string, callback: gm_async_write.Callback ): garrysmod.file.AsyncStatus | gm_async_write.Callback
+---@param relative_path string
+---@param data string
+---@return garrysmod.file.AsyncStatus | nil status `nil` if the driver rejected the path.
+---@async
+local function await_data( fn, relative_path, data )
+    local f = Future()
+
+    local status = fn( relative_path, data, function( _, write_status )
+        if f:isPending() then
+            f:setResult( write_status )
+        end
+    end )
+
+    -- async_write's `AsyncAppend` returns the last argument instead of the status, rejected paths are never called back
+    if raw_type( status ) == "number" and status < 0 and f:isPending() then
+        return nil
+    end
+
+    return f:await()
+end
+
 --- Writes the data into `DATA` with async_write or gm_asyncio from a coroutine, synchronously otherwise.
 ---
---- Other search paths and paths rejected by the driver are written synchronously, async_write allows fewer extensions than `DATA`.
+--- Both drivers reject extensions outside of the `file.Write` whitelist, with HolyLib such files are written
+--- into the storage directory and renamed, without it and for appends they are written synchronously.
+--- Other search paths are written synchronously.
 ---
 --- The menu ignores `sync`, it can only write asynchronously.
 ---
@@ -1544,20 +1604,33 @@ local function write_data_async( search_path, relative_path, data, append_mode, 
         return write_data( search_path, relative_path, data, append_mode )
     end
 
-    local f = Future()
+    local status = await_data( append_mode and file_AsyncAppend or file_AsyncWrite, relative_path, data )
+    if status ~= nil then
+        return status == 0
+    end
 
-    local status = (append_mode and file_AsyncAppend or file_AsyncWrite)( relative_path, data, function( _, write_status )
-        if f:isPending() then
-            f:setResult( write_status )
-        end
-    end )
-
-    -- async_write's `AsyncAppend` returns the last argument instead of the status, rejected paths are never called back
-    if raw_type( status ) == "number" and status < 0 and f:isPending() then
+    if append_mode or not has_filesystem then
         return write_data( "DATA", relative_path, data, append_mode )
     end
 
-    return f:await() == 0
+    local storage_path = storage_allocate()
+
+    if await_data( file_AsyncWrite, storage_path, data ) == 0 then
+        if driver_Rename( storage_path, relative_path, "DATA" ) then
+            return true
+        end
+
+        -- renaming over an existing file fails on Windows
+        driver_Delete( relative_path, "DATA" )
+
+        if driver_Rename( storage_path, relative_path, "DATA" ) then
+            return true
+        end
+    end
+
+    driver_Delete( storage_path, "DATA" )
+
+    return write_data( "DATA", relative_path, data, false )
 end
 
 --- Reads the whole file asynchronously where possible from a coroutine, synchronously otherwise.
@@ -3972,6 +4045,8 @@ end
 --- Writes synchronously where neither async_write nor gm_asyncio is installed or the file is outside of `DATA`,
 --- kept in memory where the search path is read-only or there is none.
 ---
+--- Without HolyLib files in `DATA` can only have the extensions allowed by [file.Write](https://wiki.facepunch.com/gmod/file.Write).
+---
 --- The menu writes files only with gm_asyncio from a coroutine ( `sync` is ignored ), it raises an error otherwise.
 ---
 ---@param file_path string The path to the file.
@@ -3994,6 +4069,8 @@ end
 ---
 --- Appends synchronously where neither async_write nor gm_asyncio is installed or the file is outside of `DATA`,
 --- kept in memory where the search path is read-only or there is none.
+---
+--- Without HolyLib files in `DATA` can only have the extensions allowed by [file.Write](https://wiki.facepunch.com/gmod/file.Write).
 ---
 --- The menu writes files only with gm_asyncio from a coroutine ( `sync` is ignored ), it raises an error otherwise.
 ---
@@ -4395,32 +4472,87 @@ end
 ---
 --- Checks if a file can be written, or files and directories can be created inside of a directory.
 ---
+--- A missing path is checked as a new file: its name, its extension and the closest existing directory,
+--- the missing directories are created in its search path.
+---
 --- Writes into read-only search paths and intermediate directories go to memory, see `vfs`,
 --- pass `"mount"` as the storage to check that writes reach the search path.
 ---
 --- ```lua
 --- dreamwork.vfs.isWritable( "/garrysmod/data" ) -- true, "mount"
 --- dreamwork.vfs.isWritable( "/game/lua", "mount" ) -- false, "memory"
+--- dreamwork.vfs.isWritable( "/garrysmod/data/my_addon/init.lua" ) -- true, "mount" with HolyLib, false otherwise
 --- ```
 ---
 ---@param path_to string The path to the file or directory.
 ---@param storage dreamwork.vfs.Storage? The storage writes must go to, `nil` accepts any.
 ---@param stack_level integer? The stack level of the caller, `1` (default) is the function calling this one, relative paths are resolved against its file.
----@return boolean is_writable `true` if writing is allowed and goes to the storage, `false` otherwise or if the path does not exist.
----@return dreamwork.vfs.Storage | nil write_storage Where writes go, `nil` if the path does not exist or the file cannot be written.
+---@return boolean is_writable `true` if writing is allowed and goes to the storage, `false` otherwise.
+---@return dreamwork.vfs.Storage | nil write_storage Where writes go, `nil` if the file cannot be written.
 ---@nodiscard
 function vfs.isWritable( path_to, storage, stack_level )
-    local node = lookup( path_resolve( path_to, (stack_level or 1) + 1 ) )
-    if node == nil then
-        return false, nil
+    local vfs_path = path_resolve( path_to, (stack_level or 1) + 1 )
+
+    local node, is_complete = lookup_closest( vfs_path )
+
+    ---@type dreamwork.vfs.Storage | nil
+    local write_to
+
+    if is_complete then
+        write_to = write_storage( node )
+    elseif node_children[ node ] ~= nil then
+        local _, name = path_split( vfs_path, false )
+
+        if check_name( name ) ~= nil then
+            return false, nil
+        end
+
+        local mount = node_mounts[ node ]
+        if node_memory[ node ] or mount == nil or not mount.writable then
+            write_to = "memory"
+        elseif is_allowed_extension( mount, name ) then
+            write_to = "mount"
+        end
     end
 
-    local write_to = write_storage( node )
     if write_to == nil then
         return false, nil
     end
 
     return storage == nil or storage == write_to, write_to
+end
+
+--- [SHARED AND MENU]
+---
+--- Checks if the search path of the directory allows files with the extension.
+---
+--- Only `DATA` without HolyLib restricts extensions, to the ones allowed by [file.Write](https://wiki.facepunch.com/gmod/file.Write).
+--- A missing directory is checked against the closest existing one, see `vfs.isWritable` to check the whole write.
+---
+--- ```lua
+--- dreamwork.vfs.isAllowedExtension( "/garrysmod/data", "txt" ) -- true
+--- dreamwork.vfs.isAllowedExtension( "/garrysmod/data", "lua" ) -- true with HolyLib, false otherwise
+--- dreamwork.vfs.isAllowedExtension( "/game/lua", "lua" ) -- true, written into memory
+--- ```
+---
+---@param directory_path string The path to the directory.
+---@param extension string The extension without the dot, `""` for files without one.
+---@param stack_level integer? The stack level of the caller, `1` (default) is the function calling this one, relative paths are resolved against its file.
+---@return boolean is_allowed `true` if the extension is allowed, `false` otherwise or if the path is a file.
+---@nodiscard
+function vfs.isAllowedExtension( directory_path, extension, stack_level )
+    local node = lookup_closest( path_resolve( directory_path, (stack_level or 1) + 1 ) )
+    if node_children[ node ] == nil then
+        return false
+    end
+
+    local mount = node_mounts[ node ]
+    if node_memory[ node ] or mount == nil or not mount.writable then
+        return true
+    end
+
+    local extensions = mount.extensions
+    return extensions == nil or extensions[ string_lower( extension ) ] == true
 end
 
 --- [SHARED AND MENU]
