@@ -2,13 +2,28 @@
 
 --- [SHARED AND MENU]
 ---
---- Puts the current coroutine to sleep until the next engine tick ( a frame in the menu ).
+--- Puts the current coroutine to sleep for `count` engine ticks.
+---
+--- The coroutine is resumed in the `Tick` engine event, after `game.tick_count` is updated.
+---
+--- The menu imitates `Tick` once per frame while `game.tick_count` keeps counting engine ticks,
+--- so there it resumes on the first frame after `count` engine ticks passed, use `futures.frame` to count frames.
 ---
 --- `futures.sleep( 0 )` is not a replacement: timers queued from a timer callback
 --- ( every `setTimeout` wakeup ) run in the same frame.
 ---
 ---@async
-function futures.tick() end
+futures.tick = nil
+
+--- [CLIENT AND MENU]
+---
+--- Puts the current coroutine to sleep for `count` rendered frames.
+---
+--- The coroutine is resumed in the `PreRender` engine event ( `DrawOverlay` in the menu ),
+--- after `game.frame_count` is updated.
+---
+---@async
+futures.frame = nil
 
 --- [SHARED AND MENU]
 ---

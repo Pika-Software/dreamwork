@@ -296,5 +296,42 @@ function __WebClient:await(event) end
 ---
 ---@class WebClientClass : WebClient, Class
 ---@field __base WebClient
+---@field features WebClient.Features | nil The browser engine and its WebAssembly features (Awesomium, stock CEF or GModPatchTool CEF), probed in a hidden client on the first rendered frame; `nil` until then, or if the probe failed.
 ---@overload fun( width: integer?, height: integer? ): WebClient
 WebClient = {}
+
+---@alias WebClient.Engine
+---| "chromium" # CEF: the stock Chromium 86 build (2020) or a newer GModPatchTool build (`patched`).
+---| "awesomium" # Awesomium (WebKit, 2013): deprecated, no WebAssembly.
+
+--- WebAssembly features of a browser engine, `true` if the engine validates (or supports) them.
+---
+--- The names match `WebAssembly.features.native` where both backends have the feature.
+---
+---@class WebClient.WebAssemblyFeatures
+---@field sign_ext boolean Sign-extension operators.
+---@field saturating_float_to_int boolean Non-trapping float-to-int conversions.
+---@field mutable_globals boolean Import / export of mutable globals.
+---@field multi_value boolean Multiple results and block parameters.
+---@field bulk_memory boolean Bulk memory operations (`memory.copy`, `memory.fill`, ...).
+---@field reference_types boolean `externref`, `funcref` values and multiple tables.
+---@field simd boolean Fixed-width SIMD128.
+---@field relaxed_simd boolean Relaxed SIMD.
+---@field exceptions boolean Legacy exception handling (`try` / `catch`, what `-fwasm-exceptions` emits).
+---@field exnref boolean Exception handling with `exnref` (`try_table`).
+---@field tail_calls boolean Tail calls (`return_call`).
+---@field threads boolean Shared memory and atomics, `SharedArrayBuffer` included.
+---@field extended_const boolean Extended constant expressions.
+---@field memory64 boolean 64-bit memory indexes.
+---@field gc boolean Garbage collected structs and arrays.
+---@field bigint boolean JavaScript `BigInt` ↔ `i64` integration.
+---@field jspi boolean JavaScript Promise Integration (`WebAssembly.Suspending`).
+
+--- The browser engine behind `WebClient` and what it supports.
+---
+---@class WebClient.Features
+---@field engine WebClient.Engine The browser engine.
+---@field version integer | nil The Chromium major version, `nil` on Awesomium.
+---@field patched boolean `true` if the CEF build comes from GModPatchTool (solsticegamestudios), detected by its H.264 support.
+---@field user_agent string The `navigator.userAgent` string.
+---@field webassembly WebClient.WebAssemblyFeatures | nil The WebAssembly features, `nil` if the engine has no WebAssembly.
