@@ -1103,7 +1103,7 @@ local FEATURES_JS = "(function(){" ..
     r.wasm=w
     }
     dreamwork.message('features',JSON.stringify(r))
-    })()]]
+})()]]
 
 --- Seconds to wait for the features probe page.
 local FEATURES_TIMEOUT = 15
