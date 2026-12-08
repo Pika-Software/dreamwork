@@ -16,8 +16,10 @@
             "version": "LuaJIT",
             "special": {
               "dreamwork.load": "dofile",
+              "std.raw.error": "error",
               "std.errorf": "error",
               "std.error": "error",
+              "raw_error": "error",
               "raw.type": "type",
             },
             "builtin": {

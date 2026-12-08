@@ -3278,7 +3278,7 @@ do
 
 end
 
-dreamwork_load( "modules/transport.lua", false, LUA_MENU )
+dreamwork_load( "modules/transport/init.lua", false, LUA_MENU )
 
 dreamwork_load( "modules/loader/init.lua" )
 dreamwork_load( "modules/loading.lua", false, not LUA_CLIENT )
