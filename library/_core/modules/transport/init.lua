@@ -23,8 +23,8 @@ local __FileChannel = {}
 ---@overload fun( name: string ): FileChannel
 FileChannel = {}
 
----@param name string The name of the channel.
----@return FileChannel | nil object The existing channel with this name.
+---@param name string
+---@return FileChannel | nil object
 ---@protected
 function FileChannel:__new(name) end
 
@@ -59,45 +59,3 @@ function __FileChannel:getFiles() end
 ---@return boolean is_ready
 ---@nodiscard
 function __FileChannel:isReady() end
-
----@param name string The name of the channel, unique on the server, the same on the clients.
----@protected
-function __FileChannel:__init(name) end
-
---- [SERVER]
----
---- Adds the file, a file with the same name is replaced, the same content again changes nothing.
----
---- Does nothing once the package that made the channel unloaded.
----
----@param name string The name of the file, must not contain `\0`.
----@param content string The content of the file.
-function __FileChannel:addFile(name, content) end
-
---- [SERVER]
----
---- Removes the file.
----
----@param name string The name of the file.
----@return boolean removed `true` if the file existed, `false` once the package that made the channel unloaded.
-function __FileChannel:delFile(name) end
-
---- [SERVER]
----
---- Removes all files.
----
-function __FileChannel:clear() end
-
---- [SERVER]
----
---- Marks the files as ready or not, the clients receive only the files of ready channels
---- and keep the files they have while the channel is not ready.
----
---- Does nothing once the package that made the channel unloaded.
----
----@param ready boolean `true` when the files are ready.
-function __FileChannel:setReady(ready) end
-
----@param name string The name of the channel, the same as on the server.
----@protected
-function __FileChannel:__init(name) end

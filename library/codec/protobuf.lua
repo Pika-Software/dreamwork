@@ -75,6 +75,7 @@ protobuf = {}
 ---@field file string The name of the file that declares it. **Read-only.**
 ---@field values table<string, integer> The numbers of the values by their names. **Read-only.**
 ---@field names table<integer, string> The names of the values by their numbers, the first name for aliases. **Read-only.**
+---@field package codec protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
 local Enum = {}
 
 ---@return string
@@ -120,6 +121,9 @@ protobuf.Enum = EnumClass
 ---@field package unwrap_field protobuf.Field | nil
 ---@field package create ( fun(): any ) | nil
 ---@field package from_proto ( fun( obj: any, value: any ) ) | nil
+---@field package new_message ( fun(): table ) | nil Creates a message table with the initial values, set by `compile_type`.
+---@field package read_fields ( fun( target: any ) ) | nil Reads the fields until the end of the current message, set by `compile_type`.
+---@field package write_fields ( fun( value: any ) ) | nil Writes the fields of the value, set by `compile_type`.
 local Type = {}
 
 ---@return string
@@ -149,6 +153,16 @@ protobuf.Type = TypeClass
 ---@field reset_kind integer `RESET_*`
 ---@field type protobuf.Type | protobuf.Enum | string The resolved type, the entry type for `map` fields.
 ---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
+---@field is_map boolean | nil `true` for `map` fields.
+---@field is_nullable boolean | nil `true` for message fields of nullable types (`nil` is a value).
+---@field siblings string[] | nil The other members of the oneof, cleared when the field is read.
+---@field value_read ( fun(): any ) | nil Reads one value of a scalar or enum field.
+---@field value_write ( fun( value: any ) ) | nil Writes one value of a scalar or enum field.
+---@field tag string The tag bytes of one value.
+---@field is_packed boolean | nil `true` if the repeated scalar field is written packed.
+---@field has_presence boolean | nil `true` if the singular scalar field is written when it has the default value.
+---@field is_64 boolean | nil `true` for 64-bit scalar types.
+---@field default any The default value of the scalar type, not written without presence.
 
 --- [SHARED AND MENU]
 ---
