@@ -2675,17 +2675,16 @@ function protobuf.load( file_path )
     return result
 end
 
---- Returns the message type or the enum by its full name, the types of the package of the caller first.
+--- Returns the message type or the enum by its full name, the types of the owner first.
 ---
+---@param owner dreamwork.sandbox.Owner | nil
 ---@param name string
----@param stack_level integer The level of the caller of the public function, `1` is `find_object` itself.
 ---@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
-local function find_object( name, stack_level )
+local function find_owned( owner, name )
     if string_byte( name, 1 ) == 0x2E --[[ . ]] then
         name = string_sub( name, 2 )
     end
 
-    local owner = sandbox_owner( stack_level )
     if owner ~= nil then
         local scope = package_scopes[ owner ]
         if scope ~= nil then
@@ -2697,6 +2696,32 @@ local function find_object( name, stack_level )
     end
 
     return global_types[ name ]
+end
+
+--- Returns the message type by its full name as the owner sees it, `nil` for enums.
+---
+--- For `std` modules that look up types for the package that called them.
+---
+---@param owner dreamwork.sandbox.Owner | nil
+---@param name string
+---@return dreamwork.std.protobuf.Type | nil message_type
+function dreamwork.protobuf_findType( owner, name )
+    local object = find_owned( owner, name )
+    if is_type( object ) then
+        ---@cast object dreamwork.std.protobuf.Type
+        return object
+    end
+
+    return nil
+end
+
+--- Returns the message type or the enum by its full name, the types of the package of the caller first.
+---
+---@param name string
+---@param stack_level integer The level of the caller of the public function, `1` is `find_object` itself.
+---@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
+local function find_object( name, stack_level )
+    return find_owned( sandbox_owner( stack_level - 1 ), name )
 end
 
 --- [SHARED AND MENU]
@@ -2714,9 +2739,7 @@ end
 ---@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil object The type, `nil` if it was not found.
 ---@nodiscard
 function protobuf.find( name )
-    -- not a tail call, `find_object` looks up the package of the caller by the stack level
-    local object = find_object( name, 3 )
-    return object
+    return find_object( name, 2 )
 end
 
 --- [SHARED AND MENU]

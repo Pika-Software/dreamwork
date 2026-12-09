@@ -82,7 +82,6 @@
 -- end
 
 -- ---@type garrysmod.Physics
--- ---@diagnostic disable-next-line: assign-type-mismatch
 -- physics.object = setmetatable( {}, { __index = std.debug.findmetatable( "PhysObj" ) } )
 
 -- do

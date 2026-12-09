@@ -16,7 +16,6 @@ local sandbox_prefix = dreamwork_sandbox.prefix
 local engine_hook = dreamwork_engine.hook
 
 local Entity_IsValid = dreamwork_engine.Entity.IsValid
-local Player_GetInfoNum = dreamwork_engine.Player.GetInfoNum
 
 local engine_network = dreamwork_engine.network
 
@@ -55,9 +54,6 @@ local string_sub = string.sub
 local table = std.table
 local table_concat = table.concat
 local table_remove = table.remove
-
-local console = std.console
-local console_Variable = console.Variable
 
 local class = std.class
 
@@ -567,40 +563,17 @@ local peer_choked
 
 if LUA_SERVER then
 
-    ---@type dreamwork.std.console.Variable<integer>
-    local sv_maxrate = console_Variable.get( "sv_maxrate", "integer" )
-
-    ---@type dreamwork.std.console.Variable<integer>
-    local sv_minrate = console_Variable.get( "sv_minrate", "integer" )
+    ---@param peer dreamwork.std.Client
+    ---@return integer
+    function peer_rate( peer )
+        return peer.rate or default_rate
+    end
 
     -- HolyLib `gameserver` module, gives access to the net channels of the clients
     ---@diagnostic disable-next-line: undefined-global
     local glua_gameserver = gameserver
 
     if glua_gameserver == nil or glua_gameserver.GetClient == nil then
-
-        ---@param peer dreamwork.std.Client
-        ---@return integer
-        function peer_rate( peer )
-            local pl = client_toEntity( peer )
-            if pl == nil then
-                return default_rate
-            end
-
-            local rate = Player_GetInfoNum( pl, "rate", default_rate )
-
-            local max_rate = sv_maxrate.value
-            if max_rate > 0 and rate > max_rate then
-                rate = max_rate
-            end
-
-            local min_rate = sv_minrate.value
-            if rate < min_rate then
-                rate = min_rate
-            end
-
-            return rate
-        end
 
         function peer_latency()
             return nil
@@ -660,18 +633,6 @@ if LUA_SERVER then
         end
 
         ---@param peer dreamwork.std.Client
-        ---@return integer
-        function peer_rate( peer )
-            local entry = game_client( peer )
-            if entry == nil then
-                return default_rate
-            end
-
-            -- already limited by `sv_maxrate` and `sv_minrate`
-            return entry.client:GetRate()
-        end
-
-        ---@param peer dreamwork.std.Client
         ---@return number | nil
         function peer_latency( peer )
             local entry = game_client( peer )
@@ -709,12 +670,12 @@ if LUA_SERVER then
 
 else
 
-    ---@type dreamwork.std.console.Variable<integer>
-    local rate_variable = console_Variable.get( "rate", "integer" )
+    local Client_getLocal = std.Client.getLocal
 
     ---@return integer
     function peer_rate()
-        return rate_variable.value
+        local client = Client_getLocal()
+        return client and client.rate or default_rate
     end
 
     function peer_latency()

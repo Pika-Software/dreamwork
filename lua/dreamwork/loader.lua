@@ -22,14 +22,6 @@ if dreamwork == nil then
         Version = "0.1.0",
         License = "GPL-3.0",
         DevTeam = "Pika Software",
-        ---@diagnostic disable-next-line: missing-fields
-        engine = {},
-        ---@diagnostic disable-next-line: missing-fields
-        std = {
-            GAME_VERSION = VERSION or 0,
-            GAME_BRANCH = BRANCH or "unknown",
-            DEVELOPER = 1
-        },
     }
 
     dreamwork.Prefix = "dreamwork@" .. dreamwork.Version
@@ -48,7 +40,13 @@ end
 ---@field LUA_SERVER boolean `true` if code is running on the server, `false` otherwise.
 ---@field DEVELOPER integer A cached value of `developer` console variable.
 ---@field null dreamwork.std.null A sentinel symbol that represents an explicit "no value", compare it by identity.
-local std = dreamwork.std
+local std = dreamwork.std or {
+    GAME_VERSION = VERSION or 0,
+    GAME_BRANCH = BRANCH or "unknown",
+    DEVELOPER = 1
+}
+
+dreamwork.std = std
 std._G = std
 
 local LUA_MENU = MENU_DLL == true
@@ -1329,7 +1327,6 @@ do
             env = getfenv( 2 )
         end
 
-        ---@diagnostic disable-next-line: param-type-mismatch
         local fn, err_msg = compiler( lua_code, chunk_name or "=(loadstring)", handle_error, env )
         if raw_type( fn ) == "function" then
             ---@cast fn function

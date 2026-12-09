@@ -855,6 +855,7 @@ end
 ---@field Capabilities dreamwork.engine.websocket.Capabilities Features supported by the loaded backend. **Read-only.**
 ---@overload fun( url: string | dreamwork.std.URL, options: dreamwork.std.WebSocket.Options? ): dreamwork.std.WebSocket
 local WebSocketClass = class.create( WebSocket )
+std.WebSocket = WebSocketClass
+
 WebSocketClass.BackendName = engine_websocket.BackendName
 WebSocketClass.Capabilities = engine_websocket.Capabilities
-std.WebSocket = WebSocketClass

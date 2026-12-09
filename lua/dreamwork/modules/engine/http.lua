@@ -1,4 +1,5 @@
 ---@class dreamwork.engine
+---@field chttp_pump function | nil The original callback of the CHTTP timer.
 local dreamwork_engine = dreamwork.engine
 local engine_nextTick = dreamwork_engine.nextTick
 
@@ -67,7 +68,11 @@ elseif loadbinary( "chttp" ) then
     -- CHTTP does not recreate it), swap its fn for `debug.fempty`, and run the
     -- real pump on Tick (menu imitates Tick every frame) under exceptions_call.
     local CHTTP_TIMER = "__chttpThinkTimer"
-    local pump = engine_timer.getNativeCallback( CHTTP_TIMER )
+
+    -- kept in `dreamwork.engine`, which survives reloads: after the first load
+    -- the timer's callback is `debug.fempty`, not the pump
+    local pump = dreamwork_engine.chttp_pump or engine_timer.getNativeCallback( CHTTP_TIMER )
+    dreamwork_engine.chttp_pump = pump
 
     if pump ~= nil then
         glua_timer.Adjust( CHTTP_TIMER, 30, 0, debug_fempty )

@@ -61,6 +61,7 @@ local debug_fempty = debug.fempty
 
 local math = std.math
 local math_max = math.max
+local math_clamp = math.clamp
 
 local string = std.string
 local string_sub = string.sub
@@ -178,6 +179,7 @@ local public_fields = {
     port = true,
     name = true,
     is_bot = true,
+    rate = true,
     timeout = true,
     is_timing_out = true
 }
@@ -208,6 +210,7 @@ local computed_fields = {
 --- * `name` is updated with the `dreamwork.client.renamed` hook.
 --- * `steam_id` is `nil` for bots, it is set with the `dreamwork.client.identified` hook.
 --- * `ip` and `port` are only known on the server, `ip` is `0x7F000001` ( 127.0.0.1 ) without `port` for the listen server host.
+--- * `rate` is updated every second, on the client it is only known for the local client.
 ---
 --- The object stays readable after the client disconnects, but it is not returned by `get` anymore.
 ---
@@ -221,6 +224,7 @@ local computed_fields = {
 ---@field port integer | nil The port of the client, always `nil` on the client.
 ---@field name string | nil The name of the client, `nil` until it is known.
 ---@field is_bot boolean `true` if the client is a bot.
+---@field rate integer | nil The data rate of the client in bytes per second, its `rate` setting, on the server limited by `sv_minrate` and `sv_maxrate`. `nil` for bots, until the client has a player entity and for the other clients on the client.
 ---@field is_initialized boolean `true` if the player entity of the client is valid on the client and it can send and receive network messages. On the server a client is initialized by its first user command that is not forced, which the client sends after `InitPostEntity`. On the client the local client is initialized in `InitPostEntity`, the others once the server reports them.
 ---@field is_connected boolean `true` until the client disconnects.
 ---@field timeout number | nil The seconds since the last packet from the client, `nil` if it is not measured: bots, the listen server host, without HolyLib on the server and the other clients on the client.
@@ -754,6 +758,11 @@ local function ensure( user_id )
     return client, data
 end
 
+--- Returns the data rate of the client in bytes per second, `nil` if it is not known.
+---
+---@type fun( data: dreamwork.std.Client.Data ): integer | nil
+local measure_rate
+
 --- Moves the client to the stage, calls the hooks of all passed stages if the client is announced.
 ---
 ---@param client dreamwork.std.Client
@@ -762,6 +771,11 @@ end
 local function advance( client, data, stage )
     local previous_stage = data.stage
     if stage <= previous_stage then return end
+
+    -- known to the handlers of the stage, the polling would be up to a second late
+    if stage >= STAGE_SPAWNED then
+        data.rate = measure_rate( data )
+    end
 
     if not data.announced then
         data.stage = stage
@@ -1207,6 +1221,8 @@ if LUA_CLIENT or LUA_SERVER then
                     if data.steam_id == nil and not data.is_bot then
                         set_steam_id( client, data, parse_steam_id( Player_SteamID64( pl ) ) )
                     end
+
+                    data.rate = measure_rate( data )
                 end
             end
         end
@@ -1271,6 +1287,7 @@ local function restore( pl )
 
     data.stage = stage
     data.announced = true
+    data.rate = measure_rate( data )
 
     client_count = client_count + 1
     client_list[ client_count ] = client
@@ -1414,6 +1431,49 @@ if LUA_SERVER then
         end
     end
 
+    ---@class holylib.gameserver
+    local glua_gameserver = dreamwork_engine.requireLibrary( "gameserver" )
+
+    local gameserver_GetClientByUserID = glua_gameserver.GetClientByUserID
+
+    local Player_GetInfoNum = engine_Player.GetInfoNum or function( _, _, default ) return default end
+
+    ---@type dreamwork.std.console.Variable<integer>
+    local sv_maxrate = console.Variable.get( "sv_maxrate", "integer" )
+
+    ---@type dreamwork.std.console.Variable<integer>
+    local sv_minrate = console.Variable.get( "sv_minrate", "integer" )
+
+    ---@param data dreamwork.std.Client.Data
+    function measure_rate( data )
+        if data.is_bot then
+            return nil
+        end
+
+        -- the net channel has the rate the engine uses, already limited
+        if gameserver_GetClientByUserID ~= nil then
+            local game_client = gameserver_GetClientByUserID( data.user_id )
+            if game_client ~= nil and game_client:HasNetChannel() then
+                return game_client:GetRate()
+            end
+        end
+
+        local pl = data.entity
+        if pl == nil or not Entity_IsValid( pl ) then
+            return nil
+        end
+
+        local rate = Player_GetInfoNum( pl, "rate", 30000 )
+
+        -- `sv_maxrate 0` means no limit
+        local max_rate = sv_maxrate.value
+        if max_rate <= 0 then
+            return math_max( rate, sv_minrate.value )
+        end
+
+        return math_clamp( rate, sv_minrate.value, max_rate )
+    end
+
     engine_network.register( network_name )
 
     ---@param event { userid: integer, name: string, networkid: string, address: string, bot: integer, index: integer }
@@ -1443,11 +1503,6 @@ if LUA_SERVER then
     engine_hook.catch( "PlayerInitialSpawn", "std.client", attach, 1000 )
 
     engine_hook.catch( "dreamwork.entity.client.destroy", hook_name, stop_waiting, -1000 )
-
-    ---@class holylib.gameserver
-    local glua_gameserver = dreamwork_engine.requireLibrary( "gameserver" )
-
-    local gameserver_GetClientByUserID = glua_gameserver.GetClientByUserID
 
     --- Returns the seconds since the last packet of the client and if it is timing out.
     ---
@@ -1510,6 +1565,20 @@ if LUA_SERVER then
     end
 
 elseif LUA_CLIENT then
+
+    ---@type dreamwork.std.console.Variable<integer>
+    local rate_variable = console.Variable.get( "rate", "integer" )
+
+    --- the client knows only its own rate
+    ---
+    ---@param data dreamwork.std.Client.Data
+    function measure_rate( data )
+        if data.is_local then
+            return rate_variable.value
+        end
+
+        return nil
+    end
 
     local entity_isRegistered = engine_entity.isRegistered
     local entity_update = engine_entity.update

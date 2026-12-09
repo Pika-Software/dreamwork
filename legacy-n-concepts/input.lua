@@ -105,7 +105,6 @@
 --         ---
 --         ---@param text string
 --         function clipboard.setText( text )
---             ---@diagnostic disable-next-line: redundant-parameter
 --             SetClipboardText( text )
 --             clipboard_text = text
 --         end
@@ -117,7 +116,6 @@
 --         ---@param text string
 --         function clipboard.addText( text )
 --             clipboard_text = clipboard_text .. text
---             ---@diagnostic disable-next-line: redundant-parameter
 --             SetClipboardText( text )
 --         end
 
@@ -127,7 +125,6 @@
 --         ---
 --         function clipboard.clear()
 --             clipboard_text = ""
---             ---@diagnostic disable-next-line: redundant-parameter
 --             SetClipboardText( clipboard_text )
 --         end
 
