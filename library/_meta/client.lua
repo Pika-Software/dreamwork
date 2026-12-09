@@ -43,6 +43,7 @@
 ---@field ip IPv4 | nil The IPv4 address of the client as an unsigned 32-bit integer, server only.
 ---@field port integer | nil The port of the client, server only.
 ---@field is_bot boolean `true` if the client is a bot.
+---@field rate integer | nil The data rate of the client in bytes per second, updated every second, `nil` if it is not known.
 ---@field is_local boolean `true` if the client is the local one, see `Client:isLocal`.
 ---@field stage integer The connection stage, an index of `Client.Stage`.
 ---@field announced boolean `true` once the `dreamwork.client.connected` hook is called for the client.

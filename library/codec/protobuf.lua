@@ -228,6 +228,15 @@ function protobuf.parse(source, file_name) end
 ---@return protobuf.File file The registered file.
 function protobuf.load(file_path) end
 
+--- Returns the message type by its full name as the owner sees it, `nil` for enums.
+---
+--- For `std` modules that look up types for the package that called them.
+---
+---@param owner dreamwork.sandbox.Owner | nil
+---@param name string
+---@return protobuf.Type | nil message_type
+function dreamwork.protobuf_findType(owner, name) end
+
 --- [SHARED AND MENU]
 ---
 --- Returns the message type or the enum by its full name,

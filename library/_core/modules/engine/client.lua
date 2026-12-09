@@ -11,6 +11,7 @@
 --- * `name` is updated with the `dreamwork.client.renamed` hook.
 --- * `steam_id` is `nil` for bots, it is set with the `dreamwork.client.identified` hook.
 --- * `ip` and `port` are only known on the server, `ip` is `0x7F000001` ( 127.0.0.1 ) without `port` for the listen server host.
+--- * `rate` is updated every second, on the client it is only known for the local client.
 ---
 --- The object stays readable after the client disconnects, but it is not returned by `get` anymore.
 ---
@@ -24,6 +25,7 @@
 ---@field port integer | nil The port of the client, always `nil` on the client.
 ---@field name string | nil The name of the client, `nil` until it is known.
 ---@field is_bot boolean `true` if the client is a bot.
+---@field rate integer | nil The data rate of the client in bytes per second, its `rate` setting, on the server limited by `sv_minrate` and `sv_maxrate`. `nil` for bots, until the client has a player entity and for the other clients on the client.
 ---@field is_initialized boolean `true` if the player entity of the client is valid on the client and it can send and receive network messages. On the server a client is initialized by its first user command that is not forced, which the client sends after `InitPostEntity`. On the client the local client is initialized in `InitPostEntity`, the others once the server reports them.
 ---@field is_connected boolean `true` until the client disconnects.
 ---@field timeout number | nil The seconds since the last packet from the client, `nil` if it is not measured: bots, the listen server host, without HolyLib on the server and the other clients on the client.
