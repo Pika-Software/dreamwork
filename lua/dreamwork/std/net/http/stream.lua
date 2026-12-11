@@ -20,7 +20,9 @@ local futures_running = futures.running
 local futures_pending = futures.pending
 local futures_wakeup = futures.wakeup
 
-local base64_decode = std.base64.decode
+local base64 = std.base64
+local base64_encode = base64.encode
+local base64_decode = base64.decode
 local json = std.json
 local json_encode = json.encode
 local json_deserialize = json.deserialize
@@ -46,6 +48,16 @@ local JS_LIBRARY = string.unindentLines( [[
         return btoa(str);
     }
 
+    function dw_hs_bytes(str) {
+        var raw = atob(str), bytes = new Uint8Array(raw.length);
+
+        for (var i = 0; i < raw.length; i++) {
+            bytes[i] = raw.charCodeAt(i);
+        }
+
+        return bytes;
+    }
+
     var dw_hs_requests = {};
 
     function dw_hs_abort(id) {
@@ -53,11 +65,16 @@ local JS_LIBRARY = string.unindentLines( [[
         if (controller) { delete dw_hs_requests[id]; controller.abort(); }
     }
 
-    function dw_hs_open(id, url) {
+    function dw_hs_open(id, url, options) {
         var controller = new AbortController();
         dw_hs_requests[id] = controller;
 
-        fetch(url, { cache: 'no-store', signal: controller.signal }).then(function(response) {
+        var init = { cache: 'no-store', signal: controller.signal };
+        if (options.method) { init.method = options.method; }
+        if (options.headers) { init.headers = options.headers; }
+        if (options.body !== undefined) { init.body = dw_hs_bytes(options.body); }
+
+        fetch(url, init).then(function(response) {
             var headers = {};
 
             response.headers.forEach(function(value, name) { headers[name] = value; });
@@ -233,6 +250,18 @@ end
 
 --- [CLIENT AND MENU]
 ---
+--- Request settings of an `http.Stream`.
+---
+--- Headers other than the CORS-safelisted ones ( `Accept`, `Content-Type` with a form or plain text value, ... )
+--- and methods other than `GET`, `HEAD` and `POST` make the browser send a CORS preflight first.
+---
+---@class dreamwork.std.http.Stream.Options
+---@field method string | nil The request method. Defaults to `"GET"`.
+---@field headers table<string, string> | nil The request headers.
+---@field body string | nil The request body, sent as raw bytes.
+
+--- [CLIENT AND MENU]
+---
 --- An HTTP response body read in chunks while it downloads.
 ---
 --- Runs the browser `fetch` in a shared headless `std.WebClient`, so the server must allow
@@ -256,8 +285,9 @@ function Stream:__index( key )
 end
 
 ---@param url string The address to request.
+---@param options dreamwork.std.http.Stream.Options? The request settings.
 ---@protected
-function Stream:__init( url )
+function Stream:__init( url, options )
     last_id = last_id + 1
 
     ---@type dreamwork.std.http.Stream.State
@@ -271,7 +301,20 @@ function Stream:__init( url )
     states[ self ] = state
     active[ last_id ] = self
 
-    get_client():run( string_format( "dw_hs_open(%d,%s);", last_id, json_encode( url ) ) )
+    ---@type table<string, any>
+    local init = {}
+
+    if options ~= nil then
+        init.method = options.method
+        init.headers = options.headers
+
+        local body = options.body
+        if body ~= nil then
+            init.body = base64_encode( body )
+        end
+    end
+
+    get_client():run( string_format( "dw_hs_open(%d,%s,%s);", last_id, json_encode( url ), json_encode( init ) ) )
 end
 
 --- [CLIENT AND MENU]
@@ -286,6 +329,7 @@ function Stream:abort()
     state.queue:clear()
 
     local id = state.id
+
     local client = shared_client
     if client ~= nil and not client:isClosed() then
         client:run( string_format( "dw_hs_abort(%d);", id ) )
@@ -471,5 +515,5 @@ end
 ---
 ---@class dreamwork.std.http.StreamClass : dreamwork.std.http.Stream, dreamwork.std.Class
 ---@field __base dreamwork.std.http.Stream
----@overload fun( url: string ): dreamwork.std.http.Stream
+---@overload fun( url: string, options: dreamwork.std.http.Stream.Options? ): dreamwork.std.http.Stream
 http.Stream = class.create( Stream )
