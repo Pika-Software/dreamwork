@@ -3153,8 +3153,10 @@ dreamwork_load( "modules/engine/client.lua" )
 dreamwork_load( "modules/engine/injection.lua" )
 
 dreamwork_load( "std/net/types/web_client.lua", false, LUA_SERVER )
-dreamwork_load( "std/net/http/stream.lua", false, LUA_SERVER )
 dreamwork_load( "std/net/types/web_assembly.lua" )
+
+dreamwork_load( "std/net/http/event_source.lua", false, LUA_SERVER )
+dreamwork_load( "std/net/http/stream.lua", false, LUA_SERVER )
 
 dreamwork_load( "modules/engine/websocket.lua" )
 dreamwork_load( "std/net/types/websocket.lua" )
