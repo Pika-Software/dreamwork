@@ -11,13 +11,12 @@ local exceptions_call = dreamwork.exceptions.call
 
 local detour = dreamwork.detour
 
-local has_filesystem = HolyLib ~= nil and filesystem ~= nil
+---@type holylib.filesystem
+local filesystem = filesystem
+local has_filesystem = HolyLib ~= nil and filesystem ~= nil and filesystem.Exists ~= nil
 
 ---@type garrysmod.file
 local glua_file = dreamwork_engine.requireLibrary( "file" )
-
----@type holylib.filesystem
-local filesystem = dreamwork_engine.requireLibrary( "filesystem" )
 
 dreamwork_Logger:info( "'%s' was loaded & connected as core file system driver.", has_filesystem and "holylib" or "garrysmod" )
 

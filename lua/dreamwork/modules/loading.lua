@@ -212,7 +212,7 @@ do
         { 208, 204, 188 },
         { 172, 168, 154 },
         { 126, 123, 114 },
-        { 88, 86, 82 }
+        { 88,  86,  82 }
     }
 
     --- `dx, dy, radius` relative to the center.
@@ -220,11 +220,11 @@ do
     ---@type integer[][]
     local craters = {
         { -6, -6, 3 },
-        { 4, 3, 4 },
-        { -7, 7, 2 },
-        { 7, -9, 2 },
+        { 4,  3,  4 },
+        { -7, 7,  2 },
+        { 7,  -9, 2 },
         { -1, 10, 2 },
-        { 10, 4, 2 }
+        { 10, 4,  2 }
     }
 
     ---@type string[]
@@ -439,9 +439,7 @@ local font_unit = 0
 
 ---@param unit integer
 local function update_fonts( unit )
-    if font_unit == unit then
-        return
-    end
+    if font_unit == unit then return end
 
     font_unit = unit
 
@@ -543,6 +541,7 @@ local function draw( now )
             local last_x, last_y = nil, nil
 
             local angle = -spread
+
             while angle <= spread do
                 local x = emitter_x + math_floor( math_cos( angle ) * radius + 0.5 )
                 local y = emitter_y + math_floor( math_sin( angle ) * radius + 0.5 )
@@ -590,7 +589,7 @@ local function draw( now )
         label = "Loading packages"
         details = string_format( "%d/%d", load_done, load_total )
     elseif bytes_total > 0 and is_active then
-        label = transport_name == nil and "Receiving packages" or ( "Receiving packages via " .. transport_name )
+        label = transport_name == nil and "Receiving packages" or ("Receiving packages via " .. transport_name)
         details = string_format( "%d/%d  %s / %s", files_done, file_count, cli_formatBytes( bytes_done ), cli_formatBytes( bytes_total ) )
     else
         label = is_active and "Preparing" or "Ready"
@@ -674,9 +673,7 @@ local function draw_overlay()
     local now = dreamwork_getUpTime()
 
     local alpha = get_alpha( now )
-    if alpha >= 1 then
-        return
-    end
+    if alpha >= 1 then return end
 
     if alpha <= 0 then
         if not is_active and (shown_at == nil or now > finished_at) then
@@ -693,13 +690,7 @@ local function draw_overlay()
 end
 
 function release_hooks()
-    if is_active or not is_hooked then
-        return
-    end
-
-    if get_alpha( dreamwork_getUpTime() ) > 0 then
-        return
-    end
+    if is_active or not is_hooked or get_alpha( dreamwork_getUpTime() ) > 0 then return end
 
     is_hooked = false
     shown_at = nil
@@ -708,43 +699,45 @@ function release_hooks()
     hook_release( "DrawOverlay", HOOK_ID )
 end
 
----@param _ garrysmod.Player
----@param cmd garrysmod.UserCommand
-local function start_command( _, cmd )
-    cmd:ClearMovement()
-    cmd:ClearButtons()
-    cmd:SetImpulse( 0 )
-    cmd:SetMouseWheel( 0 )
-end
+local set_frozen
+do
 
---- Keeps the player still while the screen is active.
----
----@param is_frozen boolean
-local function set_frozen( is_frozen )
-    if ( loading.IsFrozen == true ) == is_frozen then
-        return
+    ---@param cmd garrysmod.UserCommand
+    local function start_command( _, cmd )
+        cmd:ClearMovement()
+        cmd:ClearButtons()
+        cmd:SetImpulse( 0 )
+        cmd:SetMouseWheel( 0 )
     end
 
-    loading.IsFrozen = is_frozen
+    --- Keeps the player still while the screen is active.
+    ---
+    ---@param is_frozen boolean
+    function set_frozen( is_frozen )
+        if (loading.IsFrozen == true) == is_frozen then return end
 
-    if is_frozen then
-        hook_catch( "StartCommand", HOOK_ID, start_command )
-    else
+        loading.IsFrozen = is_frozen
+
+        if is_frozen then
+            hook_catch( "StartCommand", HOOK_ID, start_command )
+            return
+        end
+
         hook_release( "StartCommand", HOOK_ID )
     end
+
+    -- the reloaded screen is not active, the player can move again
+    set_frozen( false )
+
 end
 
--- the reloaded screen is not active, the player can move again
-set_frozen( false )
 
 --- [CLIENT]
 ---
 --- Shows the screen (after a short delay), does nothing if it is already shown.
 ---
 function loading.begin()
-    if is_active then
-        return
-    end
+    if is_active then return end
 
     local now = dreamwork_getUpTime()
 
@@ -778,9 +771,7 @@ end
 --- Hides the screen once it was visible long enough.
 ---
 function loading.finish()
-    if not is_active then
-        return
-    end
+    if not is_active then return end
 
     is_active = false
     finished_at = dreamwork_getUpTime()
@@ -839,9 +830,7 @@ end
 ---@param method string
 ---@param success boolean
 local function on_received( entry, method, success )
-    if not is_active then
-        return
-    end
+    if not is_active then return end
 
     files_done = files_done + 1
 
@@ -853,19 +842,17 @@ local function on_received( entry, method, success )
 
     if success then
         log( string_format( "Received %s  %s  %s", entry.name, cli_formatBytes( entry.size ), method ), COLOR_GOOD )
-    else
-        log( string_format( "Lost %s", entry.name ), COLOR_BAD )
+        return
     end
+
+    log( string_format( "Lost %s", entry.name ), COLOR_BAD )
 end
 
 ---@param count integer
 local function on_synchronizing( count )
-    if count == 0 then
-        return
-    end
+    if count == 0 then return end
 
     loading.begin()
-
     load_total = load_total + count
 end
 
@@ -930,55 +917,4 @@ do
         event:attach( handler )
     end
 
-end
-
---- [CLIENT]
----
---- Shows the screen with made-up progress for the duration, to see how it looks.
----
----@param duration number? The duration in seconds, `6` by default.
-function loading.preview( duration )
-    duration = duration or 6
-
-    local names = { "my_lib@1.0.0", "ui_kit@0.4.2", "net_tools@2.1.0" }
-
-    ---@type dreamwork.transport.ManifestEntry[]
-    local entries = {}
-    local total = 0
-
-    for index = 1, #names, 1 do
-        local size = 40000 * index
-        entries[ index ] = { name = names[ index ], hash = "", size = size }
-        total = total + size
-    end
-
-    on_receiving( entries, #entries, total, "http" )
-
-    local half = duration * 0.6
-
-    for index = 1, #entries, 1 do
-        setTimeout( function()
-            on_progress( math_floor( total * index / #entries ), total )
-            on_received( entries[ index ], index == #entries and "network" or "http", true )
-        end, half * index / #entries )
-    end
-
-    setTimeout( function()
-        on_synchronizing( #names )
-    end, half )
-
-    for index = 1, #names, 1 do
-        local step = half + (duration - half) * (index - 0.5) / #names
-
-        setTimeout( function()
-            log( "Loading " .. names[ index ] )
-        end, step - 0.2 )
-
-        setTimeout( function()
-            load_done = math_min( load_total, load_done + 1 )
-            log( "Loaded " .. names[ index ], COLOR_GOOD )
-        end, step )
-    end
-
-    setTimeout( on_synchronized, duration )
 end
