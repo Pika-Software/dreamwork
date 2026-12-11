@@ -14,6 +14,18 @@
 
 --- [CLIENT AND MENU]
 ---
+--- Request settings of an `http.Stream`.
+---
+--- Headers other than the CORS-safelisted ones ( `Accept`, `Content-Type` with a form or plain text value, ... )
+--- and methods other than `GET`, `HEAD` and `POST` make the browser send a CORS preflight first.
+---
+---@class http.Stream.Options
+---@field method string | nil The request method. Defaults to `"GET"`.
+---@field headers table<string, string> | nil The request headers.
+---@field body string | nil The request body, sent as raw bytes.
+
+--- [CLIENT AND MENU]
+---
 --- An HTTP response body read in chunks while it downloads.
 ---
 --- Runs the browser `fetch` in a shared headless `WebClient`, so the server must allow
@@ -31,8 +43,9 @@ local Stream = {}
 function Stream:__index(key) end
 
 ---@param url string The address to request.
+---@param options http.Stream.Options? The request settings.
 ---@protected
-function Stream:__init(url) end
+function Stream:__init(url, options) end
 
 --- [CLIENT AND MENU]
 ---
@@ -142,5 +155,5 @@ function Stream:await(event) end
 ---
 ---@class http.StreamClass : http.Stream, Class
 ---@field __base http.Stream
----@overload fun( url: string ): http.Stream
+---@overload fun( url: string, options: http.Stream.Options? ): http.Stream
 http.Stream = {}
