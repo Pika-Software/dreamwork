@@ -14,10 +14,10 @@ std.audio = audio
 ---@class dreamwork.std.audio.PCM : dreamwork.std.Object
 ---@field __class dreamwork.std.audio.PCMClass
 ---@field protected samples dreamwork.std.audio.PCM.Buffer Samples stored as numbers interleaved per channel. ([L R L R ...] for channels=2)
----@field frame_count integer Number of frames.
----@field sample_rate integer Sample rate in Hz.
----@field channels integer Number of channels.
----@field sample_format dreamwork.std.audio.PCM.SampleFormat Sample format.
+---@field protected frame_count integer Number of frames.
+---@field protected sample_rate integer Sample rate in Hz.
+---@field protected channels integer Number of channels.
+---@field protected sample_format dreamwork.std.audio.PCM.SampleFormat Sample format.
 local PCM = class.base("PCM", false, nil)
 
 --- [SHARED AND MENU]
@@ -41,14 +41,13 @@ end
 ---@nodiscard
 ---@protected
 function PCM:__represent()
-    local duration = self:__len() / self.sample_rate
     return string.format(
         "PCM: %p [%d Hz, %d ch, %s, %.5f s]",
         self,
         self.sample_rate,
         self.channels,
         self.sample_format,
-        duration
+        self:getDuration()
     )
 end
 
@@ -57,6 +56,44 @@ end
 ---@protected
 function PCM:__tostring()
     return self:__represent()
+end
+
+function PCM:getSampleRate()
+    return self.sample_rate
+end
+
+function PCM:getChannelCount()
+    return self.channels
+end
+
+function PCM:getSampleFormat()
+    return self.sample_format
+end
+
+---@type table<dreamwork.std.audio.PCM.SampleFormat, integer>
+local BYTES_PER_SAMPLE = {
+    uint8 = 1,
+    int16 = 2,
+    int24 = 3,
+    int32 = 4,
+    float32 = 4,
+}
+
+function PCM:getBytesPerSample()
+    return BYTES_PER_SAMPLE[self.sample_format]
+end
+
+function PCM:getBytesPerFrame()
+    return BYTES_PER_SAMPLE[self.sample_format] * self.channels
+end
+
+function PCM:getFrameCount()
+    return self.frame_count
+end
+
+---@return number
+function PCM:getDuration()
+    return self.frame_count / self.sample_rate
 end
 
 ---@param params? dreamwork.std.audio.PCM.Parameters
