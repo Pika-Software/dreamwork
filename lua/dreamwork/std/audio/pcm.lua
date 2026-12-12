@@ -102,10 +102,25 @@ local function parse_params(params)
         return 48000, 1, "int16"
     end
 
-    --- TODO: add value validation
     local sample_rate = params.sample_rate or 48000
+    if not (sample_rate % 1 == 0 and sample_rate > 0) then
+        std.error("parameter `sample_rate` must be a positive integer")
+    end
+
     local channels = params.channels or 1
+    if not (channels % 1 == 0 and channels > 0) then
+        std.error("parameter `channels` must be a positive integer")
+    end
+
     local sample_format = params.sample_format or "int16"
+    if BYTES_PER_SAMPLE[sample_format] == nil then
+        std.error(
+            string.format(
+                'parameter `sample_format` must be "uint8", "int16", "int24", "int32" or "float32"; got: "%s"',
+                sample_format
+            )
+        )
+    end
 
     return sample_rate, channels, sample_format
 end
@@ -181,8 +196,8 @@ end
 -- std.printf("frame num: %d", test:getFrameCount())
 -- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
 
--- local test = PCMClass.silenceSecs(5, { channels = 2, sample_format = "uint8" })
--- std.print(test)
--- std.printf("duration: %.4fs, expected: 5s", test:getDuration())
--- std.printf("frame num: %d", test:getFrameCount())
--- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
+local test = PCMClass.silenceSecs(5, { channels = 2, sample_format = "uint8" })
+std.print(test)
+std.printf("duration: %.4fs, expected: 5s", test:getDuration())
+std.printf("frame num: %d", test:getFrameCount())
+std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
