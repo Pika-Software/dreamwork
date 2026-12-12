@@ -129,5 +129,60 @@ function PCMClass.fromTable(data, params)
     return pcm
 end
 
--- local test = PCMClass.fromTable({ 0, 0, 1200, -1200 }, { channels = 2 })
+---@type table<dreamwork.std.audio.PCM.SampleFormat, number>
+local SILENCE_VALUE = {
+    -- silence is on the middle of all format ranges
+    uint8 = 128,
+    int16 = 0,
+    int24 = 0,
+    int32 = 0,
+    float32 = 0.0,
+}
+
+--- Create a silent audio object with a length defined in seconds.
+---@param seconds number
+---@param params? dreamwork.std.audio.PCM.Parameters
+function PCMClass.silenceSecs(seconds, params)
+    local pcm = PCMClass(params)
+
+    local sample_num = seconds * pcm.sample_rate * pcm.channels
+    local silence_value = SILENCE_VALUE[pcm.sample_format]
+
+    pcm.samples = {}
+    for i = 1, sample_num do
+        pcm.samples[#pcm.samples + 1] = silence_value
+    end
+
+    pcm.frame_count = #pcm.samples / pcm.channels
+    return pcm
+end
+
+--- Create a silent audio object with a length defined in frames.
+---@param frames integer
+---@param params? dreamwork.std.audio.PCM.Parameters
+function PCMClass.silenceFrames(frames, params)
+    local pcm = PCMClass(params)
+
+    local sample_num = frames * pcm.channels
+    local silence_value = SILENCE_VALUE[pcm.sample_format]
+
+    pcm.samples = {}
+    for i = 1, sample_num do
+        pcm.samples[#pcm.samples + 1] = silence_value
+    end
+
+    pcm.frame_count = #pcm.samples / pcm.channels
+    return pcm
+end
+
+-- local test = PCMClass.silenceFrames(5000, { channels = 2, sample_format = "uint8" })
 -- std.print(test)
+-- std.printf("duration: %.4fs, expected: 5s", test:getDuration())
+-- std.printf("frame num: %d", test:getFrameCount())
+-- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
+
+-- local test = PCMClass.silenceSecs(5, { channels = 2, sample_format = "uint8" })
+-- std.print(test)
+-- std.printf("duration: %.4fs, expected: 5s", test:getDuration())
+-- std.printf("frame num: %d", test:getFrameCount())
+-- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
