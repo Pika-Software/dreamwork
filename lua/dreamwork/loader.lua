@@ -3149,6 +3149,8 @@ dreamwork_load( "std/compress/types/zip.lua" )
 dreamwork_load( "std/compress/types/tar.lua" )
 dreamwork_load( "std/compress/types/addon.lua" )
 
+dreamwork_load( "std/audio/pcm.lua" )
+
 dreamwork_load( "modules/engine/client.lua" )
 dreamwork_load( "modules/engine/injection.lua" )
 
