@@ -2,10 +2,16 @@
 local std = dreamwork.std
 
 local class = std.class
+local bytepack = std.bytepack
+local string = std.string
+local math = std.math
 
 ---@class dreamwork.std.audio
 local audio = {}
 std.audio = audio
+
+-- local USE_FFI = std.ffi ~= nil
+local USE_FFI = false
 
 --- [SHARED AND MENU]
 ---
@@ -26,7 +32,6 @@ local PCM = class.base("PCM", false, nil)
 ---
 ---@class dreamwork.std.audio.PCMClass : dreamwork.std.audio.PCM, dreamwork.std.Class
 ---@field __base dreamwork.std.audio.PCM
----@overload fun(params?: dreamwork.std.audio.PCM.Parameters): dreamwork.std.audio.PCM
 local PCMClass = class.create(PCM)
 audio.PCM = PCMClass
 
@@ -132,14 +137,101 @@ function PCM:__init(params)
     self.frame_count = 0
 end
 
----@param data number[]
----@param params? dreamwork.std.audio.PCM.Parameters
-function PCMClass.fromTable(data, params)
+---@type fun(count: integer, format: dreamwork.std.audio.PCM.SampleFormat): dreamwork.std.audio.PCM.Buffer
+local new_buffer
+
+if USE_FFI then
+    -- TODO: implement new_buffer
+    function new_buffer(count, format)
+        return {}
+    end
+else
+    function new_buffer(count, format)
+        return {}
+    end
+end
+
+---@type table<dreamwork.std.audio.PCM.SampleFormat, fun(...: integer): number>
+local DECODERS = {
+    uint8 = bytepack.readUInt8,
+    int16 = bytepack.readInt16LE,
+    int24 = bytepack.readInt24LE,
+    int32 = bytepack.readInt32LE,
+    float32 = bytepack.readFloatLE,
+}
+
+---@param bytes string
+---@param params dreamwork.std.audio.PCM.Parameters
+---@return dreamwork.std.audio.PCM
+function PCMClass.fromBytes(bytes, params)
     local pcm = PCMClass(params)
 
-    pcm.samples = std.table.copy(data)
-    -- TODO: validate whole table
-    pcm.frame_count = #pcm.samples / pcm.channels
+    local bytes_per_sample = BYTES_PER_SAMPLE[pcm.sample_format]
+    local bytes_per_frame = bytes_per_sample * pcm.channels
+    local byte_count = #bytes
+
+    if byte_count % bytes_per_frame ~= 0 then
+        std.error("byte length must be a multiple of frame size")
+    end
+
+    local sample_count = byte_count / bytes_per_sample
+    local samples = new_buffer(sample_count, pcm.sample_format)
+    local decode = DECODERS[pcm.sample_format]
+
+    local position = 1
+    for i = 0, sample_count - 1 do
+        samples[i] = decode(string.byte(bytes, position, position + bytes_per_sample - 1))
+        position = position + bytes_per_sample
+    end
+
+    pcm.samples = samples
+    pcm.frame_count = byte_count / bytes_per_frame
+
+    return pcm
+end
+
+---@type table<dreamwork.std.audio.PCM.SampleFormat, number[]>
+local RANGES = {
+    uint8 = { 0, 255 },
+    int16 = { -32768, 32767 },
+    int24 = { -8388608, 8388607 },
+    int32 = { -2147483648, 2147483647 },
+    float32 = { -1.0, 1.0 },
+}
+
+--- [SHARED AND MENU]
+---
+--- Create a new audio object from a table of numbers. Values outside of type range are clamped.
+---@param samples number[]
+---@param params? dreamwork.std.audio.PCM.Parameters
+---@return dreamwork.std.audio.PCM
+function PCMClass.fromTable(samples, params)
+    local pcm = PCMClass(params)
+
+    local sample_count = #samples
+
+    if sample_count % pcm.channels ~= 0 then
+        std.error("not enough samples to form full frames")
+    end
+
+    local range = RANGES[pcm.sample_format]
+    local min, max = range[1], range[2]
+    local is_integer_format = pcm.sample_format ~= "float32"
+
+    pcm.samples = new_buffer(sample_count, pcm.sample_format)
+    for i = 1, sample_count do
+        local value = samples[i]
+        if type(value) ~= "number" or value ~= value then -- `value ~= value` is true only for NaN
+            std.error(string.format("sample #%d is not a number", i))
+        end
+
+        if is_integer_format then
+            value = math.floor(value + 0.5)
+        end
+
+        pcm.samples[i - 1] = math.clamp(value, min, max)
+    end
+    pcm.frame_count = sample_count / pcm.channels
 
     return pcm
 end
@@ -154,50 +246,40 @@ local SILENCE_VALUE = {
     float32 = 0.0,
 }
 
---- Create a silent audio object with a length defined in seconds.
----@param seconds number
----@param params? dreamwork.std.audio.PCM.Parameters
-function PCMClass.silenceSecs(seconds, params)
-    local pcm = PCMClass(params)
-
-    local sample_num = seconds * pcm.sample_rate * pcm.channels
-    local silence_value = SILENCE_VALUE[pcm.sample_format]
-
-    pcm.samples = {}
-    for i = 1, sample_num do
-        pcm.samples[#pcm.samples + 1] = silence_value
-    end
-
-    pcm.frame_count = #pcm.samples / pcm.channels
-    return pcm
-end
-
 --- Create a silent audio object with a length defined in frames.
 ---@param frames integer
 ---@param params? dreamwork.std.audio.PCM.Parameters
+---@return dreamwork.std.audio.PCM
 function PCMClass.silenceFrames(frames, params)
+    if not (std.isInteger(frames) and frames >= 0) then
+        std.error("frames must be a non-negative integer")
+    end
+
     local pcm = PCMClass(params)
 
     local sample_num = frames * pcm.channels
     local silence_value = SILENCE_VALUE[pcm.sample_format]
 
-    pcm.samples = {}
-    for i = 1, sample_num do
-        pcm.samples[#pcm.samples + 1] = silence_value
+    pcm.samples = new_buffer(sample_num, pcm.sample_format)
+    for i = 0, sample_num - 1 do
+        pcm.samples[i] = silence_value
     end
 
-    pcm.frame_count = #pcm.samples / pcm.channels
+    pcm.frame_count = frames
     return pcm
 end
 
--- local test = PCMClass.silenceFrames(5000, { channels = 2, sample_format = "uint8" })
+--- Create a silent audio object with a length defined in seconds.
+---@param seconds number
+---@param params? dreamwork.std.audio.PCM.Parameters
+---@return dreamwork.std.audio.PCM
+function PCMClass.silenceSecs(seconds, params)
+    local sample_rate = (params and params.sample_rate) or 48000
+    return PCMClass.silenceFrames(math.floor(seconds * sample_rate + 0.5), params)
+end
+
+-- local test = PCMClass.silenceFrames(32, { channels = 2, sample_format = "float32" })
 -- std.print(test)
--- std.printf("duration: %.4fs, expected: 5s", test:getDuration())
+-- std.printf("duration: %.4fs", test:getDuration())
 -- std.printf("frame num: %d", test:getFrameCount())
 -- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
-
-local test = PCMClass.silenceSecs(5, { channels = 2, sample_format = "uint8" })
-std.print(test)
-std.printf("duration: %.4fs, expected: 5s", test:getDuration())
-std.printf("frame num: %d", test:getFrameCount())
-std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
