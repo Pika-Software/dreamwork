@@ -5,13 +5,11 @@ local class = std.class
 local bytepack = std.bytepack
 local string = std.string
 local math = std.math
+local ffi = std.ffi
 
 ---@class dreamwork.std.audio
 local audio = {}
 std.audio = audio
-
--- local USE_FFI = std.ffi ~= nil
-local USE_FFI = false
 
 --- [SHARED AND MENU]
 ---
@@ -140,13 +138,29 @@ end
 ---@type fun(count: integer, format: dreamwork.std.audio.PCM.SampleFormat): dreamwork.std.audio.PCM.Buffer
 local new_buffer
 
-if USE_FFI then
-    -- TODO: implement new_buffer
+if ffi ~= nil then
+    ---@type table<dreamwork.std.audio.PCM.SampleFormat, ffi.cdata*>
+    local CTYPES = {
+        uint8 = ffi.typeof("uint8_t[?]"),
+        int16 = ffi.typeof("int16_t[?]"),
+        int24 = ffi.typeof("int32_t[?]"),
+        int32 = ffi.typeof("int32_t[?]"),
+        float32 = ffi.typeof("float[?]"),
+    }
+
+    --- Allocate a new buffer for storing the audio samples.
+    ---@param count integer
+    ---@param format "float32"|"int16"|"int24"|"int32"|"uint8"
+    ---@return dreamwork.std.audio.PCM.Buffer
     function new_buffer(count, format)
-        return {}
+        return CTYPES[format](count)
     end
 else
-    function new_buffer(count, format)
+    --- Create a new table for storing the audio samples.
+    ---@param _count integer
+    ---@param _format "float32"|"int16"|"int24"|"int32"|"uint8"
+    ---@return dreamwork.std.audio.PCM.Buffer
+    function new_buffer(_count, _format)
         return {}
     end
 end
@@ -160,6 +174,9 @@ local DECODERS = {
     float32 = bytepack.readFloatLE,
 }
 
+--- [SHARED AND MENU]
+---
+--- Create a new audio object from a sequence of bytes.
 ---@param bytes string
 ---@param params dreamwork.std.audio.PCM.Parameters
 ---@return dreamwork.std.audio.PCM
@@ -246,6 +263,8 @@ local SILENCE_VALUE = {
     float32 = 0.0,
 }
 
+--- [SHARED AND MENU]
+---
 --- Create a silent audio object with a length defined in frames.
 ---@param frames integer
 ---@param params? dreamwork.std.audio.PCM.Parameters
@@ -269,6 +288,8 @@ function PCMClass.silenceFrames(frames, params)
     return pcm
 end
 
+--- [SHARED AND MENU]
+---
 --- Create a silent audio object with a length defined in seconds.
 ---@param seconds number
 ---@param params? dreamwork.std.audio.PCM.Parameters
