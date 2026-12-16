@@ -57,6 +57,9 @@ local Future = std.Future
 local futures = std.futures
 local futures_frame = futures.frame
 
+local setTimeout = std.setTimeout
+local clearTimeout = std.clearTimeout
+
 local WebClient = std.WebClient
 local BigInteger = std.BigInteger
 local ValueError = std.ValueError
@@ -88,12 +91,12 @@ local WebAssemblyErrorClass = class.create( WebAssemblyError )
 std.WebAssemblyError = WebAssemblyErrorClass
 
 
---- Browser side of the runtime: loads one module per page and answers requests through `dwasm.*`.
+--- Browser side of the runtime, shared by pages and Web Workers: loads one module and answers
+--- requests through `dwasm.*` ( the WebClient bridge in a page, `postMessage` to the host page in a worker ).
 ---
 --- Every request replies with `dwasm.reply( id, ok, payload )`, `payload` is a JSON array of results
 --- (`{"i64":"..."}` for BigInt, `{"f":"NaN"}` for non-finite floats and `-0`) or the error message.
-local RUNTIME_HTML = [[<!DOCTYPE html><html><head><meta charset="utf-8"><script>
-(function(){
+local RUNTIME_JS = [[
 var W={p:null,i:null,s:{}};
 function b64d(s){var b=atob(s),n=b.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=b.charCodeAt(i);return u}
 function b64e(u){var s='';for(var i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
@@ -102,13 +105,13 @@ function msg(e){return(e&&e.message!==undefined)?((e.name&&e.name!=='Error'?e.na
 var FEAT={simd:'SIMD128',eh:'exception handling',reftypes:'reference types','return-call':'tail calls',threads:'threads',gc:'GC',memory64:'memory64','extended-const':'extended constant expressions'};
 function hint(e){var s=msg(e),f=/--experimental-wasm-([\w-]+)/.exec(s),n=f?(FEAT[f[1] ]||f[1]):(/<(Exception|Tag)>/.test(s)?FEAT.eh:null);if(!n)return s;var v=/Chrome\/(\d+)/.exec(navigator.userAgent);return s+' [the module uses WebAssembly '+n+', which Chromium '+(v?v[1]:'?')+' does not support: rebuild it for the MVP feature set, e.g. emcc -mcpu=mvp -msign-ext -mnontrapping-fptoint -mbulk-memory -mmutable-globals -sMIN_CHROME_VERSION='+(v?v[1]:'86')+' without -msimd128 / -fwasm-exceptions]'}
 function ready(mod){var e=mod?WebAssembly.Module.exports(mod):[],l=e.map(function(d){var s=W.s[d.name];return(s&&d.kind==='function')?{name:d.name,kind:d.kind,params:s.p,results:s.r}:{name:d.name,kind:d.kind}}),h={};e.forEach(function(d){h[d.name]=1});if(W.m)for(var k in W.m)if(!h[k]&&typeof W.m[k]==='function')l.push({name:k,kind:'function'});dwasm.ready(JSON.stringify(l))}
-function glue(u,src){
+function glue(mp,src){
 var m=/\bexport\s+default\s+([\w$]+)/.exec(src)||/\bexport\s*\{\s*([\w$]+)\s+as\s+default\s*\}/.exec(src)||/module\.exports\s*=\s*([\w$]+)/.exec(src)||/^(?:var|let|const)\s+([\w$]+)\s*=/m.exec(src);
 if(!m)throw new Error('Emscripten factory not found (link with -sMODULARIZE)');
 var factory=(0,eval)(src.replace(/\bexport\s+default\s+[\w$]+\s*;?|\bexport\s*\{[^}]*\}\s*;?/g,'').replace(/import\.meta\.url/g,'location.href').replace(/import\.meta/g,'({url:location.href})')+'\n;'+m[1]);
 if(typeof factory!=='function')throw new Error("Emscripten factory '"+m[1]+"' is not a function (link with -sMODULARIZE)");
 var mod=null,cfg={locateFile:function(p){return p}};
-if(u)cfg.instantiateWasm=function(imp,recv){WebAssembly.instantiate(u,imp).then(function(r){W.i=r.instance;mod=r.module;recv(r.instance,r.module)},function(e){dwasm.fail(hint(e))});return{}};
+if(mp)cfg.instantiateWasm=function(imp,recv){mp.then(function(c){return WebAssembly.instantiate(c,imp).then(function(i){W.i=i;W.mod=mod=c;recv(i,c)})}).catch(function(e){dwasm.fail(hint(e))});return{}};
 return factory(cfg).then(function(M){W.m=M;if(!W.i)W.i={exports:{}};ready(mod)})}
 function sigs(u){
 var p=8,T=[],F=[],R={},V={127:'i32',126:'i64',125:'f32',124:'f64',123:'v128',112:'funcref',111:'externref'};
@@ -125,17 +128,10 @@ else if(id===3)vec(function(){F.push(T[n()])});
 else if(id===7)vec(function(){var m=str(),k=b(),i=n();if(k===0&&F[i])R[m]=F[i]});
 p=e}}catch(x){}
 return R}
-function ok(id,v){dwasm.reply(id,true,enc(v))}
-function op(id,f){if(!W.p){dwasm.reply(id,false,'module is not loaded');return}W.p.then(f).then(function(v){ok(id,v)}).catch(function(e){dwasm.reply(id,false,msg(e))})}
-function ex(n,c,t){var v=W.i.exports[n];if(!(v instanceof c))throw new Error("export '"+n+"' is not a "+t);return v}
-function mem(n){if(n)return ex(n,WebAssembly.Memory,'memory');var e=W.i.exports;for(var k in e)if(e[k] instanceof WebAssembly.Memory)return e[k];throw new Error('module exports no memory')}
-window.__dw={
-load:function(b,spec,g){
-if(typeof WebAssembly!=='object'){dwasm.fail('WebAssembly is not supported by this browser, Chromium is required ('+navigator.userAgent+')');return}
-var u=b.length?b64d(b):null;W.s=u?sigs(u):{};
-if(g!=null){W.p=Promise.resolve().then(function(){return glue(u,g)});W.p.catch(function(e){dwasm.fail(hint(e))});return}
-W.p=WebAssembly.compile(u).then(function(mod){
-var imp={};
+function boot(mp,spec,g){
+if(g!=null){W.p=Promise.resolve().then(function(){return glue(mp,g)});W.p.catch(function(e){dwasm.fail(hint(e))});return}
+W.p=(mp||Promise.reject(new Error('the module binary is empty'))).then(function(mod){
+W.mod=mod;var imp={};
 WebAssembly.Module.imports(mod).forEach(function(d){
 var m=imp[d.module]||(imp[d.module]={}),s=spec[d.module],v=s&&s[d.name];
 if(v===true)m[d.name]=function(){dwasm.call(d.module,d.name,enc([].slice.call(arguments)))};
@@ -145,15 +141,50 @@ else if(d.kind==='function')m[d.name]=function(){throw new Error("missing import
 return WebAssembly.instantiate(mod,imp).then(function(inst){
 W.i=inst;
 ready(mod)})});
-W.p.catch(function(e){dwasm.fail(hint(e))})},
+W.p.catch(function(e){dwasm.fail(hint(e))})}
+function ok(id,v){dwasm.reply(id,true,enc(v))}
+function op(id,f){if(!W.p){dwasm.reply(id,false,'module is not loaded');return}W.p.then(f).then(function(v){ok(id,v)}).catch(function(e){dwasm.reply(id,false,msg(e))})}
+function ex(n,c,t){var v=W.i.exports[n];if(!(v instanceof c))throw new Error("export '"+n+"' is not a "+t);return v}
+function mem(n){if(n)return ex(n,WebAssembly.Memory,'memory');var e=W.i.exports;for(var k in e)if(e[k] instanceof WebAssembly.Memory)return e[k];throw new Error('module exports no memory')}
+function span(n,o,l){var b=mem(n).buffer;if(o<0||l<0||o+l>b.byteLength)throw new Error('memory access out of bounds');return new Uint8Array(b,o,l)}
+self.__dw={
+load:function(b,spec,g){
+if(typeof WebAssembly!=='object'){dwasm.fail('WebAssembly is not supported by this browser, Chromium is required ('+navigator.userAgent+')');return}
+var u=b.length?b64d(b):null;W.s=u?sigs(u):{};
+boot(u?WebAssembly.compile(u):null,spec,g)},
+init:function(mod,s,spec,g){W.s=s||{};boot(mod?Promise.resolve(mod):null,spec,g)},
+sigs:sigs,b64d:b64d,hint:hint,
 call:function(id,n,a){op(id,function(){if(W.m&&typeof W.m[n]==='function'){var v=W.m[n].apply(W.m,a);return v===undefined?[]:[v]}var f=W.i.exports[n];if(typeof f!=='function')throw new Error("export '"+n+"' is not a function");var s=W.s[n];if(s)for(var i=0;i<s.p.length;i++)if(s.p[i]==='i64')a[i]=BigInt(a[i]===undefined?0:a[i]);var r=f.apply(null,a);if(s)return s.r.length===0?[]:(s.r.length===1?[r]:r);return r===undefined?[]:(Array.isArray(r)?r:[r])})},
-read:function(id,n,o,l){op(id,function(){return[b64e(new Uint8Array(mem(n).buffer,o,l))]})},
-write:function(id,n,o,b){op(id,function(){new Uint8Array(mem(n).buffer).set(b64d(b),o);return[]})},
+read:function(id,n,o,l){op(id,function(){return[b64e(span(n,o,l))]})},
+write:function(id,n,o,b){op(id,function(){var d=b64d(b);span(n,o,d.length).set(d);return[]})},
 size:function(id,n){op(id,function(){return[mem(n).buffer.byteLength]})},
 grow:function(id,n,d){op(id,function(){return[mem(n).grow(d)]})},
 get:function(id,n){op(id,function(){return[ex(n,WebAssembly.Global,'global').value]})},
-eval:function(id,c){op(id,function(){var f;try{f=new Function('Module','exports','return ('+c+'\n)')}catch(e){f=new Function('Module','exports',c)}return Promise.resolve(f(W.m,W.i.exports)).then(function(v){return v===undefined?[]:[v]})})},
+eval:function(id,c){op(id,function(){var f;try{f=new Function('Module','exports','compiled','return ('+c+'\n)')}catch(e){f=new Function('Module','exports','compiled',c)}return Promise.resolve(f(W.m,W.i.exports,W.mod)).then(function(v){return v===undefined?[]:[v]})})},
 set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.value=(typeof g.value==='bigint')?BigInt(v):v;return[]})}
+};
+]]
+
+--- A page hosting one module, `dwasm` is the WebClient bridge.
+local RUNTIME_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><script>\n(function(){\n' .. RUNTIME_JS .. '})();\n</script></head><body></body></html>'
+
+--- A Web Worker hosting one module, `dwasm` posts to the host page, which forwards to Lua with the instance id.
+local WORKER_JS = "var dwasm={ready:function(j){postMessage(['ready',j])},fail:function(m){postMessage(['fail',m])},reply:function(i,o,p){postMessage(['reply',i,o,p])},call:function(m,n,a){postMessage(['call',m,n,a])}};\n(function(){\n" .. RUNTIME_JS .. "})();\nonmessage=function(e){var d=e.data;__dw[d[0] ].apply(null,d.slice(1))};"
+
+--- The shared page of worker instances: compiles each module once, hands the compiled module to every
+--- worker started from it. Bridge calls carry the instance id first.
+local HOST_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><script id="w" type="text/plain">' .. WORKER_JS .. '</script><script>\n(function(){\n(function(){\n' .. RUNTIME_JS .. [[})();
+var R=self.__dw,M={},K={},url=URL.createObjectURL(new Blob([document.getElementById('w').textContent],{type:'text/javascript'}));
+self.__dwh={
+module:function(k,b){var u=b.length?R.b64d(b):null;M[k]={s:u?R.sigs(u):{},p:u?WebAssembly.compile(u):null};if(M[k].p)M[k].p.catch(function(){})},
+drop:function(k){delete M[k]},
+spawn:function(id,k,spec,g){var m=M[k],w=new Worker(url);K[id]=w;
+w.onmessage=function(e){var d=e.data;if(d[0]==='reply')dwasm.reply(id,d[1],d[2],d[3]);else if(d[0]==='ready')dwasm.ready(id,d[1]);else if(d[0]==='fail')dwasm.fail(id,d[1]);else dwasm.call(id,d[1],d[2],d[3])};
+w.onerror=function(e){e.preventDefault();dwasm.fail(id,e.message||'the worker failed')};
+if(!m.p){w.postMessage(['init',null,m.s,spec,g]);return}
+m.p.then(function(c){if(K[id]===w)w.postMessage(['init',c,m.s,spec,g])},function(e){dwasm.fail(id,R.hint(e))})},
+send:function(id,f,r){var w=K[id];if(!w){dwasm.reply(id,r,false,'WebAssembly instance is closed');return}w.postMessage([].slice.call(arguments,1))},
+kill:function(id){var w=K[id];if(w){delete K[id];w.terminate()}}
 };
 })();
 </script></head><body></body></html>]]
@@ -209,6 +240,7 @@ set:function(id,n,v){op(id,function(){var g=ex(n,WebAssembly.Global,'global');g.
 ---@field wasi boolean? Native: serve `wasi_snapshot_preview1` imports with the sandboxed shim (no files, no environment), `true` by default.
 ---@field stack_size integer? Native: Wasm operand stack size in bytes, 256 KiB by default.
 ---@field output ( fun( text: string, fd: integer ) )? Native: receives WASI stdout (1) / stderr (2), logged by default.
+---@field worker boolean? Browser: run in a Web Worker of a page shared by all such instances instead of a page of its own: starts in milliseconds instead of half a second, compiles each module once, `close` terminates a running call. `evaluate` runs in the worker ( no DOM ) and `client` is nil. Native instances ignore it.
 
 ---@alias dreamwork.std.WebAssembly.Decoder fun( ...: any ): any
 
@@ -229,6 +261,20 @@ gc_setTableRules( backends, true, false )
 ---@type table<dreamwork.std.WebAssembly, dreamwork.std.WebClient>
 local clients = {}
 gc_setTableRules( clients, true, false )
+
+--- Worker instances ( `options.worker` ): their id in the worker page and the page itself.
+---
+---@type table<dreamwork.std.WebAssembly, integer>
+local worker_ids = {}
+gc_setTableRules( worker_ids, true, false )
+
+---@type table<dreamwork.std.WebAssembly, dreamwork.std.WebClient>
+local worker_clients = {}
+gc_setTableRules( worker_clients, true, false )
+
+---@type table<dreamwork.std.WebAssembly, string>
+local worker_binaries = {}
+gc_setTableRules( worker_binaries, true, false )
 
 ---@type table<dreamwork.std.WebAssembly, dreamwork.std.Future>
 local loads = {}
@@ -1000,14 +1046,146 @@ end
 ---@param arguments string Already encoded JS arguments, after the request id.
 ---@return dreamwork.std.Future<any>
 local function browser_request( wasm, decoder, method, arguments )
-    local client = clients[ wasm ]
+    local worker_id = worker_ids[ wasm ]
+    local client = worker_id == nil and clients[ wasm ] or worker_clients[ wasm ]
+
     if client == nil or client:isClosed() then
         error( WebAssemblyErrorClass( "WebAssembly instance is closed" ), 2 )
     end
 
     local request, future = open_request( wasm, decoder )
-    client:run( string_format( "__dw.%s(%d,%s)", method, request, arguments ) )
+
+    if worker_id == nil then
+        client:run( string_format( "__dw.%s(%d,%s)", method, request, arguments ) )
+    else
+        client:run( string_format( "__dwh.send(%d,'%s',%d,%s)", worker_id, method, request, arguments ) )
+    end
+
     return future
+end
+
+--- Bridge `dwasm.ready`: the module is instantiated, `exports_json` lists its exports.
+---
+---@param owner dreamwork.std.WebAssembly
+---@param exports_json string
+local function browser_ready( owner, exports_json )
+    set_exports( owner, json_deserialize( exports_json ) )
+
+    local load = loads[ owner ]
+    if load:isPending() then
+        load:setResult( true )
+    end
+end
+
+--- Bridge `dwasm.fail`: compiling or instantiating failed.
+---
+---@param owner dreamwork.std.WebAssembly
+---@param message string
+local function browser_fail( owner, message )
+    local load = loads[ owner ]
+    if load:isPending() then
+        ---@diagnostic disable-next-line: param-type-mismatch
+        load:setError( message, WebAssemblyErrorClass )
+    end
+end
+
+--- Bridge `dwasm.reply`: settles the request `id`.
+---
+---@param owner dreamwork.std.WebAssembly
+---@param id integer
+---@param success boolean
+---@param payload string
+local function browser_reply( owner, id, success, payload )
+    local future_map = pending_futures[ owner ]
+
+    local future = future_map[ id ]
+    if future == nil then return end
+
+    local decoders = pending_decoders[ owner ]
+    local decoder = decoders[ id ]
+
+    future_map[ id ] = nil
+    decoders[ id ] = nil
+
+    if not future:isPending() then return end
+
+    if success then
+        future:setResult( decoder( (decode_values( payload )) ) )
+    else
+        ---@diagnostic disable-next-line: param-type-mismatch
+        future:setError( payload, WebAssemblyErrorClass )
+    end
+end
+
+--- Bridge `dwasm.call`: the guest called a Lua import, its result is dropped.
+---
+---@param owner dreamwork.std.WebAssembly
+---@param module_name string
+---@param name string
+---@param arguments_json string
+local function browser_import( owner, module_name, name, arguments_json )
+    local entries = import_tables[ owner ][ module_name ]
+    local fn = entries and entries[ name ]
+
+    if raw_type( fn ) == "function" then
+        ---@cast fn function
+        local values, count = decode_values( arguments_json )
+        exceptions_call( fn, table_unpack( values, 1, count ) )
+    end
+end
+
+--- Binds the bridge of `client` to `browser_*`, `instance_id` resolves the owner:
+--- a constant for a page of one instance, nil for the worker page, whose calls carry the id first.
+---
+---@param client dreamwork.std.WebClient
+---@param instance_id integer | nil
+local function bind_bridge( client, instance_id )
+    local handlers = {
+        ready = browser_ready,
+        fail = browser_fail,
+        reply = browser_reply,
+        call = browser_import
+    }
+
+    for name, handler in raw_pairs( handlers ) do
+        if instance_id == nil then
+            client:bind( "dwasm." .. name, function( uid, ... )
+                local owner = instances[ uid ]
+                if owner ~= nil then
+                    handler( owner, ... )
+                end
+            end )
+        else
+            client:bind( "dwasm." .. name, function( ... )
+                local owner = instances[ instance_id ]
+                if owner ~= nil then
+                    handler( owner, ... )
+                end
+            end )
+        end
+    end
+end
+
+--- Registers `wasm` under a new instance id.
+---
+---@param wasm dreamwork.std.WebAssembly
+---@return integer uid
+local function register_instance( wasm )
+    instance_count = instance_count + 1
+
+    local uid = instance_count
+    instances[ uid ] = wasm
+    return uid
+end
+
+--- JS guard of a start request: fails the load when the page has no WebAssembly or no runtime.
+---
+---@param fail string The JS call prefix reporting the failure, e.g. `dwasm.fail(` .
+---@param runtime string The runtime global, `__dw` or `__dwh`.
+---@return string
+local function start_guard( fail, runtime )
+    return "if(typeof WebAssembly!=='object')" .. fail .. "'WebAssembly is not supported by this browser, Chromium is required ('+navigator.userAgent+')');" ..
+        "else if(!window." .. runtime .. ")" .. fail .. "'the WebAssembly runtime script failed to start ('+navigator.userAgent+')');else "
 end
 
 ---@param wasm dreamwork.std.WebAssembly
@@ -1015,77 +1193,13 @@ end
 ---@param spec table
 ---@param glue string | nil
 function Browser.start( wasm, binary, spec, glue )
-    instance_count = instance_count + 1
-
-    local uid = instance_count
-    instances[ uid ] = wasm
+    local uid = register_instance( wasm )
 
     local client = WebClient()
     clients[ wasm ] = client
 
-    -- Bridge callbacks capture `uid` only, see `instances`.
-
-    client:bind( "dwasm.ready", function( exports_json )
-        local owner = instances[ uid ]
-        if owner == nil then return end
-
-        set_exports( owner, json_deserialize( exports_json ) )
-
-        local load = loads[ owner ]
-        if load:isPending() then
-            load:setResult( true )
-        end
-    end )
-
-    client:bind( "dwasm.fail", function( message )
-        local owner = instances[ uid ]
-        if owner == nil then return end
-
-        local load = loads[ owner ]
-        if load:isPending() then
-            ---@diagnostic disable-next-line: param-type-mismatch
-            load:setError( message, WebAssemblyErrorClass )
-        end
-    end )
-
-    client:bind( "dwasm.reply", function( id, success, payload )
-        local owner = instances[ uid ]
-        if owner == nil then return end
-
-        local future_map = pending_futures[ owner ]
-
-        local future = future_map[ id ]
-        if future == nil then return end
-
-        local decoders = pending_decoders[ owner ]
-        local decoder = decoders[ id ]
-
-        future_map[ id ] = nil
-        decoders[ id ] = nil
-
-        if not future:isPending() then return end
-
-        if success then
-            future:setResult( decoder( (decode_values( payload )) ) )
-        else
-            ---@diagnostic disable-next-line: param-type-mismatch
-            future:setError( payload, WebAssemblyErrorClass )
-        end
-    end )
-
-    client:bind( "dwasm.call", function( module_name, name, arguments_json )
-        local owner = instances[ uid ]
-        if owner == nil then return end
-
-        local entries = import_tables[ owner ][ module_name ]
-        local fn = entries and entries[ name ]
-
-        if raw_type( fn ) == "function" then
-            ---@cast fn function
-            local values, count = decode_values( arguments_json )
-            exceptions_call( fn, table_unpack( values, 1, count ) )
-        end
-    end )
+    -- bridge callbacks capture `uid` only, see `instances`
+    bind_bridge( client, uid )
 
     client:attach( "destroy", function()
         local owner = instances[ uid ]
@@ -1096,10 +1210,7 @@ function Browser.start( wasm, binary, spec, glue )
 
     client.html = RUNTIME_HTML
     -- old browsers (Awesomium) have no WebAssembly and don't run the runtime script, the load fails here instead of never settling
-    client:run( string_format(
-        "if(typeof WebAssembly!=='object')dwasm.fail('WebAssembly is not supported by this browser, Chromium is required ('+navigator.userAgent+')');" ..
-        "else if(!window.__dw)dwasm.fail('the WebAssembly runtime script failed to start ('+navigator.userAgent+')');" ..
-        "else __dw.load(%s,%s,%s)",
+    client:run( start_guard( "dwasm.fail(", "__dw" ) .. string_format( "__dw.load(%s,%s,%s)",
         json_encode( base64_encode( binary ) ), json_serialize( spec ), glue == nil and "null" or json_encode( glue ) ) )
 end
 
@@ -1172,6 +1283,153 @@ end
 ---@return boolean
 function Browser.alive( wasm )
     local client = clients[ wasm ]
+    return client ~= nil and not client:isClosed()
+end
+
+--- Browser instances in Web Workers of one shared page ( `options.worker` ): starting one costs
+--- milliseconds instead of a page, each module is compiled once per page, `close` terminates a running call.
+--- Requests go through `browser_request` like for a page, only starting and closing differ.
+local BrowserWorker = {
+    invoke = Browser.invoke,
+    call = Browser.call,
+    request = Browser.request,
+    perform = Browser.perform,
+    evaluate = Browser.evaluate
+}
+
+--- Seconds the worker page stays open without workers, a new burst of instances reuses it.
+local WORKER_PAGE_LINGER = 30
+
+---@type dreamwork.std.WebClient | nil
+local worker_page
+
+--- Module keys in the worker page by binary, and the number of live workers of each.
+---
+---@type table<string, integer>
+local page_module_keys = {}
+
+---@type table<string, integer>
+local page_module_users = {}
+
+---@type integer
+local page_module_count = 0
+
+---@type integer
+local page_worker_count = 0
+
+---@type integer | nil
+local page_linger_timeout
+
+--- Closes the worker page, its workers fail through the `destroy` handler.
+local function close_worker_page()
+    page_linger_timeout = nil
+
+    if worker_page ~= nil and page_worker_count == 0 then
+        worker_page:close()
+    end
+end
+
+---@return dreamwork.std.WebClient
+local function open_worker_page()
+    local client = WebClient()
+
+    -- bridge calls carry the instance id first
+    bind_bridge( client, nil )
+
+    client:attach( "destroy", function()
+        if worker_page == client then
+            worker_page = nil
+            page_module_keys, page_module_users, page_worker_count = {}, {}, 0
+        end
+
+        for owner, owner_client in raw_pairs( worker_clients ) do
+            if owner_client == client then
+                fail_all( owner, "WebAssembly instance was closed" )
+            end
+        end
+    end )
+
+    client.html = HOST_HTML
+    worker_page = client
+    return client
+end
+
+---@param wasm dreamwork.std.WebAssembly
+---@param binary string
+---@param spec table
+---@param glue string | nil
+function BrowserWorker.start( wasm, binary, spec, glue )
+    local uid = register_instance( wasm )
+
+    if page_linger_timeout ~= nil then
+        clearTimeout( page_linger_timeout )
+        page_linger_timeout = nil
+    end
+
+    local client = worker_page
+    if client == nil or client:isClosed() then
+        client = open_worker_page()
+    end
+
+    local key = page_module_keys[ binary ]
+    if key == nil then
+        page_module_count = page_module_count + 1
+        key = page_module_count
+
+        page_module_keys[ binary ] = key
+        page_module_users[ binary ] = 0
+
+        client:run( string_format( "if(window.__dwh)__dwh.module(%d,%s)", key, json_encode( base64_encode( binary ) ) ) )
+    end
+
+    page_module_users[ binary ] = page_module_users[ binary ] + 1
+    page_worker_count = page_worker_count + 1
+
+    worker_ids[ wasm ] = uid
+    worker_clients[ wasm ] = client
+    worker_binaries[ wasm ] = binary
+
+    local fail = string_format( "dwasm.fail(%d,", uid )
+    client:run( start_guard( fail, "__dwh" ) ..
+        "if(typeof Worker!=='function')" .. fail .. "'Web Workers are not supported by this browser');else " ..
+        string_format( "__dwh.spawn(%d,%d,%s,%s)", uid, key, json_serialize( spec ), glue == nil and "null" or json_encode( glue ) ) )
+end
+
+---@param wasm dreamwork.std.WebAssembly
+function BrowserWorker.release( wasm )
+    local uid = worker_ids[ wasm ]
+    if uid == nil then return end
+
+    local client, binary = worker_clients[ wasm ], worker_binaries[ wasm ]
+
+    worker_ids[ wasm ] = nil
+    worker_clients[ wasm ] = nil
+    worker_binaries[ wasm ] = nil
+    instances[ uid ] = nil
+
+    if client ~= worker_page or client:isClosed() then return end
+
+    client:run( string_format( "__dwh.kill(%d)", uid ) )
+
+    local users = page_module_users[ binary ] - 1
+    if users == 0 then
+        client:run( string_format( "__dwh.drop(%d)", page_module_keys[ binary ] ) )
+        page_module_keys[ binary ] = nil
+        page_module_users[ binary ] = nil
+    else
+        page_module_users[ binary ] = users
+    end
+
+    page_worker_count = page_worker_count - 1
+    if page_worker_count == 0 and page_linger_timeout == nil then
+        page_linger_timeout = setTimeout( close_worker_page, WORKER_PAGE_LINGER )
+    end
+end
+
+---@param wasm dreamwork.std.WebAssembly
+---@return boolean
+function BrowserWorker.alive( wasm )
+    local client = worker_clients[ wasm ]
     return client ~= nil and not client:isClosed()
 end
 
@@ -1255,7 +1513,7 @@ end
 ---@class dreamwork.std.WebAssembly : dreamwork.std.Object
 ---@field __class dreamwork.std.WebAssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
----@field client ( dreamwork.std.WebClient | nil ) The hosting `WebClient`, nil for native and closed instances.
+---@field client ( dreamwork.std.WebClient | nil ) The hosting `WebClient`, nil for native, worker ( `options.worker` ) and closed instances.
 ---@field backend ( dreamwork.std.WebAssembly.Backend | nil ) The backend hosting the module, nil once closed.
 local WebAssembly = class.base( "WebAssembly", true, nil )
 
@@ -1309,7 +1567,7 @@ function WebAssembly:__index( key )
         local backend = backends[ self ]
         if backend == Native and Native.alive( self ) then
             return "native"
-        elseif backend == Browser and Browser.alive( self ) then
+        elseif (backend == Browser or backend == BrowserWorker) and backend.alive( self ) then
             return "browser"
         end
 
@@ -1422,8 +1680,9 @@ function WebAssembly:__init( binary, imports, options )
         backends[ self ] = Native
         Native.start( self, binary, native_spec( spec ), options )
     elseif browser_ok then
-        backends[ self ] = Browser
-        Browser.start( self, binary, spec, glue )
+        local backend = options.worker and BrowserWorker or Browser
+        backends[ self ] = backend
+        backend.start( self, binary, spec, glue )
     else
         backends[ self ] = Unavailable
 
@@ -1559,7 +1818,8 @@ end
 --- Browser backend only.
 ---
 --- `code` is an expression or, if it is not one, a function body (`return` the result);
---- `Module` (Emscripten glue only) and `exports` (the raw instance exports) are in scope,
+--- `Module` (Emscripten glue only), `exports` (the raw instance exports) and `compiled`
+--- (the `WebAssembly.Module`, e.g. to instantiate it again in a Web Worker) are in scope,
 --- promises are awaited.
 ---
 ---@param code string The JavaScript code.
@@ -1580,7 +1840,7 @@ end
 --- end )
 --- ```
 ---
----@param code string The JavaScript code: an expression, or a function body that `return`s; `Module` and `exports` are in scope.
+---@param code string The JavaScript code: an expression, or a function body that `return`s; `Module`, `exports` and `compiled` are in scope.
 ---@return any result
 ---@async
 function WebAssembly:evaluate( code )
