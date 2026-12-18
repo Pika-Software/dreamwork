@@ -30,6 +30,7 @@ local PCM = class.base("PCM", false, nil)
 ---
 ---@class dreamwork.std.audio.PCMClass : dreamwork.std.audio.PCM, dreamwork.std.Class
 ---@field __base dreamwork.std.audio.PCM
+---@overload fun(params?: dreamwork.std.audio.PCM.Parameters): dreamwork.std.audio.PCM
 local PCMClass = class.create(PCM)
 audio.PCM = PCMClass
 
@@ -82,21 +83,107 @@ local BYTES_PER_SAMPLE = {
     float32 = 4,
 }
 
+--- [SHARED AND MENU]
+---
+--- Get the size of a single sample in bytes.
+---@return integer
+---@nodiscard
 function PCM:getBytesPerSample()
     return BYTES_PER_SAMPLE[self.sample_format]
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the size of a single frame in bytes.
+---@return integer
+---@nodiscard
 function PCM:getBytesPerFrame()
     return BYTES_PER_SAMPLE[self.sample_format] * self.channels
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the total number of frames in the audio object.
+---@return integer
+---@nodiscard
 function PCM:getFrameCount()
     return self.frame_count
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the duration of an audio in seconds.
 ---@return number
+---@nodiscard
 function PCM:getDuration()
     return self.frame_count / self.sample_rate
+end
+
+---@param pcm dreamwork.std.audio.PCM
+---@param frame integer 1-based.
+---@param channel integer 1-based.
+---@return integer index 0-based position in `pcm.samples`.
+local function resolve_index(pcm, frame, channel)
+    if not (std.isInteger(frame) and frame >= 1 and frame <= pcm.frame_count) then
+        std.error(string.format("frame must be an integer from 1 to %d, got %s", pcm.frame_count, tostring(frame)))
+    end
+
+    local channels = pcm.channels
+    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
+        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    end
+
+    return (frame - 1) * channels + (channel - 1)
+end
+
+--- [SHARED AND MENU]
+---
+--- Get a single sample from the audio object. Public incides start from 1.
+---@param frame integer
+---@param channel integer
+---@return number value
+---@nodiscard
+function PCM:getSample(frame, channel)
+    return self.samples[resolve_index(self, frame, channel)]
+end
+
+local math_floor = math.floor
+local math_min, math_max = math.min, math.max
+
+---@type table<dreamwork.std.audio.PCM.SampleFormat, number[]>
+local RANGES = {
+    uint8 = { 0, 255 },
+    int16 = { -32768, 32767 },
+    int24 = { -8388608, 8388607 },
+    int32 = { -2147483648, 2147483647 },
+    float32 = { -1.0, 1.0 },
+}
+
+--- Turns a Lua number into a value that can be stored in the given format:
+--- integer formats are rounded to the nearest integer, then every format is clamped to its range.
+---
+---@param value number
+---@param sample_format dreamwork.std.audio.PCM.SampleFormat
+---@return number
+local function normalize(value, sample_format, level)
+    if std.raw.type(value) ~= "number" or value ~= value then -- `value ~= value` is true only for NaN
+        std.error("sample value must be a number", level)
+    end
+
+    if sample_format ~= "float32" then
+        value = math.floor(value + 0.5)
+    end
+
+    local range = RANGES[sample_format]
+    return math.min(math.max(value, range[1]), range[2])
+end
+
+--- [SHARED AND MENU]
+---@param frame integer
+---@param channel integer
+---@param value number
+function PCM:setSample(frame, channel, value)
+    self.samples[resolve_index(self, frame, channel)] = normalize(value, self.sample_format)
 end
 
 ---@param params? dreamwork.std.audio.PCM.Parameters
@@ -207,14 +294,7 @@ function PCMClass.fromBytes(bytes, params)
     return pcm
 end
 
----@type table<dreamwork.std.audio.PCM.SampleFormat, number[]>
-local RANGES = {
-    uint8 = { 0, 255 },
-    int16 = { -32768, 32767 },
-    int24 = { -8388608, 8388607 },
-    int32 = { -2147483648, 2147483647 },
-    float32 = { -1.0, 1.0 },
-}
+-- function PCMClass.fromBinary
 
 --- [SHARED AND MENU]
 ---
@@ -246,7 +326,8 @@ function PCMClass.fromTable(samples, params)
             value = math.floor(value + 0.5)
         end
 
-        pcm.samples[i - 1] = math.clamp(value, min, max)
+        -- pcm.samples[i - 1] = math.clamp(value, min, max)
+        pcm.samples[i - 1] = normalize(value, pcm.sample_format)
     end
     pcm.frame_count = sample_count / pcm.channels
 
@@ -299,8 +380,11 @@ function PCMClass.silenceSecs(seconds, params)
     return PCMClass.silenceFrames(math.floor(seconds * sample_rate + 0.5), params)
 end
 
--- local test = PCMClass.silenceFrames(32, { channels = 2, sample_format = "float32" })
+-- local test = PCMClass.fromTable({ 11, 12, 21, 22, 31, 32 }, { channels = 2, sample_format = "int16" })
 -- std.print(test)
 -- std.printf("duration: %.4fs", test:getDuration())
 -- std.printf("frame num: %d", test:getFrameCount())
 -- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
+-- std.printf("Sample R3: %.2f", test:getSample(3, 1))
+-- test:setSample(3, 1, 32)
+-- std.printf("Sample R3: %.2f", test:getSample(3, 1))
