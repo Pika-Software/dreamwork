@@ -1,6 +1,9 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
+---@class dreamwork.std.checksum
+local checksum = std.checksum
+
 local string = std.string
 local string_byte = string.byte
 
@@ -11,21 +14,19 @@ local class = std.class
 --- The Adler-32 checksum calculation object.
 ---
 --- ```lua
---- print( std.Adler32():update( "hi" ):digest() ) -- 20644050
+--- print( std.checksum.Adler32():update( "hi" ):digest() ) -- 20644050
 --- ```
 ---
----@class dreamwork.std.Adler32 : dreamwork.std.Object
----@field __class dreamwork.std.Adler32Class
+---@class dreamwork.std.checksum.Adler32 : dreamwork.std.Object
+---@field __class dreamwork.std.checksum.Adler32Class
 ---@field DigestSize integer The size of the checksum in bytes.
 ---@field BlockSize integer The block size in bytes.
 ---@field protected a integer The first part of the checksum.
 ---@field protected b integer The second part of the checksum.
-local Adler32 = class.base( "Adler32", false )
+local Adler32 = class.base( "checksum.Adler32", false )
 
 Adler32.DigestSize = 4
 Adler32.BlockSize = 8
-
----@alias Adler32 dreamwork.std.Adler32
 
 ---@protected
 function Adler32:__init()
@@ -36,7 +37,7 @@ end
 ---
 --- Resets checksum to the initial value.
 ---
----@return dreamwork.std.Adler32 self
+---@return dreamwork.std.checksum.Adler32 self
 function Adler32:reset()
     self.a, self.b = 1, 0
     return self
@@ -47,7 +48,7 @@ end
 --- Updates checksum with the specified string.
 ---
 ---@param raw_str string The string is used to update checksum.
----@return dreamwork.std.Adler32 self
+---@return dreamwork.std.checksum.Adler32 self
 function Adler32:update( raw_str )
     local str_length = #raw_str
     local a, b = self.a, self.b
@@ -99,14 +100,14 @@ end
 --- [Adler32 Online](https://md5calc.com/hash/adler32)
 ---
 --- ```lua
---- print( std.Adler32.digest( "hi" ) ) -- 20644050
+--- print( std.checksum.Adler32.digest( "hi" ) ) -- 20644050
 --- ```
 ---
----@class dreamwork.std.Adler32Class : dreamwork.std.Adler32, dreamwork.std.Class
----@field __base dreamwork.std.Adler32
----@overload fun(): dreamwork.std.Adler32
+---@class dreamwork.std.checksum.Adler32Class : dreamwork.std.checksum.Adler32, dreamwork.std.Class
+---@field __base dreamwork.std.checksum.Adler32
+---@overload fun(): dreamwork.std.checksum.Adler32
 local Adler32Class = class.create( Adler32 )
-std.Adler32 = Adler32Class
+checksum.Adler32 = Adler32Class
 
 do
 

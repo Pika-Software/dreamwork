@@ -13,7 +13,7 @@ local string_match = string.match
 local string_format = string.format
 
 local futures = std.futures
-local vdf = std.vdf
+local vdf = std.codec.vdf
 
 local color_lib = std.color
 

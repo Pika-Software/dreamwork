@@ -13,27 +13,30 @@ local raw_tostring = raw.tostring
 local string = std.string
 local string_format = string.format
 
-local error = std.error
-
 local futures = std.futures
+local futures_wakeup = futures.wakeup
 local futures_running = futures.running
 local futures_pending = futures.pending
-local futures_wakeup = futures.wakeup
 
-local base64 = std.base64
+local codec = std.codec
+
+local base64 = codec.base64
 local base64_encode = base64.encode
 local base64_decode = base64.decode
+
 local json = std.json
 local json_encode = json.encode
 local json_deserialize = json.deserialize
 
-local Emitter = std.Emitter
+local error = std.error
+
 local Queue = std.Queue
-local HTTPError = std.HTTPError
-local WebClient = std.WebClient
+local Emitter = std.Emitter
+local WebClient = std.web.Client
 
 ---@class dreamwork.std.http
 local http = std.http
+local http_Error = http.Error
 
 
 --- Browser side: one `fetch` per stream id, body chunks cross the bridge as base64.
@@ -110,7 +113,7 @@ local JS_LIBRARY = string.unindentLines( [[
 ---@field queue dreamwork.std.Queue<string> Received chunks not read yet.
 ---@field url string The requested address.
 ---@field ended boolean `true` once the body was received completely or the request failed.
----@field error dreamwork.std.HTTPError | nil The failure, thrown by `:read` once the received chunks are read.
+---@field error dreamwork.std.http.Error | nil The failure, thrown by `:read` once the received chunks are read.
 ---@field waiter thread | nil The coroutine suspended in `:read`.
 
 ---@type table<dreamwork.std.http.Stream, dreamwork.std.http.Stream.State>
@@ -149,7 +152,7 @@ end
 ---@type integer
 local last_id = 0
 
----@type dreamwork.std.WebClient | nil
+---@type dreamwork.std.web.Client | nil
 local shared_client
 
 --- Hands a chunk to the `"data"` listeners, or to the waiting reader, or queues it for `:read`.
@@ -179,7 +182,7 @@ end
 ---
 ---@param stream dreamwork.std.http.Stream
 ---@param state dreamwork.std.http.Stream.State
----@param err dreamwork.std.HTTPError?
+---@param err dreamwork.std.http.Error?
 local function close( stream, state, err )
     state.ended = true
     state.error = err
@@ -200,7 +203,7 @@ end
 
 --- Returns the shared headless client hosting every browser `fetch`, created on first use.
 ---
----@return dreamwork.std.WebClient
+---@return dreamwork.std.web.Client
 local function get_client()
     local client = shared_client
     if client ~= nil and not client:isClosed() then
@@ -239,7 +242,7 @@ local function get_client()
         local stream = active[ id ]
         if stream ~= nil then
             local state = states[ stream ]
-            close( stream, state, HTTPError( nil, state.url, message ) )
+            close( stream, state, http_Error( nil, state.url, message ) )
         end
     end )
 
@@ -264,7 +267,7 @@ end
 ---
 --- An HTTP response body read in chunks while it downloads.
 ---
---- Runs the browser `fetch` in a shared headless `std.WebClient`, so the server must allow
+--- Runs the browser `fetch` in a shared headless `std.web.Client`, so the server must allow
 --- cross-origin requests ( `Access-Control-Allow-Origin` ), the page origin is `asset://`.
 ---
 ---@class dreamwork.std.http.Stream : dreamwork.std.Object
@@ -342,7 +345,7 @@ end
 ---
 --- Returns the next received chunk of the body, waiting for it if needed.
 ---
---- Throws the `HTTPError` of a failed request ( connection, CORS, interrupted body )
+--- Throws the `http.Error` of a failed request ( connection, CORS, interrupted body )
 --- after the chunks received before the failure were read, then again on every call.
 ---
 ---@return string | nil chunk The next chunk, or `nil` once the body ended.
@@ -383,7 +386,7 @@ end
 ---@alias dreamwork.std.http.Stream.ResponseHandler fun( stream: dreamwork.std.http.Stream, status: integer, headers: table<string, string> )
 ---@alias dreamwork.std.http.Stream.DataHandler fun( stream: dreamwork.std.http.Stream, chunk: string )
 ---@alias dreamwork.std.http.Stream.EndHandler fun( stream: dreamwork.std.http.Stream )
----@alias dreamwork.std.http.Stream.ErrorHandler fun( stream: dreamwork.std.http.Stream, err: dreamwork.std.HTTPError )
+---@alias dreamwork.std.http.Stream.ErrorHandler fun( stream: dreamwork.std.http.Stream, err: dreamwork.std.http.Error )
 
 --- [CLIENT AND MENU]
 ---
@@ -451,7 +454,7 @@ end
 --- Waits until the given event fires, then resumes with that event's arguments.
 ---
 --- Past events return immediately: `"response"` once the response arrived, `"end"` once the body ended,
---- `"error"` once the request failed. Awaiting any other event throws the request's `HTTPError` when it fails first.
+--- `"error"` once the request failed. Awaiting any other event throws the request's `http.Error` when it fails first.
 ---
 ---@param event dreamwork.std.http.Stream.Event
 ---@return any ...
@@ -460,7 +463,7 @@ end
 ---@overload fun( self: dreamwork.std.http.Stream, event: "response" ): dreamwork.std.http.Stream, integer, table<string, string>
 ---@overload fun( self: dreamwork.std.http.Stream, event: "data" ): dreamwork.std.http.Stream, string
 ---@overload fun( self: dreamwork.std.http.Stream, event: "end" ): dreamwork.std.http.Stream
----@overload fun( self: dreamwork.std.http.Stream, event: "error" ): dreamwork.std.http.Stream, dreamwork.std.HTTPError
+---@overload fun( self: dreamwork.std.http.Stream, event: "error" ): dreamwork.std.http.Stream, dreamwork.std.http.Error
 function Stream:await( event )
     check_event( event )
 

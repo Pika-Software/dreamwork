@@ -7,9 +7,7 @@ local getfenv = std.getfenv
 local debug = std.debug
 local debug_initmetatable = debug.initmetatable
 
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
 
 
 --- [SHARED AND MENU]
@@ -59,7 +57,7 @@ engine.Entity = Entity
 
 if Entity.EntIndex == nil then
     function Entity.EntIndex()
-        return 0     -- well
+        return 0 -- well
     end
 end
 
@@ -70,7 +68,7 @@ local Player = debug_initmetatable( "Player" )
 engine.Player = Player
 Player.__parent = Entity
 
-if LUA_CLIENT or LUA_SERVER then
+if lua.client or lua.server then
 
     --- The metatable of the engine `Weapon` class.
     ---
@@ -126,13 +124,14 @@ engine.VMatrix = VMatrix
 local ConsoleVariable = debug_initmetatable( "ConVar" )
 engine.ConsoleVariable = ConsoleVariable
 
+if lua.client or lua.menu then
 
-if LUA_CLIENT or LUA_MENU then
     --- The metatable of the engine `Panel` class.
     ---
     ---@class garrysmod.Panel
     local Panel = debug_initmetatable( "Panel" )
     engine.Panel = Panel
+
 end
 
 dreamwork_load( "modules/engine/hook.lua" )

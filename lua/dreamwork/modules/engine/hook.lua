@@ -27,9 +27,10 @@ local table_sort = table.sort
 local pcall = std.pcall
 local loadstring = std.loadstring
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
+local lua_client = lua.client
+local lua_server = lua.server
+local lua_menu = lua.menu
 
 
 --- [SHARED AND MENU]
@@ -396,7 +397,7 @@ event_handlers[ "dreamwork.network.message.unhandled" ] = function( handlers, ne
     return false
 end
 
-if LUA_SERVER then
+if lua_server then
 
     event_handlers[ "hltv_rank_camera" ] = handler_one
     event_handlers[ "hltv_rank_entity" ] = handler_one
@@ -457,7 +458,7 @@ if LUA_SERVER then
 
 end
 
-if LUA_MENU then
+if lua_menu then
 
     -- permissions
     event_handlers[ "OnPauseMenuBlockedTooManyTimes" ] = handler_empty
@@ -490,7 +491,7 @@ if LUA_MENU then
 
 end
 
-if LUA_CLIENT then
+if lua_client then
 
     -- 2d render
     event_handlers[ "RenderScreenspaceEffects" ] = handler_empty
@@ -552,7 +553,7 @@ if LUA_CLIENT then
 
 end
 
-if LUA_CLIENT or LUA_MENU then
+if lua_client or lua_menu then
 
     -- 2d render
     event_handlers[ "DrawOverlay" ] = handler_empty
@@ -621,7 +622,7 @@ if LUA_CLIENT or LUA_MENU then
 
 end
 
-if LUA_CLIENT or LUA_SERVER then
+if lua_client or lua_server then
     -- gamemode
     event_handlers[ "PostGamemodeLoaded" ] = handler_empty
     event_handlers[ "PreGamemodeLoaded" ]  = handler_empty

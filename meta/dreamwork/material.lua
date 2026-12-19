@@ -1,7 +1,7 @@
 ---@meta dreamwork.std.material
 
 
----@alias dreamwork.std.Material.Shader.name string
+---@alias dreamwork.std.gfx.Material.Shader.name string
 ---| "accumbuff5sample"
 ---| "Aftershock_dx9"
 ---| "Bik"
@@ -139,17 +139,17 @@
 --- Keys are `$`-prefixed parameter names ( which apply depends on the shader ) and the `Proxies` table,
 --- see `garrysmod.Material.KeyValues` for the common ones.
 ---
---- Values can be numbers, strings, booleans ( `1` / `0` ), `dreamwork.std.Texture` ( or texture names ),
+--- Values can be numbers, strings, booleans ( `1` / `0` ), `dreamwork.std.gfx.Texture` ( or texture names ),
 --- `dreamwork.std.Vector3` and `dreamwork.std.Vector4`; `Material:getParameters` also returns `dreamwork.std.VMatrix`.
 ---
----@class dreamwork.std.Material.Parameters
----@field ["$basetexture"] ( dreamwork.std.Texture | string | nil ) The base ( albedo ) texture.
----@field ["$bumpmap"] ( dreamwork.std.Texture | string | nil ) The normal map.
----@field ["$envmap"] ( dreamwork.std.Texture | string | nil ) The environment map, `"env_cubemap"` for the cubemap of the map.
----@field ["$detail"] ( dreamwork.std.Texture | string | nil ) The detail texture.
----@field ["$texture1"] ( dreamwork.std.Texture | string | nil ) The second texture of `screenspace_general`.
----@field ["$texture2"] ( dreamwork.std.Texture | string | nil ) The third texture of `screenspace_general`.
----@field ["$texture3"] ( dreamwork.std.Texture | string | nil ) The fourth texture of `screenspace_general`.
+---@class dreamwork.std.gfx.Material.Parameters
+---@field ["$basetexture"] ( dreamwork.std.gfx.Texture | string | nil ) The base ( albedo ) texture.
+---@field ["$bumpmap"] ( dreamwork.std.gfx.Texture | string | nil ) The normal map.
+---@field ["$envmap"] ( dreamwork.std.gfx.Texture | string | nil ) The environment map, `"env_cubemap"` for the cubemap of the map.
+---@field ["$detail"] ( dreamwork.std.gfx.Texture | string | nil ) The detail texture.
+---@field ["$texture1"] ( dreamwork.std.gfx.Texture | string | nil ) The second texture of `screenspace_general`.
+---@field ["$texture2"] ( dreamwork.std.gfx.Texture | string | nil ) The third texture of `screenspace_general`.
+---@field ["$texture3"] ( dreamwork.std.gfx.Texture | string | nil ) The fourth texture of `screenspace_general`.
 ---@field ["$pixshader"] ( string | nil ) The pixel shader `.vcs` name of `screenspace_general`.
 ---@field ["$vertexshader"] ( string | nil ) The vertex shader `.vcs` name of `screenspace_general`.
 ---@field ["$color"] ( dreamwork.std.Vector3 | string | nil ) The color tint, `0` - `1` channels.
@@ -183,14 +183,14 @@
 ---
 --- Render target options of `Texture( name, width, height, options )`, see [GetRenderTargetEx](https://wiki.facepunch.com/gmod/Global.GetRenderTargetEx).
 ---
----@class dreamwork.std.Texture.RenderTargetOptions
----@field size_mode dreamwork.std.Texture.SizeMode | nil How the size is chosen, `8` ( literal ) by default.
----@field depth_mode dreamwork.std.Texture.DepthMode | nil The depth buffer, `0` ( shared ) by default.
+---@class dreamwork.std.gfx.Texture.RenderTargetOptions
+---@field size_mode dreamwork.std.gfx.Texture.SizeMode | nil How the size is chosen, `8` ( literal ) by default.
+---@field depth_mode dreamwork.std.gfx.Texture.DepthMode | nil The depth buffer, `0` ( shared ) by default.
 ---@field texture_flags integer | nil The texture flags, see [TEXTUREFLAGS](https://wiki.facepunch.com/gmod/Enums/TEXTUREFLAGS), `0` by default.
 ---@field render_target_flags integer | nil The render target flags: `1` HDR, `2` automatic mipmaps ( render targets have no mipmaps in practice ), `4` unfilterable formats allowed, `0` by default.
----@field format dreamwork.std.Texture.Format | nil The pixel format, `0` ( RGBA8888 ) by default.
+---@field format dreamwork.std.gfx.Texture.Format | nil The pixel format, `0` ( RGBA8888 ) by default.
 
----@alias dreamwork.std.Texture.SizeMode integer
+---@alias dreamwork.std.gfx.Texture.SizeMode integer
 ---| 0 # RT_SIZE_NO_CHANGE: the size is kept as it is.
 ---| 1 # RT_SIZE_DEFAULT: the size is the nearest power of two.
 ---| 2 # RT_SIZE_PICMIP: the size is reduced by the texture quality setting.
@@ -202,13 +202,13 @@
 ---| 8 # RT_SIZE_LITERAL: the given size.
 ---| 9 # RT_SIZE_LITERAL_PICMIP: the given size, reduced by the texture quality setting.
 
----@alias dreamwork.std.Texture.DepthMode integer
+---@alias dreamwork.std.gfx.Texture.DepthMode integer
 ---| 0 # MATERIAL_RT_DEPTH_SHARED: the depth buffer of the frame buffer, becomes separate with MSAA enabled.
 ---| 1 # MATERIAL_RT_DEPTH_SEPARATE: an own depth buffer.
 ---| 2 # MATERIAL_RT_DEPTH_NONE: no depth buffer.
 ---| 3 # MATERIAL_RT_DEPTH_ONLY: only a depth buffer.
 
----@alias dreamwork.std.Texture.Format integer
+---@alias dreamwork.std.gfx.Texture.Format integer
 ---| -1 # IMAGE_FORMAT_DEFAULT
 ---| 0 # IMAGE_FORMAT_RGBA8888
 ---| 1 # IMAGE_FORMAT_ABGR8888
@@ -224,16 +224,16 @@
 
 --- [CLIENT]
 ---
---- The callbacks of a `dreamwork.std.MaterialProxy`.
+--- The callbacks of a `dreamwork.std.gfx.MaterialProxy`.
 ---
----@class dreamwork.std.MaterialProxy.Options
----@field bind fun( state: table, material: dreamwork.std.Material, entity: garrysmod.Entity ) Called every time a material with the proxy is drawn.
----@field init ( fun( state: table, material: dreamwork.std.Material, values: table<string, any> ) | nil ) Called once per material, with the settings of the proxy in the `.vmt` file.
+---@class dreamwork.std.gfx.MaterialProxy.Options
+---@field bind fun( state: table, material: dreamwork.std.gfx.Material, entity: garrysmod.Entity ) Called every time a material with the proxy is drawn.
+---@field init ( fun( state: table, material: dreamwork.std.gfx.Material, values: table<string, any> ) | nil ) Called once per material, with the settings of the proxy in the `.vmt` file.
 
 --- [CLIENT]
 ---
---- An active instance of a `dreamwork.std.MaterialProxy` for one material.
+--- An active instance of a `dreamwork.std.gfx.MaterialProxy` for one material.
 ---
----@class dreamwork.std.MaterialProxy.Instance : garrysmod.MatProxyInstance
+---@class dreamwork.std.gfx.MaterialProxy.Instance : garrysmod.MatProxyInstance
 ---@field state table The state table of the material, passed to `init` and `bind`.
----@field material dreamwork.std.Material The material of the instance, `Material` is the engine one.
+---@field material dreamwork.std.gfx.Material The material of the instance, `Material` is the engine one.

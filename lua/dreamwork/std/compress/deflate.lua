@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.compress
+local compress = std.compress
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 
@@ -37,16 +39,16 @@ local class = std.class
 --- DEFLATE is a lossless compression format that combines LZ77 and Huffman coding, it is used by zlib, gzip, PNG and ZIP.
 ---
 --- Produces and consumes raw [DEFLATE](https://www.rfc-editor.org/rfc/rfc1951) streams (no header, no checksum)
---- compatible with zlib's `deflate` / `inflate` with negative window bits, see `std.zlib` for the zlib format.
+--- compatible with zlib's `deflate` / `inflate` with negative window bits, see `std.compress.zlib` for the zlib format.
 ---
 --- ```lua
 --- local packed = deflate.compress( "hello" )
 --- print( deflate.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.deflate
+---@class dreamwork.std.compress.deflate
 local deflate = {}
-std.deflate = deflate
+compress.deflate = deflate
 
 local WINDOW_SIZE = 0x8000
 local WINDOW_MASK = 0x7FFF
@@ -132,31 +134,31 @@ end
 -- Buffers are zero-based, FFI `uint8_t[?]` and `int32_t[?]` arrays when FFI is available, Lua tables otherwise,
 -- the same code works with both.
 
----@alias dreamwork.std.deflate.Bytes ffi.cdata* | integer[]
+---@alias dreamwork.std.compress.deflate.Bytes ffi.cdata* | integer[]
 
----@type fun( size: integer ): dreamwork.std.deflate.Bytes, integer
+---@type fun( size: integer ): dreamwork.std.compress.deflate.Bytes, integer
 local get_bytes
 
 --- Returns new bytes that are not shared, for buffers that are kept between calls.
----@type fun( size: integer ): dreamwork.std.deflate.Bytes, integer
+---@type fun( size: integer ): dreamwork.std.compress.deflate.Bytes, integer
 local new_bytes
 
----@type fun( bytes: dreamwork.std.deflate.Bytes, length: integer, size: integer ): dreamwork.std.deflate.Bytes, integer
+---@type fun( bytes: dreamwork.std.compress.deflate.Bytes, length: integer, size: integer ): dreamwork.std.compress.deflate.Bytes, integer
 local grow_bytes
 
----@type fun( bytes: dreamwork.std.deflate.Bytes, offset: integer, length: integer ): string
+---@type fun( bytes: dreamwork.std.compress.deflate.Bytes, offset: integer, length: integer ): string
 local bytes_to_string
 
----@type fun( bytes: dreamwork.std.deflate.Bytes, offset: integer, str: string, index: integer, length: integer )
+---@type fun( bytes: dreamwork.std.compress.deflate.Bytes, offset: integer, str: string, index: integer, length: integer )
 local copy_string
 
----@type fun( bytes: dreamwork.std.deflate.Bytes, length: integer )
+---@type fun( bytes: dreamwork.std.compress.deflate.Bytes, length: integer )
 local release_bytes
 
 ---@type fun( size: integer ): ffi.cdata* | integer[]
 local new_integers
 
----@type fun( bytes: dreamwork.std.deflate.Bytes, length: integer, source: integer, count: integer )
+---@type fun( bytes: dreamwork.std.compress.deflate.Bytes, length: integer, source: integer, count: integer )
 local copy_match
 
 if ffi == nil then
@@ -518,14 +520,14 @@ end
 
 -- Compression --
 
----@class dreamwork.std.deflate.Writer
----@field bytes dreamwork.std.deflate.Bytes
+---@class dreamwork.std.compress.deflate.Writer
+---@field bytes dreamwork.std.compress.deflate.Bytes
 ---@field length integer
 ---@field capacity integer
 ---@field bit_buffer integer
 ---@field bit_count integer
 
----@param writer dreamwork.std.deflate.Writer
+---@param writer dreamwork.std.compress.deflate.Writer
 ---@param size integer
 local function reserve( writer, size )
     local required = writer.length + size
@@ -536,7 +538,7 @@ end
 
 --- Writes up to 24 bits, bytes have to be reserved.
 ---
----@param writer dreamwork.std.deflate.Writer
+---@param writer dreamwork.std.compress.deflate.Writer
 ---@param value integer
 ---@param bit_count integer
 local function write_bits( writer, value, bit_count )
@@ -559,7 +561,7 @@ end
 
 --- Writes the stored blocks of the bytes from `index` to `last`, the last of them is final if `is_last` is `true`.
 ---
----@param writer dreamwork.std.deflate.Writer
+---@param writer dreamwork.std.compress.deflate.Writer
 ---@param data string
 ---@param index integer
 ---@param last integer
@@ -601,7 +603,7 @@ end
 --- Every code is added to at most 7 bits that are left over, then all whole bytes are taken out of the buffer,
 --- three bytes are always written, so the buffer never holds more than 31 bits.
 ---
----@param writer dreamwork.std.deflate.Writer
+---@param writer dreamwork.std.compress.deflate.Writer
 ---@param items integer[]
 ---@param item_count integer
 ---@param literal_codes integer[]
@@ -787,7 +789,7 @@ end
 
 --- Writes the block of items as the smallest of stored, fixed and dynamic blocks.
 ---
----@param writer dreamwork.std.deflate.Writer
+---@param writer dreamwork.std.compress.deflate.Writer
 ---@param data string
 ---@param first integer The index of the first byte of the block.
 ---@param last integer The index of the last byte of the block.
@@ -934,7 +936,7 @@ local chains = new_integers( WINDOW_SIZE )
 local next_base = WINDOW_SIZE + 1
 
 --- The stream whose positions are in the hash chains and whose unfinished block is in the block buffers.
----@type dreamwork.std.deflate.Stream | nil
+---@type dreamwork.std.compress.deflate.Stream | nil
 local owner = nil
 
 --- Returns the base for positions up to `data_length`, the hash chains are cleared once bases reach 2^31.
@@ -977,13 +979,13 @@ local function insert_hashes( data, base, first, last )
     end
 end
 
----@alias dreamwork.std.deflate.Input string | ffi.cdata*
+---@alias dreamwork.std.compress.deflate.Input string | ffi.cdata*
 
 --- Returns the input of `find_match`, the string itself or a pointer to its bytes.
----@type fun( data: string ): dreamwork.std.deflate.Input
+---@type fun( data: string ): dreamwork.std.compress.deflate.Input
 local get_input
 
----@type fun( input: dreamwork.std.deflate.Input, base: integer, position: integer, candidate: integer, best_length: integer, max_length: integer, nice_length: integer, chain_length: integer ): integer, integer
+---@type fun( input: dreamwork.std.compress.deflate.Input, base: integer, position: integer, candidate: integer, best_length: integer, max_length: integer, nice_length: integer, chain_length: integer ): integer, integer
 local find_match
 
 -- HolyLib's `ffi.cast` is a regular C function that is not compiled, ~25 times slower than `string.byte`
@@ -1104,7 +1106,7 @@ else
 
 end
 
----@class dreamwork.std.deflate.State : dreamwork.std.deflate.Writer
+---@class dreamwork.std.compress.deflate.State : dreamwork.std.compress.deflate.Writer
 ---@field position integer The index of the next byte to compress.
 ---@field block_first integer The index of the first byte of the unfinished block, `< 1` if it is not kept anymore.
 ---@field item_count integer The number of items of the unfinished block in `items`.
@@ -1118,7 +1120,7 @@ end
 
 --- Compresses positions up to `limit`, the unfinished block stays in `items`.
 ---
----@param state dreamwork.std.deflate.State
+---@param state dreamwork.std.compress.deflate.State
 ---@param data string
 ---@param data_length integer
 ---@param limit integer
@@ -1243,7 +1245,7 @@ end
 
 --- Compresses positions up to `limit`, the unfinished block stays in `items`.
 ---
----@param state dreamwork.std.deflate.State
+---@param state dreamwork.std.compress.deflate.State
 ---@param data string
 ---@param data_length integer
 ---@param limit integer
@@ -1352,7 +1354,7 @@ end
 
 --- Only literals, or only runs of the previous byte ( matches with the distance `1` ), up to `limit`.
 ---
----@param state dreamwork.std.deflate.State
+---@param state dreamwork.std.compress.deflate.State
 ---@param data string
 ---@param data_length integer
 ---@param limit integer
@@ -1407,7 +1409,7 @@ end
 --- Writes the unfinished block, with the byte that waits for lazy matching,
 --- the last block is written even if it is empty.
 ---
----@param state dreamwork.std.deflate.State
+---@param state dreamwork.std.compress.deflate.State
 ---@param data string
 ---@param is_last boolean
 local function end_block( state, data, is_last )
@@ -1438,7 +1440,7 @@ local STRATEGIES = {
     rle = 4
 }
 
----@param options dreamwork.std.deflate.Options?
+---@param options dreamwork.std.compress.deflate.Options?
 ---@return integer level
 ---@return integer strategy
 ---@return string | nil dictionary The last 32768 bytes of the dictionary, `nil` if it is empty.
@@ -1477,7 +1479,7 @@ local function parse_options( options )
     return level, strategy, dictionary
 end
 
----@type fun( stream: dreamwork.std.deflate.Stream )
+---@type fun( stream: dreamwork.std.compress.deflate.Stream )
 local evict
 
 --- [SHARED AND MENU]
@@ -1485,7 +1487,7 @@ local evict
 --- Compresses a string into a raw DEFLATE stream.
 ---
 ---@param raw_data string The string to compress.
----@param options dreamwork.std.deflate.Options? The compression options.
+---@param options dreamwork.std.compress.deflate.Options? The compression options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
 function deflate.compress( raw_data, options )
@@ -1506,7 +1508,7 @@ function deflate.compress( raw_data, options )
 
     local bytes, capacity = get_bytes( data_length - start + 1 + 0x400 )
 
-    ---@type dreamwork.std.deflate.State
+    ---@type dreamwork.std.compress.deflate.State
     local state = {
         bytes = bytes,
         length = 0,
@@ -1562,7 +1564,7 @@ end
 --- Input is collected until there is this much, so short updates don't copy the kept data every time.
 local BUFFER_SIZE = 0x8000
 
----@class dreamwork.std.deflate.Stream : dreamwork.std.deflate.State
+---@class dreamwork.std.compress.deflate.Stream : dreamwork.std.compress.deflate.State
 ---@field level integer
 ---@field dictionary string | nil
 ---@field data string The kept bytes: up to 65535 bytes before `position` and the bytes that are not compressed yet.
@@ -1577,18 +1579,18 @@ local BUFFER_SIZE = 0x8000
 --- The DEFLATE stream compressor object.
 ---
 --- ```lua
---- local compressor = std.deflate.Compressor()
+--- local compressor = std.compress.deflate.Compressor()
 --- local packed = compressor:update( "hello" ):flush()
---- print( std.deflate.decompress( packed ) ) -- hello
+--- print( std.compress.deflate.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.deflate.Compressor : dreamwork.std.Object, dreamwork.std.deflate.Stream
----@field __class dreamwork.std.deflate.CompressorClass
+---@class dreamwork.std.compress.deflate.Compressor : dreamwork.std.Object, dreamwork.std.compress.deflate.Stream
+---@field __class dreamwork.std.compress.deflate.CompressorClass
 local Compressor = class.base( "deflate.Compressor", false )
 
 --- Moves the written whole bytes to the output.
 ---
----@param stream dreamwork.std.deflate.Stream
+---@param stream dreamwork.std.compress.deflate.Stream
 local function drain( stream )
     local length = stream.length
 
@@ -1620,7 +1622,7 @@ end
 --- Without `is_last` the bytes that the next input could extend a match with are kept,
 --- with it everything is compressed and the last block is written.
 ---
----@param stream dreamwork.std.deflate.Stream
+---@param stream dreamwork.std.compress.deflate.Stream
 ---@param is_last boolean
 local function process( stream, is_last )
     local data = stream.data
@@ -1727,7 +1729,7 @@ local function process( stream, is_last )
     drain( stream )
 end
 
----@param options dreamwork.std.deflate.Options? The compression options.
+---@param options dreamwork.std.compress.deflate.Options? The compression options.
 ---@protected
 function Compressor:__init( options )
     local level, strategy, dictionary = parse_options( options )
@@ -1746,7 +1748,7 @@ end
 ---
 --- Drops all input and output, the next update starts a new stream with the same options.
 ---
----@return dreamwork.std.deflate.Compressor self
+---@return dreamwork.std.compress.deflate.Compressor self
 function Compressor:reset()
     if owner == self then
         owner = nil
@@ -1789,7 +1791,7 @@ end
 --- then the unfinished block is written early, which costs a few bytes.
 ---
 ---@param raw_data string The string to add.
----@return dreamwork.std.deflate.Compressor self
+---@return dreamwork.std.compress.deflate.Compressor self
 function Compressor:update( raw_data )
     local raw_length = #raw_data
     if raw_length ~= 0 then
@@ -1833,14 +1835,14 @@ end
 --- the same as `deflate.compress` of all of them together.
 ---
 --- ```lua
---- local compressor = std.deflate.Compressor( { level = 9 } )
+--- local compressor = std.compress.deflate.Compressor( { level = 9 } )
 --- compressor:update( "hello, " ):update( "world" )
 --- local compressed_data = compressor:flush()
 --- ```
 ---
----@class dreamwork.std.deflate.CompressorClass : dreamwork.std.deflate.Compressor, dreamwork.std.Class
----@field __base dreamwork.std.deflate.Compressor
----@overload fun( options: dreamwork.std.deflate.Options? ): dreamwork.std.deflate.Compressor
+---@class dreamwork.std.compress.deflate.CompressorClass : dreamwork.std.compress.deflate.Compressor, dreamwork.std.Class
+---@field __base dreamwork.std.compress.deflate.Compressor
+---@overload fun( options: dreamwork.std.compress.deflate.Options? ): dreamwork.std.compress.deflate.Compressor
 local CompressorClass = class.create( Compressor )
 deflate.Compressor = CompressorClass
 
@@ -2202,7 +2204,7 @@ end
 ---@param position integer
 ---@param bit_buffer integer
 ---@param bit_count integer
----@param bytes dreamwork.std.deflate.Bytes
+---@param bytes dreamwork.std.compress.deflate.Bytes
 ---@param length integer
 ---@param capacity integer
 ---@param literals integer[]
@@ -2210,7 +2212,7 @@ end
 ---@return integer | nil position
 ---@return integer | string bit_buffer The bit buffer, or the error message.
 ---@return integer? bit_count
----@return dreamwork.std.deflate.Bytes? bytes
+---@return dreamwork.std.compress.deflate.Bytes? bytes
 ---@return integer? length
 ---@return integer? capacity
 ---@return boolean? is_finished `true` at the end of the block, `false` if decoding stopped at `suspend_limit`.
@@ -2327,8 +2329,8 @@ local BLOCK_DONE = 3
 --- The most bytes a dynamic block header takes, 4498 bits with its 3 header bits and 4 bytes that the bit buffer reads ahead.
 local MAX_HEADER_SIZE = 0x240
 
----@class dreamwork.std.deflate.InflateState
----@field bytes dreamwork.std.deflate.Bytes The output, starting with the dictionary.
+---@class dreamwork.std.compress.deflate.InflateState
+---@field bytes dreamwork.std.compress.deflate.Bytes The output, starting with the dictionary.
 ---@field length integer
 ---@field capacity integer
 ---@field bit_buffer integer
@@ -2346,7 +2348,7 @@ local MAX_HEADER_SIZE = 0x240
 --- Without `is_final` decoding stops before anything that could be cut off by the end of the data,
 --- the returned position is where it continues with more data.
 ---
----@param state dreamwork.std.deflate.InflateState
+---@param state dreamwork.std.compress.deflate.InflateState
 ---@param data string
 ---@param position integer
 ---@param is_final boolean The data ends here, a stream that is not complete is truncated.
@@ -2459,7 +2461,7 @@ local function inflate( state, data, position, is_final )
 
             ---@cast result integer
             ---@cast next_bit_count integer
-            ---@cast next_bytes dreamwork.std.deflate.Bytes
+            ---@cast next_bytes dreamwork.std.compress.deflate.Bytes
             ---@cast next_length integer
             ---@cast next_capacity integer
 
@@ -2522,7 +2524,7 @@ function deflate.decompress( compressed_data, dictionary, start_position )
         copy_string( bytes, 0, dictionary, 1, dictionary_length )
     end
 
-    ---@type dreamwork.std.deflate.InflateState
+    ---@type dreamwork.std.compress.deflate.InflateState
     local state = {
         bytes = bytes,
         length = dictionary_length,
@@ -2557,7 +2559,7 @@ function deflate.decompress( compressed_data, dictionary, start_position )
     return decompressed_data, end_position
 end
 
----@class dreamwork.std.deflate.InflateStream : dreamwork.std.deflate.InflateState
+---@class dreamwork.std.compress.deflate.InflateStream : dreamwork.std.compress.deflate.InflateState
 ---@field dictionary string | nil
 ---@field dictionary_length integer
 ---@field data string The input that is not decoded yet, after the last block it is the data after the stream.
@@ -2573,19 +2575,19 @@ local MAX_KEPT_OUTPUT = 0x100000
 --- The DEFLATE stream decompressor object.
 ---
 --- ```lua
---- local packed = std.deflate.compress( "hello" )
---- local decompressor = std.deflate.Decompressor()
+--- local packed = std.compress.deflate.compress( "hello" )
+--- local decompressor = std.compress.deflate.Decompressor()
 --- local text = decompressor:update( packed ):flush()
 --- print( text ) -- hello
 --- ```
 ---
----@class dreamwork.std.deflate.Decompressor : dreamwork.std.Object, dreamwork.std.deflate.InflateStream
----@field __class dreamwork.std.deflate.DecompressorClass
+---@class dreamwork.std.compress.deflate.Decompressor : dreamwork.std.Object, dreamwork.std.compress.deflate.InflateStream
+---@field __class dreamwork.std.compress.deflate.DecompressorClass
 local Decompressor = class.base( "deflate.Decompressor", false )
 
 --- Decodes the collected input, the stream is reset on errors, they are thrown from the caller of the caller.
 ---
----@param stream dreamwork.std.deflate.Decompressor
+---@param stream dreamwork.std.compress.deflate.Decompressor
 ---@param is_final boolean
 local function decode( stream, is_final )
     local data = stream.data
@@ -2647,7 +2649,7 @@ end
 ---
 --- Drops all input and output, the next update starts a new stream with the same dictionary.
 ---
----@return dreamwork.std.deflate.Decompressor self
+---@return dreamwork.std.compress.deflate.Decompressor self
 function Decompressor:reset()
     local dictionary_length = self.dictionary_length
 
@@ -2683,7 +2685,7 @@ end
 --- Throws an error on malformed data; call via `pcall()` when processing untrusted input.
 ---
 ---@param compressed_data string The next part of the DEFLATE stream.
----@return dreamwork.std.deflate.Decompressor self
+---@return dreamwork.std.compress.deflate.Decompressor self
 function Decompressor:update( compressed_data )
     local compressed_length = #compressed_data
     if compressed_length ~= 0 then
@@ -2732,13 +2734,13 @@ end
 --- Decompresses a raw DEFLATE stream added by `update` parts, the same as `deflate.decompress` of all of them together.
 ---
 --- ```lua
---- local decompressor = std.deflate.Decompressor()
+--- local decompressor = std.compress.deflate.Decompressor()
 --- decompressor:update( part1 ):update( part2 )
 --- local decompressed_data = decompressor:flush()
 --- ```
 ---
----@class dreamwork.std.deflate.DecompressorClass : dreamwork.std.deflate.Decompressor, dreamwork.std.Class
----@field __base dreamwork.std.deflate.Decompressor
----@overload fun( dictionary: string? ): dreamwork.std.deflate.Decompressor
+---@class dreamwork.std.compress.deflate.DecompressorClass : dreamwork.std.compress.deflate.Decompressor, dreamwork.std.Class
+---@field __base dreamwork.std.compress.deflate.Decompressor
+---@overload fun( dictionary: string? ): dreamwork.std.compress.deflate.Decompressor
 local DecompressorClass = class.create( Decompressor )
 deflate.Decompressor = DecompressorClass

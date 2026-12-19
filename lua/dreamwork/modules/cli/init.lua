@@ -1,12 +1,14 @@
 ---@class dreamwork
 local dreamwork = dreamwork
-local std = dreamwork.std
 
+local dreamwork_load = dreamwork.load
 local dreamwork_engine = dreamwork.engine
-local engine_console = dreamwork_engine.console
 
+local engine_console = dreamwork_engine.console
 local console_message = engine_console.message
 local console_messageColored = engine_console.messageColored
+
+local std = dreamwork.std
 
 local console = std.console
 local console_Command = console.Command
@@ -49,14 +51,12 @@ local math_floor = math.floor
 local class = std.class
 local class_isInherited = class.isInherited
 
+local lua = std.lua
+local lua_menu = lua.menu
+local lua_server = lua.server
+
 local pcall = std.pcall
 local tostring = std.tostring
-
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
-
-local dreamwork_load = dreamwork.load
 
 
 --- [SHARED AND MENU]
@@ -884,7 +884,7 @@ do
     ---@return boolean is_restricted
     ---@nodiscard
     function cli.isRestricted()
-        return LUA_MENU and (game.isConnected() or game.isConnecting())
+        return lua_menu and (game.isConnected() or game.isConnecting())
     end
 
 end
@@ -995,7 +995,7 @@ end
 ---@param client dreamwork.std.Client | nil
 ---@return boolean
 local function is_allowed( client )
-    if not LUA_SERVER or client == nil then
+    if not lua_server or client == nil then
         return true
     end
 
@@ -1005,8 +1005,8 @@ end
 local futures_run = std.futures.run
 
 local console_command = console_Command( {
-    name = ("dreamwork_" .. string_sub( std.LUA_REALM, 1, 1 ) .. "ci"),
-    description = LUA_SERVER and "Dreamwork server console interface." or "Dreamwork client console interface."
+    name = ("dreamwork_" .. string_sub( std.lua.realm, 1, 1 ) .. "ci"),
+    description = lua_server and "Dreamwork server console interface." or "Dreamwork client console interface."
 } )
 
 cli.Command = console_command
@@ -1310,7 +1310,7 @@ do
         end
 
         local variable = get_variable( setting )
-        if variable.replicated and not LUA_SERVER then
+        if variable.replicated and not lua_server then
             return false, "is replicated from the server"
         end
 
@@ -1337,7 +1337,7 @@ do
         end
 
         local variable = get_variable( setting )
-        if variable.replicated and not LUA_SERVER then
+        if variable.replicated and not lua_server then
             return false, "is replicated from the server"
         end
 
@@ -1493,8 +1493,8 @@ dreamwork_load( "modules/cli/commands/vfs.lua" )
 dreamwork_load( "modules/cli/commands/http.lua" )
 dreamwork_load( "modules/cli/commands/dns.lua" )
 dreamwork_load( "modules/cli/commands/mcp.lua" )
--- dreamwork_load( "modules/cli/commands/worklets.lua", false, LUA_SERVER )
-dreamwork_load( "modules/cli/commands/transport.lua", false, LUA_MENU )
+dreamwork_load( "modules/cli/commands/worklets.lua", false, dreamwork.worklets == nil )
+dreamwork_load( "modules/cli/commands/transport.lua", false, lua_menu )
 dreamwork_load( "modules/cli/commands/package.lua" )
-dreamwork_load( "modules/cli/commands/client.lua", false, LUA_MENU )
+dreamwork_load( "modules/cli/commands/client.lua", false, lua_menu )
 dreamwork_load( "modules/cli/commands/game.lua" )

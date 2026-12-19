@@ -6,7 +6,6 @@ local hook_call = engine_hook.call
 
 local vfs = dreamwork.vfs
 local vfs_isFile = vfs.isFile
-local vfs_readFile = vfs.readFile
 local vfs_watch = vfs.watch
 local vfs_unwatch = vfs.unwatch
 
@@ -15,6 +14,7 @@ local glua_engine = dreamwork_engine.requireLibrary( "engine" )
 
 ---@type garrysmod.game
 local glua_game = dreamwork_engine.requireLibrary( "game" )
+
 
 ---@class dreamwork.std
 local std = dreamwork.std
@@ -26,11 +26,6 @@ local math = std.math
 local math_clamp = math.clamp
 
 local string = std.string
-local string_sub = string.sub
-local string_indexOf = string.indexOf
-local string_contains = string.contains
-local string_hasPrefix = string.hasPrefix
-local string_trimSpaces = string.trimSpaces
 
 local console = std.console
 local console_Command = console.Command
@@ -49,15 +44,15 @@ local futures_pending = futures.pending
 local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
 
+local lua = std.lua
+local lua_client = lua.client
+local lua_server = lua.server
+local lua_menu = lua.menu
+
 local menu = std.menu
 local loading = menu.loading
 
 local Event = std.Event
-local Game_get = std.Game.get
-
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
 
 
 --- [SHARED AND MENU]
@@ -69,29 +64,19 @@ local LUA_MENU = std.LUA_MENU
 --- ```
 ---
 ---@class dreamwork.std.game
+---@field version integer The version number of Garry's Mod, e.g. `201211` = `01.01.2012`.
+---@field branch "x86-64" | "dev" | "prerelease" | "unknown" | string The branch Garry's Mod is running on, `"unknown"` on the main branch.
 ---@field frame_time number The time it takes to run one frame in seconds.
 ---@field frames_per_second number The number of frames per second.
 ---@field tick_time number The measured time between ticks in seconds, averaged over half a second, the menu imitates a tick every frame.
 ---@field ticks_per_second number The measured number of ticks per second, averaged over half a second, the menu imitates a tick every frame.
 ---@field tick_count integer The id of the last processed tick, the menu counts imitated ticks.
 ---@field frame_count integer The number of the current frame, updated every frame, matches `FrameNumber` where it exists.
----@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
----@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
----@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
----@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
----@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
----@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
----@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
----@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
----@field DXVKVersion string | nil The DXVK version string from `d3d9.dll` (e.g. `"3.2"` or `"2.7.1-509-g1676dcaf342a9b1"`), `nil` if DXVK is not present or the version marker is missing.
-local game = std.game or {
-    DGVoodoo = false,
-    DXVK = false,
-    ReShade = false
-}
-
+local game = std.game or {}
 std.game = game
 
+local game_Content = game.Content
+local Content_get = game_Content.get
 
 --- [SHARED AND MENU]
 ---
@@ -101,88 +86,7 @@ std.game = game
 ---@nodiscard
 game.getUpTime = dreamwork.getUpTime
 
-if LUA_CLIENT or LUA_MENU then
-
-    ---@type garrysmod.render
-    local glua_render = dreamwork_engine.requireLibrary( "render" )
-
-    game.PixelShaders1 = (glua_render.SupportsPixelShaders_1_4 or debug_fempty)() == true
-    game.PixelShaders2 = (glua_render.SupportsPixelShaders_2_0 or debug_fempty)() == true
-    game.VertexShaders = (glua_render.SupportsVertexShaders_2_0 or debug_fempty)() == true
-
-    do
-
-        local directx_version = ((glua_render.GetDXLevel or debug_fempty)() or 80) * 0.1
-        game.DirectX = directx_version
-        game.HDR = directx_version >= 8
-
-    end
-
-    do
-
-        local executable_prefixes = {
-            "/bin/" .. std.SYSTEM_NAME .. "/",
-            "/bin/"
-        }
-
-        ---@param name string
-        ---@return string | nil
-        local function find_executable_file( name )
-            for i = 1, #executable_prefixes do
-                local path = executable_prefixes[ i ] .. name
-                if vfs_isFile( path ) then
-                    return path
-                end
-            end
-        end
-
-        ---@async
-        futures.run( function()
-            game.DGVoodoo = find_executable_file( "dgVoodoo.conf" ) ~= nil
-
-            ---@type string
-            local d3d9 = ""
-
-            local d3d9_path = find_executable_file( "d3d9.dll" )
-            if d3d9_path ~= nil then
-                d3d9 = vfs_readFile( d3d9_path )
-            end
-
-            game.ReShade = string_contains( d3d9, "reshade" )
-
-            ---@type string | nil
-            local dxvk_version
-
-            local is_dxvk = string_contains( d3d9, "10DxvkDeviceEEEEUlPNS" )
-            game.DXVK = is_dxvk
-
-            if is_dxvk then
-                local marker = "\0DXVK: \0"
-
-                local marker_pos = string_indexOf( d3d9, marker )
-                if marker_pos > 0 then
-                    local start_pos = marker_pos + #marker
-                    local end_pos = string_indexOf( d3d9, "\0", start_pos )
-                    if end_pos > 0 then
-                        local raw = string_trimSpaces( string_sub( d3d9, start_pos, end_pos - 1 ) )
-                        if string_hasPrefix( raw, "v" ) then
-                            raw = string_sub( raw, 2 )
-                        end
-
-                        -- keep git-describe suffixes from Proton builds (e.g. `2.7.1-509-g…`)
-                        dxvk_version = raw
-                    end
-                end
-            end
-
-            game.DXVKVersion = dxvk_version
-        end )
-
-    end
-
-end
-
-if LUA_CLIENT or LUA_SERVER then
+if lua_client or lua_server then
 
     local game_GetTimeScale = glua_game.GetTimeScale or function() return 1 end
     local host_timescale = console_Variable.get( "host_timescale", "number" )
@@ -197,7 +101,7 @@ if LUA_CLIENT or LUA_SERVER then
         return host_timescale.value * game_GetTimeScale()
     end
 
-    if LUA_SERVER then
+    if lua_server then
         game.setTimeScale = glua_game.SetTimeScale or debug_fempty
     end
 
@@ -249,10 +153,10 @@ do
         max = 4,
 
         -- the engine refuses to change replicated variables without a server
-        archive = LUA_MENU,
-        replicated = not LUA_MENU,
+        archive = lua_menu,
+        replicated = not lua_menu,
         hidden = true,
-        notify = not LUA_MENU
+        notify = not lua_menu
     } )
 
     local difficulty_names = {
@@ -263,7 +167,7 @@ do
         [ 4 ] = "nightmare"
     }
 
-    if LUA_SERVER or LUA_MENU then
+    if lua_server or lua_menu then
 
         -- change handlers run synchronously and see the old `value`,
         -- so both sides are tracked here to stop the two handlers from bouncing
@@ -402,7 +306,7 @@ do
 
 end
 
-if LUA_CLIENT or LUA_MENU then
+if lua_client or lua_menu then
 
     local glua_FrameNumber = FrameNumber
 
@@ -421,7 +325,7 @@ if LUA_CLIENT or LUA_MENU then
     game.frames_per_second = 60
     game.frame_count = glua_FrameNumber()
 
-    engine_hook.catch( LUA_CLIENT and "PreRender" or "DrawOverlay", "std.game.frame.capture", function()
+    engine_hook.catch( lua_client and "PreRender" or "DrawOverlay", "std.game.frame.capture", function()
         local elapsed_time = dreamwork_getUpTime()
 
         local frame_time = elapsed_time - last_call
@@ -440,7 +344,7 @@ do
     ---
     --- Called when the content of a game is mounted or unmounted, after its `path` is updated in the virtual file system.
     ---
-    --- Arguments: `game: dreamwork.std.Game`, `is_mounted: boolean`.
+    --- Arguments: `game: dreamwork.std.game.Content`, `is_mounted: boolean`.
     ---
     local Mount = Event( "game.Mount" )
     game.Mount = Mount
@@ -449,7 +353,7 @@ do
     ---@param is_mounted boolean
     engine_hook.catch( "dreamwork.game.mount", "std.game.mount", function( game_info, is_mounted )
         -- games removed from the engine list are no longer supported
-        local game_object = Game_get( game_info.depot )
+        local game_object = Content_get( game_info.depot )
         if game_object ~= nil then
             return Mount( game_object, is_mounted )
         end
@@ -457,9 +361,9 @@ do
 
 end
 
-if LUA_CLIENT or LUA_MENU then
+if lua_client or lua_menu then
 
-    if LUA_MENU then
+    if lua_menu then
 
         game.isConnected = IsInGame
 
@@ -645,7 +549,7 @@ if LUA_CLIENT or LUA_MENU then
     ---@return string path_or_error The path of the screenshot file on success, or the error message on failure.
     ---@async
     function game.screenshot( quality )
-        if LUA_CLIENT and menu.visible then
+        if lua_client and menu.visible then
             return false, "The menu is open, can't take a screenshot."
         end
 

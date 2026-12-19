@@ -11,124 +11,126 @@ do
 
 end
 
-local dreamwork_getUpTime = dreamwork.getUpTime
+local dreamwork_getUpTime  = dreamwork.getUpTime
 
-local engine_hook = dreamwork.engine.hook
+local engine_hook          = dreamwork.engine.hook
 
 local dreamwork_exceptions = dreamwork.exceptions
-local exceptions_call = dreamwork_exceptions.call
-local exceptions_catch = dreamwork_exceptions.catch
-local exceptions_report = dreamwork_exceptions.report
+local exceptions_call      = dreamwork_exceptions.call
+local exceptions_catch     = dreamwork_exceptions.catch
+local exceptions_report    = dreamwork_exceptions.report
 
-local dreamwork_sigil = dreamwork.sigil
-local sigil_preprocess = dreamwork_sigil.preprocess
+local dreamwork_sigil      = dreamwork.sigil
+local sigil_preprocess     = dreamwork_sigil.preprocess
 
 ---@type dreamwork.transport | nil
-local dreamwork_transport = dreamwork.transport
+local dreamwork_transport  = dreamwork.transport
 
-local dreamwork_sandbox = dreamwork.sandbox
-local sandbox_bind = dreamwork_sandbox.bind
-local sandbox_proxy = dreamwork_sandbox.proxy
-local sandbox_release = dreamwork_sandbox.release
+local dreamwork_sandbox    = dreamwork.sandbox
+local sandbox_bind         = dreamwork_sandbox.bind
+local sandbox_proxy        = dreamwork_sandbox.proxy
+local sandbox_release      = dreamwork_sandbox.release
 
-local vfs = dreamwork.vfs
-local vfs_mount = vfs.mount
-local vfs_search = vfs.search
-local vfs_isFile = vfs.isFile
-local vfs_getInfo = vfs.getInfo
-local vfs_iterator = vfs.iterator
-local vfs_isDirectory = vfs.isDirectory
-local vfs_readFile = vfs.readFile
-local vfs_writeFile = vfs.writeFile
-local vfs_deleteFile = vfs.deleteFile
-local vfs_deleteDirectory = vfs.deleteDirectory
+local vfs                  = dreamwork.vfs
+local vfs_mount            = vfs.mount
+local vfs_search           = vfs.search
+local vfs_isFile           = vfs.isFile
+local vfs_getInfo          = vfs.getInfo
+local vfs_iterator         = vfs.iterator
+local vfs_isDirectory      = vfs.isDirectory
+local vfs_readFile         = vfs.readFile
+local vfs_writeFile        = vfs.writeFile
+local vfs_deleteFile       = vfs.deleteFile
+local vfs_deleteDirectory  = vfs.deleteDirectory
 
 ---@class dreamwork.std
-local std = dreamwork.std
+local std                  = dreamwork.std
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
-local LUA_REALM = std.LUA_REALM
+local lua                  = std.lua
+local lua_realm            = lua.realm
+local lua_client           = lua.client
+local lua_server           = lua.server
 
-local class = std.class
+local class                = std.class
 
-local debug = std.debug
-local debug_getinfo = debug.getinfo
+local debug                = std.debug
+local debug_getinfo        = debug.getinfo
 
-local gc = std.gc
-local gc_setTableRules = gc.setTableRules
+local gc                   = std.gc
+local gc_setTableRules     = gc.setTableRules
 
-local raw = std.raw
-local raw_type = raw.type
-local raw_next = raw.next
-local raw_index = raw.index
-local raw_pairs = raw.pairs
-local raw_tostring = raw.tostring
+local raw                  = std.raw
+local raw_type             = raw.type
+local raw_next             = raw.next
+local raw_index            = raw.index
+local raw_pairs            = raw.pairs
+local raw_tostring         = raw.tostring
 
-local string = std.string
-local string_sub = string.sub
-local string_byte = string.byte
-local string_find = string.find
-local string_gsub = string.gsub
-local string_lower = string.lower
-local string_match = string.match
-local string_format = string.format
-local string_hasPrefix = string.hasPrefix
-local string_hasSuffix = string.hasSuffix
-local string_isBytecode = string.isBytecode
+local string               = std.string
+local string_sub           = string.sub
+local string_byte          = string.byte
+local string_find          = string.find
+local string_gsub          = string.gsub
+local string_lower         = string.lower
+local string_match         = string.match
+local string_format        = string.format
+local string_hasPrefix     = string.hasPrefix
+local string_hasSuffix     = string.hasSuffix
+local string_isBytecode    = string.isBytecode
 
-local table = std.table
-local table_sort = table.sort
-local table_remove = table.remove
+local table                = std.table
+local table_sort           = table.sort
+local table_remove         = table.remove
 
-local path = std.path
-local path_resolve = path.resolve
-local path_normalize = path.normalize
-local path_getDirectory = path.getDirectory
-local path_getExtension = path.getExtension
+local path                 = std.path
+local path_resolve         = path.resolve
+local path_normalize       = path.normalize
+local path_getDirectory    = path.getDirectory
+local path_getExtension    = path.getExtension
 
-local json = std.json
-local json_deserialize = json.deserialize
+local json                 = std.json
+local json_deserialize     = json.deserialize
 
-local coroutine = std.coroutine
-local coroutine_running = coroutine.running
+local coroutine            = std.coroutine
+local coroutine_running    = coroutine.running
 
-local futures = std.futures
-local futures_run = futures.run
-local futures_cancel = futures.cancel
-local futures_wakeup = futures.wakeup
-local futures_pending = futures.pending
+local futures              = std.futures
+local futures_run          = futures.run
+local futures_cancel       = futures.cancel
+local futures_wakeup       = futures.wakeup
+local futures_pending      = futures.pending
 
-local console = std.console
-local console_Logger = console.Logger
+local console              = std.console
+local console_Logger       = console.Logger
 
-local color = std.color
-local color_scheme = color.Scheme
-local color_fromHex = color.fromHex
+local color                = std.color
+local color_scheme         = color.Scheme
+local color_fromHex        = color.fromHex
 
-local Version = std.Version
-local Version_validate = Version.validate
-local Version_fromString = Version.fromString
+local Version              = std.Version
+local Version_validate     = Version.validate
+local Version_fromString   = Version.fromString
 
-local jit = std.jit
-local jit_version_byte = jit.version_byte
+local jit                  = std.jit
+local jit_version_byte     = jit.version_byte
 
-local try = std.try
-local type = std.type
-local pcall = std.pcall
-local error = std.error
-local xpcall = std.xpcall
-local getfenv = std.getfenv
-local tostring = std.tostring
-local loadstring = std.loadstring
-local loadbytecode = std.loadbytecode
-local setmetatable = std.setmetatable
+local compress             = std.compress
 
-local Zip = std.Zip
-local Event = std.Event
-local FileClass = std.File
-local DirectoryClass = std.Directory
+local try                  = std.try
+local type                 = std.type
+local pcall                = std.pcall
+local error                = std.error
+local xpcall               = std.xpcall
+local getfenv              = std.getfenv
+local tostring             = std.tostring
+local loadstring           = std.loadstring
+local loadbytecode         = std.loadbytecode
+local setmetatable         = std.setmetatable
+
+local Zip                  = compress.Zip
+local Event                = std.Event
+local FileClass            = std.File
+local DirectoryClass       = std.Directory
 
 
 --- [SHARED AND MENU]
@@ -157,7 +159,7 @@ local DirectoryClass = std.Directory
 --- globals are written into the package environment, missing ones are read from `std`,
 --- `std` tables are given as read-only views, so a package never changes `std`.
 ---
---- Named objects created by a package (`Timer`, `Network`, `Message`, `Replica`, `http.Server`) get the `{id}::` prefix,
+--- Named objects created by a package (`Timer`, `net.Message`, `net.UserMessage`, `net.Replica`, `net.Datagram`, `net.FileSet`, `http.Server`) get the `{id}::` prefix,
 --- e.g. `pika_software/my_pkg@1.0.0::tick`,
 --- handlers attached by a package are detached, and its timers, servers and timeouts are stopped when it unloads.
 ---
@@ -219,7 +221,7 @@ loader.PackageUnloading = PackageUnloading
 local PackageUnloaded = loader.PackageUnloaded or Event( "loader.PackageUnloaded" )
 loader.PackageUnloaded = PackageUnloaded
 
-if LUA_CLIENT then
+if lua_client then
 
     --- [CLIENT]
     ---
@@ -326,26 +328,10 @@ local function by_id( a, b )
     return package_states[ a ].id < package_states[ b ].id
 end
 
----@param realm string
----@return table
-local function create_sigil_env( realm )
-    local is_server = realm == "server"
-    local is_client = realm == "client"
-    local is_menu = realm == "menu"
-
-    return setmetatable( {
-        LUA_REALM = realm,
-        LUA_SERVER = is_server,
-        LUA_CLIENT = is_client,
-        LUA_MENU = is_menu,
-        SERVER = is_server,
-        CLIENT = is_client,
-        MENU = is_menu
-    }, { __index = std } )
-end
+local create_sigil_env = dreamwork_sigil.environment
 
 --- The `#if` environment of the current realm.
-local sigil_env = create_sigil_env( LUA_REALM )
+local sigil_env = create_sigil_env( lua_realm )
 
 --- [SHARED AND MENU]
 ---
@@ -493,7 +479,7 @@ function Package:__init( manifest, source )
     local id = package_id( manifest )
     local root = "/packages/" .. id
 
-    local entrypoint = manifest.main[ LUA_REALM ]
+    local entrypoint = manifest.main[ lua_realm ]
 
     local handlers = {}
     gc_setTableRules( handlers, true, false )
@@ -713,7 +699,7 @@ local function source_files( source )
         end
     else
         local archive, base = source.archive, source.base
-        ---@cast archive dreamwork.std.Zip
+        ---@cast archive dreamwork.std.compress.Zip
         ---@cast base string
 
         local offset = #base + 1
@@ -748,7 +734,7 @@ end
 --- Repository archives (GitHub) wrap the repository into one folder, `{owner}-{repo}-{commit}/`,
 --- the root of that folder is the package root then.
 ---
----@param archive dreamwork.std.Zip
+---@param archive dreamwork.std.compress.Zip
 ---@param is_wrapped boolean? `true` for repository archives, `package.json` can be in the single top-level folder.
 ---@return string | nil base The directory with the trailing `/`, empty for the archive root, `nil` without `package.json`.
 local function archive_base( archive, is_wrapped )
@@ -791,7 +777,7 @@ local function source_read( source, file_path )
     end
 
     local archive = source.archive
-    ---@cast archive dreamwork.std.Zip
+    ---@cast archive dreamwork.std.compress.Zip
 
     local content = archive:readFile( source.base .. file_path )
     if content == nil then
@@ -1133,7 +1119,7 @@ local function load_steps( package, state )
 
     local main = state.main
     if main == nil then
-        error( string_format( "no entrypoint for the realm '%s'", LUA_REALM ), 2 )
+        error( string_format( "no entrypoint for the realm '%s'", lua_realm ), 2 )
     end
 
     if not vfs_isFile( main ) then
@@ -1194,8 +1180,8 @@ function load_package( package )
         return state.status == "loaded"
     end
 
-    if not state.realms[ LUA_REALM ] then
-        error( string_format( "package '%s' does not run on the %s", state.id, LUA_REALM ), 2 )
+    if not state.realms[ lua_realm ] then
+        error( string_format( "package '%s' does not run on the %s", state.id, lua_realm ), 2 )
     end
 
     PackageLoading:call( package )
@@ -1214,7 +1200,7 @@ function load_package( package )
         dreamwork.Logger:info( "Package '%s' loaded from %s in %.2f ms.", state.id, describe_source( state.source ), (dreamwork_getUpTime() - start_time) * 1000 )
         PackageLoaded:call( package )
 
-        if LUA_SERVER and state.realms.client then
+        if lua_server and state.realms.client then
             exceptions_call( internal.publish, state )
         end
     else
@@ -1841,7 +1827,7 @@ do
 end
 
 ---@param data string
----@return dreamwork.std.Zip
+---@return dreamwork.std.compress.Zip
 local function parse_zip( data )
     return Zip( data )
 end
@@ -1857,7 +1843,7 @@ local function register_local_archive( vfs_path )
         return
     end
 
-    ---@cast archive dreamwork.std.Zip
+    ---@cast archive dreamwork.std.compress.Zip
 
     local base = archive_base( archive )
     if base == nil then
@@ -2005,7 +1991,7 @@ dreamwork.load( "modules/loader/watcher.lua" )
 local function startup()
     local start_time = dreamwork_getUpTime()
 
-    if LUA_CLIENT then
+    if lua_client then
         local transport = dreamwork_transport
         if transport == nil then
             return
@@ -2033,7 +2019,7 @@ local function startup()
         return
     end
 
-    if LUA_SERVER and dreamwork_transport ~= nil then
+    if lua_server and dreamwork_transport ~= nil then
         dreamwork_transport.startup()
     end
 
@@ -2050,9 +2036,9 @@ local function startup()
         local package = list[ index ]
         local state = package_states[ package ]
 
-        if state.realms[ LUA_REALM ] then
+        if state.realms[ lua_realm ] then
             load_package( package )
-        elseif LUA_SERVER and state.realms.client then
+        elseif lua_server and state.realms.client then
             exceptions_call( internal.publish, state )
         end
     end
@@ -2061,7 +2047,7 @@ local function startup()
         return
     end
 
-    if LUA_SERVER and dreamwork_transport ~= nil then
+    if lua_server and dreamwork_transport ~= nil then
         dreamwork_transport.Packages:setReady( true )
     end
 

@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local ffi_cast, ffi_copy, ffi_string
 local uint8_ptr_t, uint8_array_t
@@ -52,7 +54,7 @@ local error = std.error
 --- print( unicode.escape( "A", "es6" ) ) -- \u{41}
 --- print( unicode.isValid( 0x41 ) ) -- true
 --- ```
----@class dreamwork.std.unicode
+---@class dreamwork.std.codec.unicode
 ---@field MAX integer The largest valid unicode code point, `U+10FFFF`.
 ---@field REPLACEMENT integer The replacement character code point, `U+FFFD`.
 ---@field BOM integer The byte order mark code point, `U+FEFF`.
@@ -62,7 +64,7 @@ local unicode = {
     BOM = 0xFEFF
 }
 
-std.unicode = unicode
+codec.unicode = unicode
 
 ---@param value any
 ---@return boolean
@@ -243,7 +245,7 @@ function unicode.untag( utf8_tag )
     return utf8_codepoint
 end
 
----@alias dreamwork.std.unicode.EscapeStyle
+---@alias dreamwork.std.codec.unicode.EscapeStyle
 ---| "json" # `\uXXXX`, supplementary code points are written as surrogate pairs `\uXXXX\uXXXX` (JSON, JavaScript, Java, C#).
 ---| "es6" # `\u{X}` for every code point (JavaScript ES6+, Lua 5.3+, Rust, Swift).
 ---| "python" # `\uXXXX`, supplementary code points are written as `\UXXXXXXXX` (Python, C, C++).
@@ -254,7 +256,7 @@ end
 --- suitable for serialization, logging, or safe ASCII output.
 ---
 ---@param utf8_str string The input string containing unicode characters.
----@param style dreamwork.std.unicode.EscapeStyle? The escape sequence style, `"json"` by default.
+---@param style dreamwork.std.codec.unicode.EscapeStyle? The escape sequence style, `"json"` by default.
 ---@param keep_ascii boolean? If `true`, printable ASCII characters (except `\`) are left as is.
 ---@param start_position integer? The position to start from in bytes.
 ---@param end_position integer? The position to end at in bytes.

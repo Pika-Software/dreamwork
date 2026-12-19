@@ -16,9 +16,7 @@ local std = dreamwork.std
 local raw = std.raw
 local raw_type = raw.type
 
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
 
 
 --- [SHARED AND MENU]
@@ -35,12 +33,12 @@ local LUA_MENU = std.LUA_MENU
 ---@class dreamwork.std.console
 ---@field visible boolean `true` if the console is visible, `false` otherwise.
 local console = std.console or {
-    visible = LUA_SERVER,
+    visible = lua.server,
 }
 
 std.console = console
 
-if LUA_MENU then
+if lua.menu then
 
     --- [MENU]
     ---
@@ -74,7 +72,7 @@ if LUA_MENU then
 
 end
 
-if not std.LUA_SERVER then
+if not std.lua.server then
     function console.clear()
         console_commandRun( "clear" ) -- fuck facepunch
     end
@@ -87,7 +85,7 @@ end
 local Visibility = console.Visibility or std.Event( "console.Visibility" )
 console.Visibility = Visibility
 
-if LUA_CLIENT or LUA_MENU then
+if lua.client or lua.menu then
 
     local gui_IsConsoleVisible = glua_gui.IsConsoleVisible or function() return false end
 
@@ -140,7 +138,7 @@ do
         console_message( "\n" )
     end
 
-    if LUA_SERVER then
+    if lua.server then
 
         --- [SHARED AND MENU]
         ---

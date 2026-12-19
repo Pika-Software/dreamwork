@@ -19,17 +19,16 @@ local util_funcuvname = jit_util.funcuvname
 ---
 --- The LuaJIT FFI library, allows calling external C functions and using C data structures from pure Lua code.
 ---
---- Available only if the server/client has access to it (e.g. via [HolyLib](https://holylib.raphaelit7.com/jit.getffi)), otherwise `std.ffi` is `nil`.
+--- Available only if the server/client has access to it (e.g. via [HolyLib](https://holylib.raphaelit7.com/jit.getffi)), otherwise `std.jit.ffi` is `nil`.
 ---
 --- Some builds (e.g. HolyLib's LuaJIT) sandbox it: `string`, `copy`, `fill` and `load` are removed
---- and `ffi.C` symbol lookups throw, see `std.ffi.SANDBOXED`.
+--- and `ffi.C` symbol lookups throw, see `std.jit.ffi.sandboxed`.
 --- `string`, `copy` and `fill` are rebuilt on top of `string.buffer` when it is available.
 ---
----@class dreamwork.std.ffi : ffilib
----@field SANDBOXED boolean `true` if the FFI is sandboxed: `C` and `load` are unavailable, `string`, `copy` and `fill` are emulated (or `nil` without `string.buffer`).
+---@class dreamwork.std.jit.ffi : ffilib
+---@field sandboxed boolean `true` if the FFI is sandboxed: `C` and `load` are unavailable, `string`, `copy` and `fill` are emulated (or `nil` without `string.buffer`).
 
 ---@class dreamwork.std
----@field ffi dreamwork.std.ffi | nil
 local std = dreamwork.std
 
 local raw = std.raw
@@ -130,6 +129,7 @@ end
 ---@field version_number integer | 0 The version of the JIT compiler as a number, e.g. `20100` for `2.1.0`, `0` if not available.
 ---@field version_byte integer | 0 The major version of the JIT compiler: `1` for LuaJIT 2.0, `2` for LuaJIT 2.1+, `0` if unknown.
 ---@field edge boolean `true` if the JIT compiler is an edge version (LuaJIT 2.1+), `false` otherwise.
+---@field ffi dreamwork.std.jit.ffi | nil The LuaJIT FFI library, `nil` if it is not available.
 --- [SHARED AND MENU]
 ---
 --- Sets the JIT compiler optimization flags and parameters.
@@ -417,12 +417,12 @@ do
             return metatable
         end
 
-        ffi_copy.SANDBOXED = ffi.string == nil or ffi.copy == nil or ffi.fill == nil or ffi.load == nil
+        ffi_copy.sandboxed = ffi.string == nil or ffi.copy == nil or ffi.fill == nil or ffi.load == nil
 
         -- HolyLib's sandboxed LuaJIT drops raw memory functions but keeps `string.buffer` and `ffi.cast`,
         -- which are enough to rebuild `string`, `copy` and `fill`; `C` and `load` stay unavailable
         local string_buffer = string.buffer
-        if ffi_copy.SANDBOXED and string_buffer ~= nil and ffi.cast ~= nil then
+        if ffi_copy.sandboxed and string_buffer ~= nil and ffi.cast ~= nil then
             local string_sub = string.sub
             local ffi_cast = ffi.cast
 
@@ -506,7 +506,7 @@ do
             end
         end
 
-        std.ffi = ffi_copy
+        jit.ffi = ffi_copy
     end
 
 end

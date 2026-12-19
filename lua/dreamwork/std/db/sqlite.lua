@@ -27,7 +27,7 @@ local string_interpolateByte = string.interpolateByte
 local class = std.class
 local class_isInherited = class.isInherited
 
-local base16 = std.base16
+local base16 = std.codec.base16
 local base16_encode = base16.encode
 local base16_decode = base16.decode
 

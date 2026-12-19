@@ -15,13 +15,12 @@ local math_lerp = math.lerp
 local math_min, math_max = math.min, math.max
 local math_ceil, math_floor = math.ceil, math.floor
 
+local lua = std.lua
+
 local bytepack = std.bytepack
 local bytepack_readHex8 = bytepack.readHex8
 
 local error = std.error
-
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
 
 
 local DIV255_CONST = 1 / 255
@@ -1063,11 +1062,11 @@ do
 
 end
 
-if LUA_CLIENT then
+if lua.client then
     color_scheme.realm = color_scheme.dreamwork_client
     color_scheme.message = color_scheme.client_message
     color_scheme.error = color_scheme.client_error
-elseif LUA_MENU then
+elseif lua.menu then
     color_scheme.realm = color_scheme.dreamwork_menu
     color_scheme.message = color_scheme.menu_message
     color_scheme.error = color_scheme.menu_error

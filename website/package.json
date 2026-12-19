@@ -1,0 +1,18 @@
+{
+  "name": "dreamwork-website",
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.5.0",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.3.6",
+    "sharp": "^0.35.3"
+  }
+}

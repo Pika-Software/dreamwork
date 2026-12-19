@@ -4,7 +4,7 @@ local std = dreamwork.std
 local raw = std.raw
 local raw_type = raw.type
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -37,7 +37,7 @@ local Vector3Class = std.Vector3
 
     Rotation order is yaw( Z ) * pitch( Y ) * roll( X ).
 
-    When `std.ffi` is available, angles are `struct { double pitch, yaw, roll; }` cdata
+    When `std.jit.ffi` is available, angles are `struct { double pitch, yaw, roll; }` cdata
     objects, otherwise they are plain tables with `pitch`, `yaw` and `roll` keys.
 
     NOTE: In FFI mode `Angle3` is used as the `ffi.metatype` metatable, LuaJIT
@@ -113,6 +113,7 @@ local Angle3 = class.base( "Angle3", false )
 --- ```
 ---
 ---@class dreamwork.std.Angle3Class : dreamwork.std.Angle3, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Angle3`.
 ---@field __base dreamwork.std.Angle3
 ---@field zero dreamwork.std.Angle3 The shared zero angle `( 0, 0, 0 )`, **must not be modified**.
 ---@overload fun( pitch: number?, yaw: number?, roll: number? ): dreamwork.std.Angle3
@@ -170,7 +171,7 @@ else
 
 end
 
-std.isAngle3 = isAngle3
+Angle3Class.is = isAngle3
 
 ---@param pitch number?
 ---@param yaw number?

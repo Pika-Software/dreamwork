@@ -972,7 +972,7 @@ do
     ---
     --- Set by `protobuf.Type:bind`, `BinaryWriter:writeProto` uses it to find the type of the object.
     ---
-    ---@type string | dreamwork.std.protobuf.Type
+    ---@type string | dreamwork.std.codec.protobuf.Type
     metatable.__proto = nil
 
     ---

@@ -7,6 +7,9 @@ local util_CRC = glua_util.CRC
 ---@class dreamwork.std
 local std = dreamwork.std
 
+---@class dreamwork.std.checksum
+local checksum = std.checksum
+
 local raw = std.raw
 local raw_tonumber = raw.tonumber
 
@@ -270,7 +273,7 @@ end
 --- The CRC-8 checksum calculation object.
 ---
 --- ```lua
---- print( std.CRC8():update( "hi" ):digest() ) -- 69
+--- print( std.checksum.CRC8():update( "hi" ):digest() ) -- 69
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC8 : dreamwork.std.Object
@@ -283,7 +286,7 @@ end
 ---@field protected tables dreamwork.std.checksum.CRCTables The lookup tables for the polynomial.
 ---@field protected value integer The current value of the checksum.
 ---@field DigestSize integer The size of the checksum in bytes.
-local CRC8 = class.base( "CRC8", false )
+local CRC8 = class.base( "checksum.CRC8", false )
 
 CRC8.DigestSize = 1
 
@@ -394,14 +397,14 @@ end
 --- [CRC Online](https://www.texttool.com/crc-online)
 ---
 --- ```lua
---- print( std.CRC8.digest( "hi" ) ) -- 69
+--- print( std.checksum.CRC8.digest( "hi" ) ) -- 69
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC8Class : dreamwork.std.checksum.CRC8, dreamwork.std.Class
 ---@field __base dreamwork.std.checksum.CRC8
 ---@overload fun( poly: integer?, init: integer?, ref_in: boolean?, ref_out: boolean?, xor_out: integer? ): dreamwork.std.checksum.CRC8
 local CRC8Class = class.create( CRC8 )
-std.CRC8 = CRC8Class
+checksum.CRC8 = CRC8Class
 
 --- [SHARED AND MENU]
 ---
@@ -455,14 +458,14 @@ end
 --- The class used to create new CRC-16 checksum calculation instances.
 ---
 --- ```lua
---- print( std.CRC16():update( "hi" ):digest() ) -- 29040
+--- print( std.checksum.CRC16():update( "hi" ):digest() ) -- 29040
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC16 : dreamwork.std.checksum.CRC8
 ---@field __parent dreamwork.std.checksum.CRC8
 ---@field __class dreamwork.std.checksum.CRC16Class
 ---@field DigestSize integer The size of the checksum in bytes.
-local CRC16 = class.base( "CRC16", false, CRC8Class )
+local CRC16 = class.base( "checksum.CRC16", false, CRC8Class )
 
 CRC16.DigestSize = 2
 
@@ -563,7 +566,7 @@ end
 --- [CRC Online](https://www.texttool.com/crc-online)
 ---
 --- ```lua
---- print( std.CRC16.digest( "hi" ) ) -- 29040
+--- print( std.checksum.CRC16.digest( "hi" ) ) -- 29040
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC16Class : dreamwork.std.checksum.CRC16, dreamwork.std.checksum.CRC8Class
@@ -571,7 +574,7 @@ end
 ---@field __base dreamwork.std.checksum.CRC16
 ---@overload fun( poly: integer?, init: integer?, ref_in: boolean?, ref_out: boolean?, xor_out: integer? ): dreamwork.std.checksum.CRC16
 local CRC16Class = class.create( CRC16 )
-std.CRC16 = CRC16Class
+checksum.CRC16 = CRC16Class
 
 -- CRC-8 presets are copied from the parent class, but would return CRC-8 objects
 CRC16Class.ROHC = nil
@@ -629,14 +632,14 @@ end
 --- The CRC-32 checksum calculation object.
 ---
 --- ```lua
---- print( std.CRC32.digest( "hi" ) ) -- 3633523372
+--- print( std.checksum.CRC32.digest( "hi" ) ) -- 3633523372
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC32 : dreamwork.std.checksum.CRC16
 ---@field __parent dreamwork.std.checksum.CRC16
 ---@field __class dreamwork.std.checksum.CRC32Class
 ---@field DigestSize integer The size of the checksum in bytes.
-local CRC32 = class.base( "CRC32", false, CRC16Class )
+local CRC32 = class.base( "checksum.CRC32", false, CRC16Class )
 
 CRC32.DigestSize = 4
 
@@ -735,7 +738,7 @@ end
 --- [CRC Online](https://www.texttool.com/crc-online)
 ---
 --- ```lua
---- print( std.CRC32.digest( "hi" ) ) -- 3633523372
+--- print( std.checksum.CRC32.digest( "hi" ) ) -- 3633523372
 --- ```
 ---
 ---@class dreamwork.std.checksum.CRC32Class : dreamwork.std.checksum.CRC32, dreamwork.std.checksum.CRC16Class
@@ -743,7 +746,7 @@ end
 ---@field __base dreamwork.std.checksum.CRC32
 ---@overload fun( poly: integer?, init: integer?, ref_in: boolean?, ref_out: boolean?, xor_out: integer? ): dreamwork.std.checksum.CRC32
 local CRC32Class = class.create( CRC32 )
-std.CRC32 = CRC32Class
+checksum.CRC32 = CRC32Class
 
 -- CRC-16 presets are copied from the parent class, but would return CRC-16 objects
 CRC32Class.MAXIM = nil

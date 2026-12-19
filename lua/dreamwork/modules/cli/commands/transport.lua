@@ -24,7 +24,7 @@ local settings = {
     }
 }
 
-if std.LUA_SERVER then
+if std.lua.server then
     settings[ 3 ] = {
         name = "http_port",
         variable = "transport_http_port",

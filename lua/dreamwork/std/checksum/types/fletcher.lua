@@ -1,6 +1,9 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
+---@class dreamwork.std.checksum
+local checksum = std.checksum
+
 local string = std.string
 local string_byte = string.byte
 
@@ -11,19 +14,17 @@ local class = std.class
 --- The Fletcher-16 checksum calculation object.
 ---
 --- ```lua
---- print( std.Fletcher16():update( "hi" ):digest() ) -- 15057
+--- print( std.checksum.Fletcher16():update( "hi" ):digest() ) -- 15057
 --- ```
 ---
----@class dreamwork.std.Fletcher16 : dreamwork.std.Object
----@field __class dreamwork.std.Fletcher16Class
+---@class dreamwork.std.checksum.Fletcher16 : dreamwork.std.Object
+---@field __class dreamwork.std.checksum.Fletcher16Class
 ---@field DigestSize integer The size of the checksum in bytes.
 ---@field protected a integer The first part of the checksum.
 ---@field protected b integer The second part of the checksum.
-local Fletcher16 = class.base( "Fletcher16", false )
+local Fletcher16 = class.base( "checksum.Fletcher16", false )
 
 Fletcher16.DigestSize = 2
-
----@alias Fletcher16 dreamwork.std.Fletcher16
 
 ---@protected
 function Fletcher16:__init()
@@ -34,7 +35,7 @@ end
 ---
 --- Resets checksum to the initial value.
 ---
----@return dreamwork.std.Fletcher16 self
+---@return dreamwork.std.checksum.Fletcher16 self
 function Fletcher16:reset()
     self.a, self.b = 0, 0
     return self
@@ -45,7 +46,7 @@ end
 --- Updates checksum with the specified string.
 ---
 ---@param raw_str string The string is used to update checksum.
----@return dreamwork.std.Fletcher16 self
+---@return dreamwork.std.checksum.Fletcher16 self
 function Fletcher16:update( raw_str )
     local str_length = #raw_str
     local a, b = self.a, self.b
@@ -97,14 +98,14 @@ end
 --- [Fletcher Online](https://www.convertcase.com/hashing/fletcher-checksum)
 ---
 --- ```lua
---- print( std.Fletcher16.digest( "hi" ) ) -- 15057
+--- print( std.checksum.Fletcher16.digest( "hi" ) ) -- 15057
 --- ```
 ---
----@class dreamwork.std.Fletcher16Class : dreamwork.std.Fletcher16, dreamwork.std.Class
----@field __base dreamwork.std.Fletcher16
----@overload fun(): dreamwork.std.Fletcher16
+---@class dreamwork.std.checksum.Fletcher16Class : dreamwork.std.checksum.Fletcher16, dreamwork.std.Class
+---@field __base dreamwork.std.checksum.Fletcher16
+---@overload fun(): dreamwork.std.checksum.Fletcher16
 local Fletcher16Class = class.create( Fletcher16 )
-std.Fletcher16 = Fletcher16Class
+checksum.Fletcher16 = Fletcher16Class
 
 do
 
@@ -128,18 +129,16 @@ end
 --- The Fletcher-32 checksum calculation object.
 ---
 --- ```lua
---- print( std.Fletcher32():update( "hi" ):digest() ) -- 1768450408
+--- print( std.checksum.Fletcher32():update( "hi" ):digest() ) -- 1768450408
 --- ```
 ---
----@class dreamwork.std.Fletcher32 : dreamwork.std.Fletcher16
----@field __parent dreamwork.std.Fletcher16
----@field __class dreamwork.std.Fletcher32Class
+---@class dreamwork.std.checksum.Fletcher32 : dreamwork.std.checksum.Fletcher16
+---@field __parent dreamwork.std.checksum.Fletcher16
+---@field __class dreamwork.std.checksum.Fletcher32Class
 ---@field protected pending integer | nil The trailing byte of an odd-length update, waiting for its pair.
-local Fletcher32 = class.base( "Fletcher32", false, Fletcher16Class )
+local Fletcher32 = class.base( "checksum.Fletcher32", false, Fletcher16Class )
 
 Fletcher32.DigestSize = 4
-
----@alias Fletcher32 dreamwork.std.Fletcher32
 
 ---@protected
 function Fletcher32:__init()
@@ -150,7 +149,7 @@ end
 ---
 --- Resets checksum to the initial value.
 ---
----@return dreamwork.std.Fletcher32 self
+---@return dreamwork.std.checksum.Fletcher32 self
 function Fletcher32:reset()
     self.a, self.b = 0, 0
     self.pending = nil
@@ -164,7 +163,7 @@ end
 --- The data is processed as little-endian 16-bit words.
 ---
 ---@param raw_str string The string is used to update checksum.
----@return dreamwork.std.Fletcher32 self
+---@return dreamwork.std.checksum.Fletcher32 self
 function Fletcher32:update( raw_str )
     local str_length = #raw_str
     if str_length == 0 then
@@ -253,15 +252,15 @@ end
 --- [Fletcher Online](https://www.convertcase.com/hashing/fletcher-checksum)
 ---
 --- ```lua
---- print( std.Fletcher32.digest( "hi" ) ) -- 1768450408
+--- print( std.checksum.Fletcher32.digest( "hi" ) ) -- 1768450408
 --- ```
 ---
----@class dreamwork.std.Fletcher32Class : dreamwork.std.Fletcher32, dreamwork.std.Fletcher16Class
----@field __parent dreamwork.std.Fletcher16Class
----@field __base dreamwork.std.Fletcher32
----@overload fun(): dreamwork.std.Fletcher32
+---@class dreamwork.std.checksum.Fletcher32Class : dreamwork.std.checksum.Fletcher32, dreamwork.std.checksum.Fletcher16Class
+---@field __parent dreamwork.std.checksum.Fletcher16Class
+---@field __base dreamwork.std.checksum.Fletcher32
+---@overload fun(): dreamwork.std.checksum.Fletcher32
 local Fletcher32Class = class.create( Fletcher32 )
-std.Fletcher32 = Fletcher32Class
+checksum.Fletcher32 = Fletcher32Class
 
 do
 

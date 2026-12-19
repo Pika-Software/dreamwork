@@ -39,16 +39,19 @@ local Version_fromString = Version.fromString
 
 local class = std.class
 
+local compress = std.compress
+
+local lua = std.lua
+local lua_realm = lua.realm
+local lua_client = lua.client
+local lua_server = lua.server
+
 local pcall = std.pcall
 local error = std.error
 local tostring = std.tostring
 
 local URL = std.URL
-local Zip = std.Zip
-
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_REALM = std.LUA_REALM
+local Zip = compress.Zip
 
 
 ---@class dreamwork.loader
@@ -65,7 +68,7 @@ local parse_manifest = internal.parse_manifest
 local version_matches = internal.version_matches
 
 ---@param data string
----@return dreamwork.std.Zip
+---@return dreamwork.std.compress.Zip
 local function parse_zip( data )
     return Zip( data )
 end
@@ -366,7 +369,7 @@ local function register_archive( data, repository, file_path, tag )
         return nil, "invalid archive: " .. tostring( archive )
     end
 
-    ---@cast archive dreamwork.std.Zip
+    ---@cast archive dreamwork.std.compress.Zip
 
     local base = archive_base( archive, true )
     if base == nil then
@@ -516,7 +519,7 @@ local function resolve_package( repository, selector )
     local key = owner .. "/" .. name
 
     local package = find_installed( hostname .. "/" .. key, key, selector )
-    if package ~= nil or LUA_CLIENT then
+    if package ~= nil or lua_client then
         return package
     end
 
@@ -550,8 +553,8 @@ function loader.install( spec )
     ---@cast package dreamwork.Package
 
     local state = package_states[ package ]
-    if not state.realms[ LUA_REALM ] then
-        if LUA_SERVER and state.realms.client then
+    if not state.realms[ lua_realm ] then
+        if lua_server and state.realms.client then
             internal.publish( state )
         end
 
@@ -696,7 +699,7 @@ function loader.upgrade( package )
                 load_package( dependent )
             end
         end
-    elseif LUA_SERVER and package_states[ newest ].realms.client then
+    elseif lua_server and package_states[ newest ].realms.client then
         internal.publish( package_states[ newest ] )
     end
 

@@ -1,11 +1,19 @@
 ---@class dreamwork
 local dreamwork = dreamwork
 
+---@class dreamwork.loader
+local loader = dreamwork.loader
+
+local internal = loader.Internal
+local package_states = internal.package_states
+local source_files = internal.source_files
+local source_read = internal.source_read
+
 ---@class dreamwork.std
 local std = dreamwork.std
 
 -- the client only receives packages from the server
-if std.LUA_CLIENT then return end
+if std.lua.client then return end
 
 local vfs = dreamwork.vfs
 local vfs_writeFile = vfs.writeFile
@@ -15,19 +23,13 @@ local string_gsub = string.gsub
 local string_lower = string.lower
 local string_format = string.format
 
-local tostring = std.tostring
+local compress = std.compress
+
 local error = std.error
+local tostring = std.tostring
 
-local Zip = std.Zip
-local AddonClass = std.Addon
-
----@class dreamwork.loader
-local loader = dreamwork.loader
-
-local internal = loader.Internal
-local package_states = internal.package_states
-local source_files = internal.source_files
-local source_read = internal.source_read
+local Zip = compress.Zip
+local AddonClass = compress.GMA
 
 
 --- [SERVER AND MENU]

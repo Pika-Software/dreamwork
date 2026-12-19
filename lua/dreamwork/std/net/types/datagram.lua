@@ -1,3 +1,4 @@
+local dreamwork = dreamwork
 local dreamwork_engine = dreamwork.engine
 local dreamwork_Logger = dreamwork.Logger
 
@@ -30,8 +31,11 @@ local network_getName = engine_network.getName
 local network_register = engine_network.register
 local network_receiveById = engine_network.receiveById
 
----@class dreamwork.std
+
 local std = dreamwork.std
+
+---@class dreamwork.std.net
+local net = std.net
 
 local gc = std.gc
 local gc_setTableRules = gc.setTableRules
@@ -53,12 +57,14 @@ local table_remove = table.remove
 
 local class = std.class
 
+local lua = std.lua
+local lua_server = lua.server
+
 local Client = std.Client
 local Client_getLocal = Client.getLocal
+
 local Emitter = std.Emitter
 local isObject = std.isObject
-
-local LUA_SERVER = std.LUA_SERVER
 
 
 --[[
@@ -166,9 +172,9 @@ local record_burst = 8192
 ---
 --- Small data sent over the unreliable channel, for state and events that are sent very often.
 ---
----@class dreamwork.std.Datagram : dreamwork.std.Object
----@field __class dreamwork.std.DatagramClass
-local Datagram = class.base( "Datagram", true )
+---@class dreamwork.std.net.Datagram : dreamwork.std.Object
+---@field __class dreamwork.std.net.DatagramClass
+local Datagram = class.base( "net.Datagram", true )
 
 --- [SHARED]
 ---
@@ -176,13 +182,13 @@ local Datagram = class.base( "Datagram", true )
 ---
 --- `Datagram:send` only buffers a record, the records of all datagrams are sent together
 --- once per tick. Messages can be lost or arrive late, nothing is sent again:
---- use it for data that is replaced by the next update, and `std.Replica` or `std.Network`
+--- use it for data that is replaced by the next update, and `std.net.Replica` or `std.net.Message`
 --- for data that has to arrive.
 ---
 --- ```lua
---- local positions = std.Datagram( "positions", "my_pkg.Position" )
+--- local positions = std.net.Datagram( "positions", "my_pkg.Position" )
 ---
---- if std.LUA_SERVER then
+--- if std.lua.server then
 ---     -- every tick, the key is the player, a newer value replaces the unsent one
 ---     positions:send( { x = x, y = y }, user_id )
 --- else
@@ -202,92 +208,92 @@ local Datagram = class.base( "Datagram", true )
 --- Clients that are still loading receive nothing. The server ignores the records of the clients,
 --- unless the datagram is created with `can_receive`.
 ---
----@class dreamwork.std.DatagramClass : dreamwork.std.Datagram, dreamwork.std.Class
----@field __base dreamwork.std.Datagram
----@overload fun( name: string, type_name: string, can_receive: boolean? ): dreamwork.std.Datagram
+---@class dreamwork.std.net.DatagramClass : dreamwork.std.net.Datagram, dreamwork.std.Class
+---@field __base dreamwork.std.net.Datagram
+---@overload fun( name: string, type_name: string, can_receive: boolean? ): dreamwork.std.net.Datagram
 local DatagramClass = class.create( Datagram )
-std.Datagram = DatagramClass
+net.Datagram = DatagramClass
 
 --- Called for every received record.
 ---
 --- `key` is `nil` for the records without a key, `sender` is the client on the server and `nil` on the client.
 ---
----@alias dreamwork.std.Datagram.ReceiveFn fun( data: table, key: integer | nil, sender: dreamwork.std.Client | nil )
+---@alias dreamwork.std.net.Datagram.ReceiveFn fun( data: table, key: integer | nil, sender: dreamwork.std.Client | nil )
 
----@class dreamwork.std.Datagram.Record
----@field datagram dreamwork.std.Datagram
+---@class dreamwork.std.net.Datagram.Record
+---@field datagram dreamwork.std.net.Datagram
 ---@field key integer | nil
 ---@field data string The encoded message.
 
 --- The unsent records of one datagram.
 ---
----@class dreamwork.std.Datagram.List
+---@class dreamwork.std.net.Datagram.List
 ---@field keys table<integer, integer> The indices of the keyed records.
----@field [integer] dreamwork.std.Datagram.Record
+---@field [integer] dreamwork.std.net.Datagram.Record
 
----@alias dreamwork.std.Datagram.Buffer table<dreamwork.std.Datagram, dreamwork.std.Datagram.List>
+---@alias dreamwork.std.net.Datagram.Buffer table<dreamwork.std.net.Datagram, dreamwork.std.net.Datagram.List>
 
 --- The last received sequences of the keys of one datagram and sender.
 ---
----@class dreamwork.std.Datagram.Sequences
+---@class dreamwork.std.net.Datagram.Sequences
 ---@field values table<integer, integer>
 ---@field times table<integer, number>
 
 --- The datagrams in the order of their creation.
 ---
----@type dreamwork.std.Datagram[]
+---@type dreamwork.std.net.Datagram[]
 local datagrams = {}
 
 ---@type integer
 local datagram_count = 0
 
----@type table<string, dreamwork.std.Datagram>
+---@type table<string, dreamwork.std.net.Datagram>
 local datagrams_by_name = {}
 
 --- The datagrams by their network string names.
 ---
----@type table<string, dreamwork.std.Datagram>
+---@type table<string, dreamwork.std.net.Datagram>
 local datagrams_by_wire = {}
 
 --- The datagrams by their ids, filled as they are seen.
 ---
----@type table<integer, dreamwork.std.Datagram>
+---@type table<integer, dreamwork.std.net.Datagram>
 local datagrams_by_id = {}
 
----@type table<dreamwork.std.Datagram, string>
+---@type table<dreamwork.std.net.Datagram, string>
 local names = {}
 
----@type table<dreamwork.std.Datagram, string>
+---@type table<dreamwork.std.net.Datagram, string>
 local wire_names = {}
 
----@type table<dreamwork.std.Datagram, dreamwork.std.protobuf.Type>
+---@type table<dreamwork.std.net.Datagram, dreamwork.std.codec.protobuf.Type>
 local types = {}
 
 --- `true` for the datagrams that accept records from the clients.
 ---
----@type table<dreamwork.std.Datagram, boolean>
+---@type table<dreamwork.std.net.Datagram, boolean>
 local receivers = {}
 
 --- The received sequences, per datagram and sender.
 ---
----@type table<dreamwork.std.Datagram, table<dreamwork.std.Client | string, dreamwork.std.Datagram.Sequences>>
+---@type table<dreamwork.std.net.Datagram, table<dreamwork.std.Client | string, dreamwork.std.net.Datagram.Sequences>>
 local sequences = {}
 
 --- Datagram `"receive"` handlers.
-local events = Emitter( "Datagram" )
+local events = Emitter( "net.Datagram" )
 
 --- The unsent records for everyone, on the client for the server.
 ---
----@type dreamwork.std.Datagram.Buffer
+---@type dreamwork.std.net.Datagram.Buffer
 local shared_buffer = {}
 
 --- The unsent records of single clients.
 ---
----@type table<dreamwork.std.Client, dreamwork.std.Datagram.Buffer>
+---@type table<dreamwork.std.Client, dreamwork.std.net.Datagram.Buffer>
 local client_buffers = {}
 
----@param buffer dreamwork.std.Datagram.Buffer
----@param record dreamwork.std.Datagram.Record
+---@param buffer dreamwork.std.net.Datagram.Buffer
+---@param record dreamwork.std.net.Datagram.Record
 local function buffer_add( buffer, record )
     local datagram = record.datagram
 
@@ -345,10 +351,10 @@ function Datagram:send( data, key, target )
         error( string_format( "record of %d bytes is too large for Datagram '%s', the limit is %d bytes", #encoded, names[ self ], max_record_size ), 2 )
     end
 
-    ---@type dreamwork.std.Datagram.Record
+    ---@type dreamwork.std.net.Datagram.Record
     local record = { datagram = self, key = key, data = encoded }
 
-    if target == nil or not LUA_SERVER then
+    if target == nil or not lua_server then
         buffer_add( shared_buffer, record )
         return
     end
@@ -383,7 +389,7 @@ end
 ---
 --- If the handler is already attached, it will not be attached twice.
 ---
----@param handler dreamwork.std.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler dreamwork.std.net.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function Datagram:attach( handler )
     events:attach( self, "receive", handler )
 end
@@ -393,7 +399,7 @@ end
 --- Attaches a handler that automatically detaches
 --- itself right before being invoked, so it only ever runs once.
 ---
----@param handler dreamwork.std.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler dreamwork.std.net.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function Datagram:once( handler )
     events:once( self, "receive", handler )
 end
@@ -402,7 +408,7 @@ end
 ---
 --- Detaches a previously attached receive handler.
 ---
----@param handler dreamwork.std.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
+---@param handler dreamwork.std.net.Datagram.ReceiveFn | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
 ---@return boolean removed `true` if the handler was attached.
 function Datagram:detach( handler )
     return events:detach( self, "receive", handler )
@@ -430,7 +436,7 @@ end
 ---
 --- Returns the message type of the datagram.
 ---
----@return dreamwork.std.protobuf.Type message_type The message type.
+---@return dreamwork.std.codec.protobuf.Type message_type The message type.
 ---@nodiscard
 function Datagram:getType()
     return types[ self ]
@@ -439,7 +445,7 @@ end
 do
 
     ---@param name string The name of the datagram.
-    ---@return dreamwork.std.Datagram | nil object The existing datagram with this name.
+    ---@return dreamwork.std.net.Datagram | nil object The existing datagram with this name.
     ---@protected
     function DatagramClass:__new( name )
         local owner = sandbox_owner( 2 )
@@ -453,7 +459,7 @@ do
     ---@return string
     ---@protected
     function Datagram:__represent()
-        return string_format( "Datagram: %p [%s]", self, names[ self ] )
+        return string_format( "net.Datagram: %p [%s]", self, names[ self ] )
     end
 
     ---@param name string The name of the datagram, must be the same on the server and the client.
@@ -465,7 +471,7 @@ do
 
         local message_type = protobuf_findType( owner, type_name )
         if message_type == nil then
-            -- level 4 is the caller of `std.Datagram`, above `class.init` and `__call`
+            -- level 4 is the caller of `std.net.Datagram`, above `class.init` and `__call`
             error( string_format( "message type '%s' was not found", type_name ), 4 )
         end
 
@@ -476,7 +482,7 @@ do
 
         local wire_name = name_prefix .. name
 
-        if LUA_SERVER then
+        if lua_server then
             network_register( wire_name )
         end
 
@@ -503,7 +509,7 @@ local server_key = "server"
 
 --- Checks if the record is newer than the last received one of its key.
 ---
----@param datagram dreamwork.std.Datagram
+---@param datagram dreamwork.std.net.Datagram
 ---@param source dreamwork.std.Client | string
 ---@param key integer
 ---@param sequence integer
@@ -561,7 +567,7 @@ local function message_read( remaining_bits, sender, record_limit )
             end
         end
 
-        local accepted = datagram ~= nil and (not LUA_SERVER or receivers[ datagram ])
+        local accepted = datagram ~= nil and (not lua_server or receivers[ datagram ])
 
         for _ = 1, record_count, 1 do
             if remaining_bits < 11 or read + 1 > record_limit then return read end
@@ -585,7 +591,7 @@ local function message_read( remaining_bits, sender, record_limit )
             local data = (size == 0) and "" or network_readData( size )
 
             if accepted then
-                ---@cast datagram dreamwork.std.Datagram
+                ---@cast datagram dreamwork.std.net.Datagram
                 if (key == nil or sequence_accept( datagram, source, key, sequence )) and events:count( datagram, "receive" ) ~= 0 then
                     local success, message = pcall( types[ datagram ].decode, types[ datagram ], data )
                     if success then
@@ -603,10 +609,10 @@ end
 
 --- Appends the records of the datagram that can be sent.
 ---
----@param records dreamwork.std.Datagram.Record[]
+---@param records dreamwork.std.net.Datagram.Record[]
 ---@param count integer
----@param buffer dreamwork.std.Datagram.Buffer | nil
----@param datagram dreamwork.std.Datagram
+---@param buffer dreamwork.std.net.Datagram.Buffer | nil
+---@param datagram dreamwork.std.net.Datagram
 ---@return integer count
 local function records_append( records, count, buffer, datagram )
     if buffer == nil then
@@ -631,17 +637,17 @@ local dropped_warning_time = 0
 
 --- Writes the records of the buffers into a new message, as many as fit.
 ---
----@param buffer dreamwork.std.Datagram.Buffer | nil The records of a single client, after the shared ones.
+---@param buffer dreamwork.std.net.Datagram.Buffer | nil The records of a single client, after the shared ones.
 ---@param sequence integer
 ---@param budget integer The size of the message in bytes, the first record is written even if it is larger.
 ---@param rotation integer Where to start if not everything fits, so every record gets its turn.
 ---@return integer | nil size The size of the message to send in bytes, `nil` if there is nothing to send.
 ---@return integer next_rotation
 local function message_write( buffer, sequence, budget, rotation )
-    ---@type dreamwork.std.Datagram.Record[]
+    ---@type dreamwork.std.net.Datagram.Record[]
     local records, count = {}, 0
 
-    ---@type table<dreamwork.std.Datagram, integer>
+    ---@type table<dreamwork.std.net.Datagram, integer>
     local ids = {}
 
     for i = 1, datagram_count, 1 do
@@ -673,10 +679,10 @@ local function message_write( buffer, sequence, budget, rotation )
         first = rotation % count
     end
 
-    ---@type dreamwork.std.Datagram.Record[][]
+    ---@type dreamwork.std.net.Datagram.Record[][]
     local sections, section_count = {}, 0
 
-    ---@type dreamwork.std.Datagram | nil
+    ---@type dreamwork.std.net.Datagram | nil
     local current = nil
 
     local size, taken = 3, 0
@@ -756,12 +762,12 @@ end
 
 --- How much one receiver can be sent.
 ---
----@class dreamwork.std.Datagram.Pace
+---@class dreamwork.std.net.Datagram.Pace
 ---@field credit number The bytes that can be sent, negative after a record larger than it.
 ---@field time number The uptime of the last refill.
 ---@field rotation integer Where the next message that can't hold everything starts.
 
----@return dreamwork.std.Datagram.Pace
+---@return dreamwork.std.net.Datagram.Pace
 local function pace_new()
     return {
         credit = message_budget,
@@ -772,7 +778,7 @@ end
 
 --- Refills the credit of the receiver.
 ---
----@param pace dreamwork.std.Datagram.Pace
+---@param pace dreamwork.std.net.Datagram.Pace
 ---@param rate number The `rate` of the receiver, in bytes per second.
 ---@return integer budget The size of the next message, nothing can be sent if it is not positive.
 local function pace_refill( pace, rate )
@@ -790,26 +796,26 @@ local tick_sequence = 0
 ---@type fun( sequence: integer )
 local flush
 
-if LUA_SERVER then
+if lua_server then
 
-    ---@type table<dreamwork.std.Client, dreamwork.std.Datagram.Pace>
+    ---@type table<dreamwork.std.Client, dreamwork.std.net.Datagram.Pace>
     local paces = {}
     gc_setTableRules( paces, true, false )
 
     --- The players that get the same message.
     ---
-    ---@class dreamwork.std.Datagram.Group
+    ---@class dreamwork.std.net.Datagram.Group
     ---@field budget integer
     ---@field rotation integer
     ---@field players garrysmod.Player[]
-    ---@field paces dreamwork.std.Datagram.Pace[]
+    ---@field paces dreamwork.std.net.Datagram.Pace[]
 
     function flush( sequence )
         local clients, client_count = Client.getAll( true )
 
         --- the clients without own records, by their budget and rotation
         ---
-        ---@type table<integer, dreamwork.std.Datagram.Group>
+        ---@type table<integer, dreamwork.std.net.Datagram.Group>
         local groups = {}
 
         for i = 1, client_count, 1 do
@@ -870,12 +876,12 @@ if LUA_SERVER then
         end
     end
 
-    ---@class dreamwork.std.Datagram.Bucket
+    ---@class dreamwork.std.net.Datagram.Bucket
     ---@field messages number
     ---@field records number
     ---@field time number
 
-    ---@type table<dreamwork.std.Client, dreamwork.std.Datagram.Bucket>
+    ---@type table<dreamwork.std.Client, dreamwork.std.net.Datagram.Bucket>
     local buckets = {}
     gc_setTableRules( buckets, true, false )
 

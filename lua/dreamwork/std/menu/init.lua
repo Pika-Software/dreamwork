@@ -8,6 +8,7 @@ local hook_call = engine_hook.call
 ---@type garrysmod.gui
 local glua_gui = dreamwork_engine.requireLibrary( "gui" )
 
+
 ---@class dreamwork.std
 local std = dreamwork.std
 
@@ -24,8 +25,8 @@ local vararg_concat = vararg.concat
 local console = std.console
 local console_Command = console.Command
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
+local lua_menu = lua.menu
 
 
 --- [CLIENT AND MENU]
@@ -59,7 +60,7 @@ do
 
 end
 
-if LUA_MENU then
+if lua_menu then
 
     local engine_RunGameUICommand = RunGameUICommand
 
@@ -108,7 +109,7 @@ menu.openURL = glua_gui.OpenURL or debug_fempty
 
 menu.show = gui.ActivateGameUI or debug_fempty
 
-if LUA_MENU then
+if lua_menu then
     menu.hide = gui.HideGameUI or debug_fempty
 else
 
@@ -122,7 +123,7 @@ else
 
 end
 
-if LUA_MENU then
+if lua_menu then
 
     --- [MENU]
     ---
@@ -170,5 +171,5 @@ if LUA_MENU then
 
 end
 
-dreamwork.load( "std/menu/loading.lua", false, not LUA_MENU )
-dreamwork.load( "std/menu/options.lua", false, LUA_SERVER )
+dreamwork.load( "std/menu/loading.lua", false, not lua_menu )
+dreamwork.load( "std/menu/options.lua", false, lua.server )

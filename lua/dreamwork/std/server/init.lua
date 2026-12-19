@@ -37,6 +37,7 @@ local ipv4_toString = ipv4.toString
 
 local console = std.console
 local console_Variable = console.Variable
+
 local console_Command = console.Command
 local command_run = console_Command.run
 
@@ -47,9 +48,10 @@ local Variable_getBoolean = console_Variable.getBoolean
 
 local Event = std.Event
 
-local LUA_MENU = std.LUA_MENU
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
+local lua = std.lua
+local lua_menu = lua.menu
+local lua_client = lua.client
+local lua_server = lua.server
 
 
 --- [SHARED AND MENU]
@@ -162,7 +164,7 @@ do
         update_address_string()
     end )
 
-    if LUA_SERVER then
+    if lua_server then
 
         -- yay, another 10 years issue, i love how facepunch do their work; they dont >:c
         --
@@ -183,7 +185,7 @@ do
         engine_hook.catch( "GetGameDescription", "dreamwork.server.address", update_address )
         update_address()
 
-    elseif LUA_MENU then
+    elseif lua_menu then
         local engine_CurrentServerAddress = glua_engine.CurrentServerAddress
         if engine_CurrentServerAddress ~= nil then
             ---@type string | nil
@@ -243,7 +245,7 @@ do
         return dreamwork_server_hostname.value
     end
 
-    if LUA_SERVER then
+    if lua_server then
 
         local hostname = console_Variable.get( "hostname", "string" )
         dreamwork_server_hostname.value = hostname.value
@@ -273,7 +275,7 @@ do
 
 end
 
-if LUA_CLIENT or LUA_SERVER then
+if lua_client or lua_server then
 
     --- [SHARED]
     ---
@@ -297,7 +299,7 @@ if LUA_CLIENT or LUA_SERVER then
 
 end
 
-if LUA_SERVER then
+if lua_server then
 
     server.getPassword = holylib_gameserver.GetPassword or debug_fempty
 
@@ -543,7 +545,7 @@ if LUA_SERVER then
 
 end
 
-if LUA_CLIENT then
+if lua_client then
 
     --- [CLIENT]
     ---
@@ -556,7 +558,7 @@ if LUA_CLIENT then
 
 end
 
-if LUA_MENU then
+if lua_menu then
 
     --- [MENU]
     ---
@@ -570,7 +572,7 @@ if LUA_MENU then
 
 end
 
-if LUA_CLIENT or LUA_MENU then
+if lua_client or lua_menu then
 
     --- [SHARED AND MENU]
     ---
@@ -590,6 +592,6 @@ if LUA_CLIENT or LUA_MENU then
 
 end
 
-dreamwork_load( "std/server/permissions.lua", false, not LUA_CLIENT or LUA_MENU )
-dreamwork_load( "std/server/browser.lua", false, not LUA_MENU )
-dreamwork_load( "std/server/hardware.lua", false, not LUA_SERVER )
+dreamwork_load( "std/server/permissions.lua", false, not lua_client or lua_menu )
+dreamwork_load( "std/server/browser.lua", false, not lua_menu )
+dreamwork_load( "std/server/hardware.lua", false, not lua_server )

@@ -1,8 +1,8 @@
 ---@class dreamwork
 local dreamwork = dreamwork
+local dreamwork_getUpTime = dreamwork.getUpTime
 
 local dreamwork_engine = dreamwork.engine
-
 local engine_hook = dreamwork_engine.hook
 
 local dreamwork_exceptions = dreamwork.exceptions
@@ -16,7 +16,33 @@ local vfs_readFile = vfs.readFile
 local vfs_writeFile = vfs.writeFile
 local vfs_deleteFile = vfs.deleteFile
 
-local dreamwork_getUpTime = dreamwork.getUpTime
+local dreamwork_sandbox = dreamwork.sandbox
+local sandbox_owner = dreamwork_sandbox.owner
+local sandbox_claim = dreamwork_sandbox.claim
+local sandbox_prefix = dreamwork_sandbox.prefix
+
+---@class dreamwork.transport
+local transport = dreamwork.transport
+
+local channels = transport.Channels
+local channel_data = transport.ChannelData
+
+local HTTPThreads = transport.HTTPThreads
+
+local TICK_BUDGET = transport.TickBudget
+local STREAM_SLICE = transport.StreamSlice
+
+local Messages = transport.Messages
+local ManifestMessage = Messages.Manifest
+
+local BundleMessage = Messages.Bundle
+local BundleInfoMessage = Messages.BundleInfo
+
+local UpdateMessage = Messages.Update
+
+local SegmentMessage = Messages.Segment
+local SegmentsMessage = Messages.Segments
+
 
 ---@class dreamwork.std
 local std = dreamwork.std
@@ -55,27 +81,30 @@ local coroutine_running = coroutine.running
 local console = std.console
 local console_Variable = console.Variable
 
+local codec = std.codec
 local crypto = std.crypto
+local compress = std.compress
+
 local crypto_SHA1 = crypto.SHA1
 local SHA1_digest = crypto_SHA1.digest
 
-local CRC32 = std.CRC32
+local CRC32 = std.checksum.CRC32
 local CRC32_digest = CRC32.digest
 
 local time = std.time
 local time_now = time.now
 
-local base64 = std.base64
-local base64_decode = base64.decode
-
-local base16 = std.base16
+local base16 = codec.base16
 local base16_encode = base16.encode
 local base16_decode = base16.decode
 
-local gzip = std.gzip
-local deflate = std.deflate
+local base64 = codec.base64
+local base64_decode = base64.decode
 
-local lzma = std.lzma
+local gzip = compress.gzip
+local deflate = compress.deflate
+
+local lzma = compress.lzma
 local lzma_decompress = lzma.decompress
 
 local http = std.http
@@ -86,28 +115,17 @@ local server = std.server
 local ipv4 = std.ipv4
 local ipv4_toString = ipv4.toString
 
-local Event = std.Event
-local NetworkClass = std.Network
-
-local dreamwork_sandbox = dreamwork.sandbox
-local sandbox_owner = dreamwork_sandbox.owner
-local sandbox_claim = dreamwork_sandbox.claim
-local sandbox_prefix = dreamwork_sandbox.prefix
-
 local pcall = std.pcall
 local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
 
----@class dreamwork.transport
-local transport = dreamwork.transport
+local Event = std.Event
+local FileSet = std.net.FileSet
+local NetworkClass = std.net.Message
 
-local channels = transport.Channels
-local channel_data = transport.ChannelData
 
----@class dreamwork.std.FileChannel
-local FileChannel = std.FileChannel.__base
-
-local HTTPThreads = transport.HTTPThreads
+---@class dreamwork.std.net.FileSet
+local FileSet = FileSet.__base
 
 --- The transports by their numbers in `OPCODE_MANIFEST`.
 ---
@@ -117,21 +135,6 @@ local TRANSPORT_NAMES = {
     [ 1 ] = "http",
     [ 2 ] = "static"
 }
-
-local TICK_BUDGET = transport.TickBudget
-local STREAM_SLICE = transport.StreamSlice
-
-local Messages = transport.Messages
-local ManifestMessage = Messages.Manifest
-
-local BundleMessage = Messages.Bundle
-local BundleInfoMessage = Messages.BundleInfo
-
-local UpdateMessage = Messages.Update
-
-local SegmentMessage = Messages.Segment
-local SegmentsMessage = Messages.Segments
-
 
 --- The directory of downloaded files on the client.
 ---
@@ -151,7 +154,7 @@ local COMPRESSION_NAMES = {
 local received_files = transport.ReceivedFiles or {}
 transport.ReceivedFiles = received_files
 
----@param self dreamwork.std.FileChannel
+---@param self dreamwork.std.net.FileSet
 local function release_channel( self )
     local data = channel_data[ self ]
     if data == nil then
@@ -169,7 +172,7 @@ end
 ---@param name string The name of the channel, the same as on the server.
 ---@protected
 ---@diagnostic disable-next-line: duplicate-set-field
-function FileChannel:__init( name )
+function FileSet:__init( name )
     local owner = sandbox_owner( 2 )
     if owner ~= nil then
         name = sandbox_prefix( owner, name )
@@ -184,8 +187,8 @@ function FileChannel:__init( name )
         name = name,
         files = files or {},
         ready = files ~= nil,
-        Updated = Event( "FileChannel.Updated" ),
-        Received = Event( "FileChannel.Received" )
+        Updated = Event( "net.FileSet.Updated" ),
+        Received = Event( "net.FileSet.Received" )
     }
 end
 
@@ -272,7 +275,7 @@ local progress_total = 0
 ---@field queue_count integer
 ---@field queue_position integer The next segment of `queue` to ask.
 
----@type dreamwork.std.Network | nil
+---@type dreamwork.std.net.Message | nil
 local network
 
 --- The revision of the applied manifest, `-1` before the first one.
@@ -1319,7 +1322,7 @@ local function receive( _, reader )
     end
 end
 
----@return dreamwork.std.Network
+---@return dreamwork.std.net.Message
 local function open_network()
     return NetworkClass( "dreamwork.transport", true )
 end
@@ -1346,7 +1349,7 @@ local function connect()
             return
         end
 
-        ---@cast result dreamwork.std.Network
+        ---@cast result dreamwork.std.net.Message
 
         network = result
         result.limit = 0x40000000

@@ -1,10 +1,29 @@
 ---@class dreamwork
 local dreamwork = dreamwork
 
+---@class dreamwork.loader
+local loader = dreamwork.loader
+
+local internal = loader.Internal
+
+local by_id = internal.by_id
+local register = internal.register
+local is_lua_file = internal.is_lua_file
+local source_read = internal.source_read
+local load_package = internal.load_package
+local source_files = internal.source_files
+local include_reader = internal.include_reader
+local parse_manifest = internal.parse_manifest
+local package_states = internal.package_states
+local create_sigil_env = internal.create_sigil_env
+
+
 local dreamwork_sigil = dreamwork.sigil
 local sigil_preprocess = dreamwork_sigil.preprocess
 
----@type dreamwork.std.FileChannel | nil
+local cli_formatBytes = dreamwork.cli.formatBytes
+
+---@type dreamwork.std.net.FileSet | nil
 local packages_transport = dreamwork.transport and dreamwork.transport.Packages
 
 ---@class dreamwork.std
@@ -26,41 +45,27 @@ local table = std.table
 local table_sort = table.sort
 local table_concat = table.concat
 
-local path_wildcard = std.path.wildcard
+local path = std.path
+local path_wildcard = path.wildcard
+
+local jit = std.jit
+local jit_version_byte = jit.version_byte
 
 local futures = std.futures
 local futures_run = futures.run
-
-local jit_version_byte = std.jit.version_byte
-
-local pcall = std.pcall
 
 local json = std.json
 local json_serialize = json.serialize
 local json_deserialize = json.deserialize
 
-local cli_formatBytes = dreamwork.cli.formatBytes
+local compress = std.compress
+local Zip = compress.Zip
 
-local Zip = std.Zip
+local pcall = std.pcall
 
-
----@class dreamwork.loader
-local loader = dreamwork.loader
-
-local internal = loader.Internal
-local package_states = internal.package_states
-local by_id = internal.by_id
-local create_sigil_env = internal.create_sigil_env
-local source_files = internal.source_files
-local source_read = internal.source_read
-local is_lua_file = internal.is_lua_file
-local include_reader = internal.include_reader
-local parse_manifest = internal.parse_manifest
-local register = internal.register
-local load_package = internal.load_package
 
 ---@param data string
----@return dreamwork.std.Zip
+---@return dreamwork.std.compress.Zip
 local function parse_zip( data )
     return Zip( data )
 end
@@ -337,7 +342,7 @@ internal.unpublish = unpublish
 
 --- Returns the files of the client bundle that were sent on their own, by their paths.
 ---
----@param archive dreamwork.std.Zip
+---@param archive dreamwork.std.compress.Zip
 ---@param id string The package id, the name of the bundle.
 ---@param files table<string, dreamwork.transport.File>
 ---@return table<string, string> | nil extra The contents by paths, `nil` if a file is missing or does not match its hash.
@@ -390,7 +395,7 @@ local function apply_bundles( files )
         if remote_packages[ name ] == nil and string_find( name, "^[^/]+/[^/]+$" ) ~= nil then
             local success, archive = pcall( parse_zip, file.content )
             if success then
-                ---@cast archive dreamwork.std.Zip
+                ---@cast archive dreamwork.std.compress.Zip
 
                 local manifest, message = parse_manifest( archive:readFile( "package.json" ) or "" )
 

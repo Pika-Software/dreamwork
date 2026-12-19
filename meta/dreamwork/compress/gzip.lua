@@ -1,4 +1,4 @@
----@meta dreamwork.std.gzip
+---@meta dreamwork.std.compress.gzip
 
 
 --- [SHARED AND MENU]
@@ -7,9 +7,9 @@
 ---
 --- gzip has no preset dictionaries, so `dictionary` is not allowed.
 ---
----@class dreamwork.std.gzip.Options
+---@class dreamwork.std.compress.gzip.Options
 ---@field level? integer The compression level ( 0 - 9 ), `0` stores the data without compression, `1` is the fastest, `9` gives the smallest output, `6` by default.
----@field strategy? "default" | "filtered" | "huffman_only" | "rle" | "fixed" The compression strategy, `"default"` by default, see `dreamwork.std.deflate.Options`.
+---@field strategy? "default" | "filtered" | "huffman_only" | "rle" | "fixed" The compression strategy, `"default"` by default, see `dreamwork.std.compress.deflate.Options`.
 ---@field name? string The original file name, without zero bytes.
 ---@field comment? string The file comment, without zero bytes.
 ---@field mtime? integer The modification time of the original file as a Unix timestamp in seconds ( 0 - 4294967295 ), `0` (no time) by default.
@@ -22,7 +22,7 @@
 ---
 --- The header of the gzip member, returned by `gzip.decompress`.
 ---
----@class dreamwork.std.gzip.Header
+---@class dreamwork.std.compress.gzip.Header
 ---@field name string | nil The original file name.
 ---@field comment string | nil The file comment.
 ---@field mtime integer The modification time as a Unix timestamp in seconds, `0` if there is none.

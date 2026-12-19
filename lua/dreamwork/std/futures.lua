@@ -38,7 +38,7 @@ local copy = std.copy
 local error = std.error
 local xpcall = std.xpcall
 local toError = std.toError
-local isError = std.isError
+local isError = std.Error.is
 local tostring = std.tostring
 local setTimeout = std.setTimeout
 
@@ -86,7 +86,7 @@ local RuntimeError = std.RuntimeError
 local futures = {}
 std.futures = futures
 
----@class dreamwork.Future
+---@class dreamwork.futures
 ---@field RESULT_YIELD dreamwork.std.Symbol
 ---@field RESULT_ERROR dreamwork.std.Symbol
 ---@field RESULT_END dreamwork.std.Symbol
@@ -96,7 +96,7 @@ std.futures = futures
 ---@field AsyncListeners table<thread, thread>
 ---@field Stacks table<thread, dreamwork.exceptions.Stack>
 ---@field Threads table<thread, thread>
-dreamwork.Future = dreamwork.Future or {
+dreamwork.futures = dreamwork.futures or {
     RESULT_YIELD = std.Symbol( "FUTURE_RESULT_YIELD" ),
     RESULT_ERROR = std.Symbol( "FUTURE_RESULT_ERROR" ),
     RESULT_END = std.Symbol( "FUTURE_RESULT_END" ),
@@ -114,22 +114,22 @@ dreamwork.Future = dreamwork.Future or {
     Stacks = {},
 }
 
-local dreamwork_Future = dreamwork.Future
+local dreamwork_futures = dreamwork.futures
 
-local RESULT_YIELD = dreamwork_Future.RESULT_YIELD
-local RESULT_ERROR = dreamwork_Future.RESULT_ERROR
-local RESULT_END = dreamwork_Future.RESULT_END
+local RESULT_YIELD = dreamwork_futures.RESULT_YIELD
+local RESULT_ERROR = dreamwork_futures.RESULT_ERROR
+local RESULT_END = dreamwork_futures.RESULT_END
 
-local ACTION_CANCEL = dreamwork_Future.ACTION_CANCEL
-local ACTION_RESUME = dreamwork_Future.ACTION_RESUME
+local ACTION_CANCEL = dreamwork_futures.ACTION_CANCEL
+local ACTION_RESUME = dreamwork_futures.ACTION_RESUME
 
-local Listeners = dreamwork_Future.Listeners
+local Listeners = dreamwork_futures.Listeners
 gc_setTableRules( Listeners, true, false )
 
-local AsyncListeners = dreamwork_Future.AsyncListeners
+local AsyncListeners = dreamwork_futures.AsyncListeners
 gc_setTableRules( AsyncListeners, true, false )
 
-local Stacks = dreamwork_Future.Stacks
+local Stacks = dreamwork_futures.Stacks
 
 std.setmetatable( Stacks, {
     __index = function( self, thread )

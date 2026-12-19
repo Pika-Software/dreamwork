@@ -19,13 +19,14 @@ local time = std.time
 
 local menu = std.menu
 
+local lua = std.lua
+local LUA_CLIENT = lua.client
+local LUA_SERVER = lua.server
+local LUA_MENU = lua.menu
+
 local console = std.console
 local console_Command = console.Command
 local Command_run = console_Command.run
-
-local LUA_SERVER = std.LUA_SERVER
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
 
 
 ---@type garrysmod.engine
@@ -36,19 +37,19 @@ local holylib = dreamwork_engine.requireLibrary( "HolyLib" )
 
 do
 
-    ---@class dreamwork.std
-    ---@field SYSTEM_COUNTRY string The country code of the operating system. (ISO 3166-1 alpha-2)
-    ---@field SYSTEM_HAS_BATTERY boolean `true` if the operating system has a battery, `false` if not.
-    ---@field SYSTEM_BATTERY_LEVEL integer The battery level, from `0` to `100`.
+    ---@class dreamwork.std.os
+    ---@field country string The country code of the operating system. (ISO 3166-1 alpha-2)
+    ---@field has_battery boolean `true` if the operating system has a battery, `false` if not.
+    ---@field battery_level integer The battery level, from `0` to `100`.
 
     ---@type garrysmod.system
     local glua_system         = dreamwork_engine.requireLibrary( "system" )
     local system_BatteryPower = glua_system.BatteryPower
 
-    std.SYSTEM_COUNTRY        = string.lower( (glua_system.GetCountry or debug_fempty)() or "eu" )
+    std.os.country            = string.lower( (glua_system.GetCountry or debug_fempty)() or "eu" )
 
-    std.SYSTEM_HAS_BATTERY    = false
-    std.SYSTEM_BATTERY_LEVEL  = 100
+    std.os.has_battery        = false
+    std.os.battery_level      = 100
 
     if system_BatteryPower ~= nil then
 
@@ -62,19 +63,19 @@ do
             previous_value = value
 
             if value == 255 then
-                std.SYSTEM_HAS_BATTERY = false
-                std.SYSTEM_BATTERY_LEVEL = 100
+                std.os.has_battery = false
+                std.os.battery_level = 100
                 return
             end
 
             if value == 0 then
-                std.SYSTEM_HAS_BATTERY = true
-                std.SYSTEM_BATTERY_LEVEL = 0
+                std.os.has_battery = true
+                std.os.battery_level = 0
                 return
             end
 
-            std.SYSTEM_HAS_BATTERY = true
-            std.SYSTEM_BATTERY_LEVEL = math_floor( value / 100 )
+            std.os.has_battery = true
+            std.os.battery_level = math_floor( value / 100 )
         end, true )
 
     end

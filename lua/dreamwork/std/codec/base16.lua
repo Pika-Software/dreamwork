@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 local raw_pairs = raw.pairs
@@ -29,9 +31,9 @@ local table_concat = table.concat
 --- print( base16.encode( "hi" ) ) -- 6869
 --- print( base16.decode( "6869" ) ) -- hi
 --- ```
----@class dreamwork.std.base16
+---@class dreamwork.std.codec.base16
 local base16 = {}
-std.base16 = base16
+codec.base16 = base16
 
 ---@type table<integer, integer>
 local hex_values = {}

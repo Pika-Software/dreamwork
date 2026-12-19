@@ -1,8 +1,10 @@
 ---@class dreamwork
 local dreamwork = dreamwork
 
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.net
+local net = std.net
 
 local gc = std.gc
 
@@ -15,21 +17,20 @@ local string_format = string.format
 local console = std.console
 local console_Variable = console.Variable
 
+local lua = std.lua
 local class = std.class
 
 local dreamwork_sandbox = dreamwork.sandbox
 local sandbox_owner = dreamwork_sandbox.owner
 local sandbox_prefix = dreamwork_sandbox.prefix
 
-local LUA_SERVER = std.LUA_SERVER
-
 
 --- [SHARED]
 ---
---- Delivers files from the server to the clients, the files are given to it by `std.FileChannel` channels,
+--- Delivers files from the server to the clients, the files are given to it by `std.net.FileSet` sets,
 --- the package manager sends the client bundles with the `dreamwork.packages` channel.
 ---
---- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `std.Network`.
+--- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `std.net.Message`.
 --- The server compresses every file once by its hash (see `dreamwork_transport_compression`), in the background,
 --- and keeps the compressed files in `/garrysmod/data/dreamwork/cache/transport/server` for its next start
 --- (deleted by `dreamwork.cleanup` after `dreamwork_cache_lifetime` days without use).
@@ -37,7 +38,7 @@ local LUA_SERVER = std.LUA_SERVER
 --- and splits it into segments (see `dreamwork_transport_segment_size`), the client decompresses every file alone.
 --- The segments are downloaded with the transport selected by `dreamwork_transport`:
 ---
---- * `network` - `std.Network`, works everywhere;
+--- * `network` - `std.net.Message`, works everywhere;
 --- * `http` - `std.http.Server` on the server (HolyLib) and `std.http.client` on the client,
 ---   `dreamwork_transport_http_threads` segments at once, segments that fail to download fall back to `network`.
 ---   Only connected players can download (see `dreamwork_transport_http_whitelist`),
@@ -65,13 +66,13 @@ local LUA_SERVER = std.LUA_SERVER
 --- The cache is shared by every server, files used in the current session are never deleted.
 ---
 ---@class dreamwork.transport
----@field Packages dreamwork.std.FileChannel The channel of the client bundles of the packages, new clients cannot join until it is ready.
+---@field Packages dreamwork.std.net.FileSet The file set of the client bundles of the packages, new clients cannot join until it is ready.
 ---@field Receiving dreamwork.std.Event Called on the client when files of any channel start to download, with `dreamwork.transport.ManifestEntry[]`, their count, their total size in bytes and the transport of the server (`"http"`, `"static"` or `"network"`).
 ---@field Progress dreamwork.std.Event Called on the client while files download, with the downloaded bytes and the total bytes, compressed bytes are scaled to the size of the files.
 ---@field Received dreamwork.std.Event Called on the client for every downloaded file of any channel, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it (`"http"`, `"static"`, or `"network"` if any segment of the bundle came over the network) and `true` if it was received.
 ---@field TickBudget number The time in seconds a compressor or decompressor runs before it waits for the next tick.
 ---@field StreamSlice integer The size in bytes of the parts the stream compressors and decompressors get their input in.
----@field Messages table<string, dreamwork.std.protobuf.Type> The protobuf types of the network messages by their names in `dreamwork/transport.proto`, each message is sent as its opcode byte and the encoded type.
+---@field Messages table<string, dreamwork.std.codec.protobuf.Type> The protobuf types of the network messages by their names in `dreamwork/transport.proto`, each message is sent as its opcode byte and the encoded type.
 ---@field Files table<string, dreamwork.transport.File> The files of all channels by their hashes, the same content in several channels is kept once.
 ---@field referenceFile fun( file: dreamwork.transport.File ) Counts a channel file by its hash, the first file with a hash is kept in `Files` and compressed in the background.
 ---@field releaseFile fun( file: dreamwork.transport.File ) Uncounts a channel file, the last file with a hash is dropped from `Files` with its compressed content.
@@ -106,33 +107,33 @@ dreamwork.transport = transport
 --- A named set of files sent from the server to the clients over the global transport.
 ---
 --- The server adds files and marks them as ready, the clients receive the ready files
---- of every channel the server has, even before they create the channel.
---- The channels of a package are prefixed with its id (`{id}::{name}`) and dropped when the package unloads.
+--- of every file set the server has, even before they create the set.
+--- The file sets of a package are prefixed with its id (`{id}::{name}`) and dropped when the package unloads.
 ---
----@class dreamwork.std.FileChannel : dreamwork.std.Object
----@field __class dreamwork.std.FileChannelClass
----@field Updated dreamwork.std.Event Called on the client with `table<string, dreamwork.transport.File>` when the received files of the channel change.
----@field Received dreamwork.std.Event Called on the client for every downloaded file of the channel, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it and `true` if it was received.
-local FileChannel = transport.FileChannelBase or class.base( "FileChannel", true )
-transport.FileChannelBase = FileChannel
+---@class dreamwork.std.net.FileSet : dreamwork.std.Object
+---@field __class dreamwork.std.net.FileSetClass
+---@field Updated dreamwork.std.Event Called on the client with `table<string, dreamwork.transport.File>` when the received files of the set change.
+---@field Received dreamwork.std.Event Called on the client for every downloaded file of the set, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it and `true` if it was received.
+local FileSet = transport.FileSetBase or class.base( "net.FileSet", true )
+transport.FileSetBase = FileSet
 
 --- [SHARED]
 ---
---- The class of `FileChannel`, call it to create or get a channel.
+--- The class of `net.FileSet`, call it to create or get a file set.
 ---
----@class dreamwork.std.FileChannelClass : dreamwork.std.FileChannel, dreamwork.std.Class
----@field __base dreamwork.std.FileChannel
----@overload fun( name: string ): dreamwork.std.FileChannel
-local FileChannelClass = FileChannel.__class or class.create( FileChannel )
-std.FileChannel = FileChannelClass
+---@class dreamwork.std.net.FileSetClass : dreamwork.std.net.FileSet, dreamwork.std.Class
+---@field __base dreamwork.std.net.FileSet
+---@overload fun( name: string ): dreamwork.std.net.FileSet
+local FileSetClass = FileSet.__class or class.create( FileSet )
+net.FileSet = FileSetClass
 
----@type table<string, dreamwork.std.FileChannel>
+---@type table<string, dreamwork.std.net.FileSet>
 local channels = transport.Channels or {}
 transport.Channels = channels
 
 --- The data of the channels, released channels stay usable without files until they are collected.
 ---
----@type table<dreamwork.std.FileChannel, dreamwork.transport.Channel>
+---@type table<dreamwork.std.net.FileSet, dreamwork.transport.Channel>
 local channel_data = transport.ChannelData or {}
 transport.ChannelData = channel_data
 
@@ -175,7 +176,7 @@ transport.StreamSlice = 0x8000
 -- hashes and bundle ids are sent as bytes and kept as lowercase hex ( the ids are in the urls )
 do
 
-    local schema = std.protobuf.parse( [[
+    local schema = std.codec.protobuf.parse( [[
         syntax = "proto3";
         package dreamwork.transport;
 
@@ -238,14 +239,14 @@ do
         }
     ]], "dreamwork/transport.proto" )
 
-    ---@type table<string, dreamwork.std.protobuf.Type>
+    ---@type table<string, dreamwork.std.codec.protobuf.Type>
     local messages = {}
     transport.Messages = messages
 
     for full_name, object in raw.pairs( schema.types ) do
         local name = string.match( full_name, "^dreamwork%.transport%.(.+)$" )
         if name ~= nil then
-            ---@cast object dreamwork.std.protobuf.Type
+            ---@cast object dreamwork.std.codec.protobuf.Type
             messages[ name ] = object
         end
     end
@@ -253,9 +254,9 @@ do
 end
 
 ---@param name string
----@return dreamwork.std.FileChannel | nil object
+---@return dreamwork.std.net.FileSet | nil object
 ---@protected
-function FileChannelClass:__new( name )
+function FileSetClass:__new( name )
     local owner = sandbox_owner( 2 )
     if owner ~= nil then
         name = sandbox_prefix( owner, name )
@@ -266,14 +267,14 @@ end
 
 ---@return string
 ---@protected
-function FileChannel:__represent()
-    return string_format( "FileChannel: %p [%s]", self, channel_data[ self ].name )
+function FileSet:__represent()
+    return string_format( "net.FileSet: %p [%s]", self, channel_data[ self ].name )
 end
 
 ---@param key any
 ---@protected
-function FileChannel:__index( key )
-    local value = raw_get( FileChannel, key )
+function FileSet:__index( key )
+    local value = raw_get( FileSet, key )
     if value ~= nil then
         return value
     end
@@ -292,7 +293,7 @@ end
 ---
 ---@return string name
 ---@nodiscard
-function FileChannel:getName()
+function FileSet:getName()
     return channel_data[ self ].name
 end
 
@@ -302,7 +303,7 @@ end
 ---
 ---@return table<string, dreamwork.transport.File> files The files by their names, do not modify.
 ---@nodiscard
-function FileChannel:getFiles()
+function FileSet:getFiles()
     return channel_data[ self ].files
 end
 
@@ -312,18 +313,18 @@ end
 ---
 ---@return boolean is_ready
 ---@nodiscard
-function FileChannel:isReady()
+function FileSet:isReady()
     return channel_data[ self ].ready
 end
 
-if LUA_SERVER then
+if lua.server then
     dreamwork.load( "modules/transport/compression.lua", true )
     dreamwork.load( "modules/transport/server.lua", true )
 end
 
-dreamwork.load( "modules/transport/client.lua", false, LUA_SERVER )
+dreamwork.load( "modules/transport/client.lua", false, lua.server )
 
-transport.Packages = FileChannelClass( "dreamwork.packages" )
+transport.Packages = FileSetClass( "dreamwork.packages" )
 
 if transport.Started then
     transport.startup()

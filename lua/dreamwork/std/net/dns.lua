@@ -1,3 +1,8 @@
+local dreamwork_Logger = dreamwork.Logger
+
+local dreamwork_storage = dreamwork.storage
+local storage_dns = dreamwork_storage.dns
+
 ---@class dreamwork.std
 local std = dreamwork.std
 
@@ -20,30 +25,30 @@ local gc_setTableRules = gc.setTableRules
 
 local string = std.string
 local string_find = string.find
-local string_match = string.match
-local string_format = string.format
-local string_gmatch = string.gmatch
 local string_gsub = string.gsub
+local string_match = string.match
 local string_lower = string.lower
 local string_upper = string.upper
+local string_format = string.format
+local string_gmatch = string.gmatch
 
 local class = std.class
 
 local time = std.time
 local time_now = time.now
 
-local dreamwork_storage_dns = dreamwork.storage.dns
+local console = std.console
+local console_Variable = console.Variable
 
 local json = std.json
 local json_deserialize = json.deserialize
 
-local http_client = std.http.client
-
 local error = std.error
 local pcall = std.pcall
 
-local DNSError = std.DNSError
-local HTTPError = std.HTTPError
+local http = std.http
+local HTTPError = http.Error
+local http_client = http.client
 
 local URL = std.URL
 local URL_parse = URL.parse
@@ -51,18 +56,17 @@ local URL_domainToASCII = URL.domainToASCII
 
 local Task = std.Task
 
-local console_Variable = std.console.Variable
-
-local dreamwork_Logger = dreamwork.Logger
-
 
 --- [SHARED AND MENU]
 ---
 --- The DNS library, name resolution over DNS-over-HTTPS.
 ---
 ---@class dreamwork.std.dns
-local dns = std.dns or {}
+local dns = std.dns
 std.dns = dns
+
+local DNSError = dns.Error
+
 
 --- Expired entries are swept from the cache once per this many insertions.
 local SWEEP_INTERVAL = 64
@@ -133,6 +137,7 @@ dns.types = types
 local function question( name, record_type )
     if name ~= "." then
         name = string_gsub( URL_domainToASCII( name ), "%.$", "" )
+
         if name == "" or #name > 253 or string_find( name, "^%." ) or string_find( name, "%.$" ) or string_find( name, "..", 1, true ) then
             error( "Invalid DNS name" )
         end
@@ -175,6 +180,7 @@ end
 ---@param remaining integer | nil The seconds left until the entry expires, `nil` keeps the stored TTLs.
 ---@return dreamwork.std.dns.Record[]
 local function copy_records( records, remaining )
+    ---@type dreamwork.std.dns.Record[]
     local result = {}
 
     for i = 1, #records, 1 do
@@ -708,7 +714,7 @@ end
 --- The default type is `A`.
 ---
 --- An existing name without such records returns an empty list.
---- A missing name fails with a `DNSError` with rcode `3`; HTTP failures, other response codes
+--- A missing name fails with a `dns.Error` with rcode `3`; HTTP failures, other response codes
 --- and malformed responses fail with the error of the last endpoint tried.
 ---
 --- Negative answers are cached for up to `dreamwork_dns_negative_ttl` seconds, 5 minutes by default.
@@ -775,8 +781,8 @@ dns.DoH = class.create( DoH )
 ---@type dreamwork.std.dns.State
 local global_state = {
     endpoints = { DEFAULT_ENDPOINTS[ 1 ], DEFAULT_ENDPOINTS[ 2 ] },
-    records = dreamwork_storage_dns.records,
-    cache = dreamwork_storage_dns.cache,
+    records = storage_dns.records,
+    cache = storage_dns.cache,
     current = 1,
     pending = {},
     inserts = 0,
@@ -786,8 +792,8 @@ local global_state = {
 --- Removes the expired answers and static records of the global resolver from the database.
 local function prune()
     local now = time_now( "s", true )
-    dreamwork_storage_dns.cache.prune( now )
-    dreamwork_storage_dns.records.prune( now )
+    storage_dns.cache.prune( now )
+    storage_dns.records.prune( now )
 end
 
 -- on load and every hour, like the http cache

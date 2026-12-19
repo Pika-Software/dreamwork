@@ -156,12 +156,6 @@ do
 
 end
 
---- capture
---
--- glua_render.Capture
--- glua_render.CapturePixels
---
-
 --- light
 --
 -- glua_render.SetLightmapTexture

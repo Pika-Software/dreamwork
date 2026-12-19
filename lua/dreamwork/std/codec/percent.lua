@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 local raw_pairs = raw.pairs
@@ -35,9 +37,9 @@ local table_concat = table.concat
 --- print( percent.encode( "a b" ) ) -- a+b
 --- print( percent.decode( "a+b" ) ) -- a b
 --- ```
----@class dreamwork.std.percent
+---@class dreamwork.std.codec.percent
 local percent = {}
-std.percent = percent
+codec.percent = percent
 
 
 --- [SHARED AND MENU]

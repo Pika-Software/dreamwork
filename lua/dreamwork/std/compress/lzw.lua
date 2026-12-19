@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.compress
+local compress = std.compress
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 
@@ -33,14 +35,14 @@ local error = std.error
 --- print( lzw.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.lzw
+---@class dreamwork.std.compress.lzw
 local lzw = {}
-std.lzw = lzw
+compress.lzw = lzw
 
 local empty_table = {}
 
----@param options dreamwork.std.lzw.Options | nil
----@return dreamwork.std.lzw.Format | nil format
+---@param options dreamwork.std.compress.lzw.Options | nil
+---@return dreamwork.std.compress.lzw.Format | nil format
 ---@return nil | string error_message
 local function get_format( options )
     if options == nil then
@@ -169,11 +171,11 @@ end
 -- A decoder entry is always the previous string plus the first byte of the next one, which is already
 -- in the output, so entries are ( offset, length ) slices of it and never need to be built.
 
----@type fun( raw_data: string, data_length: integer, format: dreamwork.std.lzw.Format ): string | nil, string | nil
-local compress
+---@type fun( raw_data: string, data_length: integer, format: dreamwork.std.compress.lzw.Format ): string | nil, string | nil
+local compress_fn
 
----@type fun( compressed_data: string, format: dreamwork.std.lzw.Format ): string | nil, string | nil
-local decompress
+---@type fun( compressed_data: string, format: dreamwork.std.compress.lzw.Format ): string | nil, string | nil
+local decompress_fn
 
 ---@param byte integer
 ---@param index integer
@@ -228,7 +230,7 @@ if ffi == nil then
     ---
     ---@param codes integer[]
     ---@param count integer
-    ---@param format dreamwork.std.lzw.Format
+    ---@param format dreamwork.std.compress.lzw.Format
     ---@return string
     local function pack( codes, count, format )
         local symbol_bits = format.symbol_bits
@@ -338,7 +340,7 @@ if ffi == nil then
         return bytes_to_string( out, out_length )
     end
 
-    function compress( raw_data, data_length, format )
+    function compress_fn( raw_data, data_length, format )
         local literal_count, clear, finish, first = format.literal_count, format.clear, format.finish, format.first
         local min_scale, max_scale, early, reset = format.min_scale, format.max_scale, format.early, format.reset
 
@@ -367,10 +369,10 @@ if ffi == nil then
             end
 
             -- a dictionary holds fewer entries than the input has bytes, the load factor is kept at or below 1/4
-            local entries = math_min( data_length, limit - first )
+            local max_entries = math_min( data_length, limit - first )
 
             local size = 512
-            while size < entries * 4 do
+            while size < max_entries * 4 do
                 size = size * 2
             end
 
@@ -381,7 +383,6 @@ if ffi == nil then
 
             slots_size = math_max( slots_size, size )
 
-            local slots, keys, positions = slots, keys, positions
             local slot_mask = size - 1
 
             local next_code = first
@@ -480,7 +481,7 @@ if ffi == nil then
         return pack( codes, count, format )
     end
 
-    function decompress( compressed_data, format )
+    function decompress_fn( compressed_data, format )
         local literal_count, clear, finish, first = format.literal_count, format.clear, format.finish, format.first
         local min_width, min_scale, max_scale, early, reset = format.min_width, format.min_scale, format.max_scale, format.early, format.reset
         local msb, symbol_bits, reverse = format.msb, format.symbol_bits, format.reverse
@@ -653,7 +654,7 @@ else
     end
 
     local codes_size = 256
-    local codes = int32_array_t( codes_size )
+    local code_buffer = int32_array_t( codes_size )
 
     ---@param size integer
     ---@return ffi.cdata* buffer `int32_t[?]`
@@ -664,10 +665,10 @@ else
             end
 
             codes_size = math_max( size, codes_size * 2 )
-            codes = int32_array_t( codes_size )
+            code_buffer = int32_array_t( codes_size )
         end
 
-        return codes
+        return code_buffer
     end
 
     -- The compression hash table holds codes, `0` is an empty slot (codes of entries are above the literals),
@@ -694,13 +695,13 @@ else
     -- decoder entries are ( offset, length ) pairs, they are always written before they are read,
     -- so this is never cleared
     local entries_size = 1024
-    local entries = int32_array_t( entries_size )
+    local entry_buffer = int32_array_t( entries_size )
 
     --- Packs codes into a string, every code is `width * 0x10000 + code`.
     ---
     ---@param codes ffi.cdata* `int32_t[?]`
     ---@param count integer
-    ---@param format dreamwork.std.lzw.Format
+    ---@param format dreamwork.std.compress.lzw.Format
     ---@return string
     local function pack( codes, count, format )
         local symbol_bits, pad_group = format.symbol_bits, format.pad_group
@@ -808,7 +809,7 @@ else
         return ffi_string( out, out_length )
     end
 
-    function compress( raw_data, data_length, format )
+    function compress_fn( raw_data, data_length, format )
         local literal_count, clear, finish, first = format.literal_count, format.clear, format.finish, format.first
         local min_scale, max_scale, early, reset = format.min_scale, format.max_scale, format.early, format.reset
 
@@ -839,10 +840,10 @@ else
             end
 
             -- a dictionary holds fewer entries than the input has bytes, the load factor is kept at or below 1/4
-            local entries = math_min( data_length, limit - first )
+            local max_entries = math_min( data_length, limit - first )
 
             local size = 512
-            while size < entries * 4 do
+            while size < max_entries * 4 do
                 size = size * 2
             end
 
@@ -856,7 +857,6 @@ else
                 keys, positions = int32_array_t( keys_size ), int32_array_t( keys_size )
             end
 
-            local slots, keys, positions = slots, keys, positions
             local slot_mask = size - 1
 
             local next_code = first
@@ -955,7 +955,7 @@ else
         return pack( codes, count, format )
     end
 
-    function decompress( compressed_data, format )
+    function decompress_fn( compressed_data, format )
         local literal_count, clear, finish, first = format.literal_count, format.clear, format.finish, format.first
         local min_width, min_scale, max_scale, early, reset = format.min_width, format.min_scale, format.max_scale, format.early, format.reset
         local msb, symbol_bits, reverse = format.msb, format.symbol_bits, format.reverse
@@ -980,10 +980,10 @@ else
 
         if entries_size < max_scale * 2 then
             entries_size = max_scale * 2
-            entries = int32_array_t( entries_size )
+            entry_buffer = int32_array_t( entries_size )
         end
 
-        local entries = entries
+        local entries = entry_buffer
 
         local width, width_scale, next_code = min_width, min_scale, first
 
@@ -1123,7 +1123,7 @@ end
 --- Compresses a string using variable-width LZW, the format is set by the options.
 ---
 ---@param raw_data string The string to compress.
----@param options dreamwork.std.lzw.Options? The format options.
+---@param options dreamwork.std.compress.lzw.Options? The format options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
 function lzw.compress( raw_data, options )
@@ -1133,7 +1133,7 @@ function lzw.compress( raw_data, options )
     end
 
     local compressed_data
-    compressed_data, error_message = compress( raw_data, #raw_data, format )
+    compressed_data, error_message = compress_fn( raw_data, #raw_data, format )
 
     if compressed_data == nil then
         error( error_message, 2 )
@@ -1150,7 +1150,7 @@ end
 --- so formats with codes narrower than a character should use one.
 ---
 ---@param compressed_data string The string to decompress.
----@param options dreamwork.std.lzw.Options? The format options.
+---@param options dreamwork.std.compress.lzw.Options? The format options.
 ---@return string decompressed_data The decompressed string.
 ---@nodiscard
 function lzw.decompress( compressed_data, options )
@@ -1160,7 +1160,7 @@ function lzw.decompress( compressed_data, options )
     end
 
     local decompressed_data
-    decompressed_data, error_message = decompress( compressed_data, format )
+    decompressed_data, error_message = decompress_fn( compressed_data, format )
 
     if decompressed_data == nil then
         error( error_message, 2 )

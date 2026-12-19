@@ -1,8 +1,10 @@
 local dreamwork_engine = dreamwork.engine
 local engine_hook = dreamwork_engine.hook
 
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.gfx
+local gfx = std.gfx
 
 local raw = std.raw
 local raw_get = raw.get
@@ -22,7 +24,7 @@ local gc_setTableRules = gc.setTableRules
 
 local class = std.class
 
-local window = std.window
+local window = std.gfx.window
 
 local error = std.error
 
@@ -157,7 +159,7 @@ local pixel_cache = {}
 
 --- Weak keys: each `ViewportLayout` -> its alias name -> original descriptor string.
 ---
----@type table<dreamwork.std.ViewportLayout, table<string, string>>
+---@type table<dreamwork.std.gfx.ViewportLayout, table<string, string>>
 local layout_aliases = {}
 gc_setTableRules( layout_aliases, true, false )
 
@@ -193,9 +195,9 @@ local events = Emitter( "ViewportLayout" )
 --- end )
 --- ```
 ---
----@class dreamwork.std.ViewportLayout : dreamwork.std.Object
----@field __class dreamwork.std.ViewportLayoutClass The class used to construct this object.
-local ViewportLayout = class.base( "ViewportLayout", true )
+---@class dreamwork.std.gfx.ViewportLayout : dreamwork.std.Object
+---@field __class dreamwork.std.gfx.ViewportLayoutClass The class used to construct this object.
+local ViewportLayout = class.base( "gfx.ViewportLayout", true )
 
 --- Builds the alias table and seeds `pixel_cache` for each descriptor.
 ---
@@ -230,7 +232,7 @@ function ViewportLayout:__index( key )
     return raw_get( ViewportLayout, key )
 end
 
----@param layout dreamwork.std.ViewportLayout
+---@param layout dreamwork.std.gfx.ViewportLayout
 ---@param key any
 ---@return string | nil
 ---@return integer | nil
@@ -248,7 +250,7 @@ local function viewport_layout_next( layout, key )
     return alias, pixel_cache[ descriptor ] or 0
 end
 
----@return fun( layout: dreamwork.std.ViewportLayout, key: any ): string | nil, integer | nil
+---@return fun( layout: dreamwork.std.gfx.ViewportLayout, key: any ): string | nil, integer | nil
 ---@protected
 function ViewportLayout:__pairs()
     return viewport_layout_next
@@ -261,7 +263,7 @@ end
 ---
 --- Attaching the same handler twice is a no-op, handlers run in protected mode.
 ---
----@param handler fun( layout: dreamwork.std.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler fun( layout: dreamwork.std.gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function ViewportLayout:attach( handler )
     events:attach( self, "resize", handler )
 end
@@ -270,7 +272,7 @@ end
 ---
 --- Attaches a one-shot resize handler that detaches itself before running.
 ---
----@param handler fun( layout: dreamwork.std.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler fun( layout: dreamwork.std.gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function ViewportLayout:once( handler )
     events:once( self, "resize", handler )
 end
@@ -279,7 +281,7 @@ end
 ---
 --- Detaches a previously attached resize handler.
 ---
----@param handler fun( layout: dreamwork.std.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
+---@param handler fun( layout: dreamwork.std.gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
 ---@return boolean removed `true` if the handler was attached.
 function ViewportLayout:detach( handler )
     return events:detach( self, "resize", handler )
@@ -297,7 +299,7 @@ end
 ---
 --- Waits for the next screen-size refresh of this layout.
 ---
----@return dreamwork.std.ViewportLayout layout
+---@return dreamwork.std.gfx.ViewportLayout layout
 ---@return integer old_width
 ---@return integer old_height
 ---@return integer new_width
@@ -320,14 +322,14 @@ end
 --- The class used to create `ViewportLayout` instances and parse display lengths.
 ---
 --- ```lua
---- print( std.ViewportLayout.parse( "120px" ) ) -- 120
+--- print( std.gfx.ViewportLayout.parse( "120px" ) ) -- 120
 --- ```
 ---
----@class dreamwork.std.ViewportLayoutClass : dreamwork.std.ViewportLayout, dreamwork.std.Class
----@field __base dreamwork.std.ViewportLayout The instance prototype shared by all `ViewportLayout` objects.
+---@class dreamwork.std.gfx.ViewportLayoutClass : dreamwork.std.gfx.ViewportLayout, dreamwork.std.Class
+---@field __base dreamwork.std.gfx.ViewportLayout The instance prototype shared by all `ViewportLayout` objects.
 ---@overload fun( definitions: table<string, string> ): table<string, integer>
 local ViewportLayoutClass = class.create( ViewportLayout )
-std.ViewportLayout = ViewportLayoutClass
+gfx.ViewportLayout = ViewportLayoutClass
 
 --- [CLIENT AND MENU]
 ---

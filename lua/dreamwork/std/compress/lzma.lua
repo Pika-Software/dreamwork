@@ -1,7 +1,9 @@
 local dreamwork_engine = dreamwork.engine
 
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local debug = std.debug
 local debug_fempty = debug.fempty
@@ -48,10 +50,10 @@ local util_AsyncDecompress = glua_util.AsyncDecompress
 --- print( lzma.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.lzma
+---@class dreamwork.std.compress.lzma
 ---@field PROPS_SIZE integer The size of the lzma properties in bytes.
 local lzma = { PROPS_SIZE = 5 }
-std.lzma = lzma
+compress.lzma = lzma
 
 --- [SHARED AND MENU]
 ---

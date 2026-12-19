@@ -2,7 +2,7 @@
 local std = dreamwork.std
 local class = std.class
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -31,7 +31,7 @@ local Vector3Class = std.Vector3
     `AABB3()` is the empty box ( mins `+inf`, maxs `-inf` ), expanding it by
     the first point makes a box of zero size around that point.
 
-    When `std.ffi` is available, boxes are `struct { double minX, ..., maxZ; }` cdata
+    When `std.jit.ffi` is available, boxes are `struct { double minX, ..., maxZ; }` cdata
     objects, otherwise they are plain tables with the same keys.
 
     NOTE: In FFI mode `AABB3` is used as the `ffi.metatype` metatable, LuaJIT
@@ -75,6 +75,7 @@ local AABB3 = class.base( "AABB3", false )
 --- ```
 ---
 ---@class dreamwork.std.AABB3Class : dreamwork.std.AABB3, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `AABB3`.
 ---@field __base dreamwork.std.AABB3
 ---@overload fun( minX: number?, minY: number?, minZ: number?, maxX: number?, maxY: number?, maxZ: number? ): dreamwork.std.AABB3
 local AABB3Class = class.create( AABB3 )
@@ -125,7 +126,7 @@ else
 
 end
 
-std.isAABB3 = isAABB3
+AABB3Class.is = isAABB3
 
 ---@param minX number?
 ---@param minY number?

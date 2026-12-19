@@ -296,7 +296,7 @@ packages_group:register( "ls", {
 } )
 
 -- the other commands manage the packages, the client only receives them from the server
-if std.LUA_CLIENT then return end
+if std.lua.client then return end
 
 packages_group:register( "list", {
     description = "Lists the packages, where they come from and their status.",

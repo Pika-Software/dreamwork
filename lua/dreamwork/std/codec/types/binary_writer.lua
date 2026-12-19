@@ -26,13 +26,13 @@ local class = std.class
 
 local bytepack = std.bytepack
 
-local base16 = std.base16
+local base16 = std.codec.base16
 local base16_decode = base16.decode
 
 local bitpack = std.bitpack
 local bitpack_write = bitpack.write
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local error = std.error
 local tostring = std.tostring

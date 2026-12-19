@@ -1,5 +1,7 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local class = std.class
 
@@ -19,7 +21,7 @@ local table_concat = table.concat
 local time = std.time
 local time_now = time.now
 
-local gzip = std.gzip
+local gzip = std.compress.gzip
 local gzip_decompress = gzip.decompress
 
 local error = std.error
@@ -46,6 +48,35 @@ local MAX_OCTAL_11 = 8589934591 -- 8^11 - 1
 ---@type integer
 local MAX_OCTAL_7 = 2097151 -- 8^7 - 1
 
+--- The entry type names by their header typeflag, other typeflags are kept as is.
+---
+---@type table<string, dreamwork.std.compress.Tar.FileType>
+local type_names = {
+    [ "\0" ] = "file",
+    [ "0" ] = "file",
+    [ "1" ] = "hardlink",
+    [ "2" ] = "symlink",
+    [ "3" ] = "character",
+    [ "4" ] = "block",
+    [ "5" ] = "directory",
+    [ "6" ] = "fifo",
+    [ "7" ] = "contiguous"
+}
+
+--- The header typeflags by the entry type names.
+---
+---@type table<dreamwork.std.compress.Tar.FileType, string>
+local type_flags = {
+    file = "0",
+    hardlink = "1",
+    symlink = "2",
+    character = "3",
+    block = "4",
+    directory = "5",
+    fifo = "6",
+    contiguous = "7"
+}
+
 --- [SHARED AND MENU]
 ---
 --- The tar (`.tar`) archive.
@@ -63,30 +94,30 @@ local MAX_OCTAL_7 = 2097151 -- 8^7 - 1
 --- print( Tar( data ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.Tar : dreamwork.std.Object
----@field __class dreamwork.std.TarClass
----@field files dreamwork.std.Tar.File[] The entries of the archive.
+---@class dreamwork.std.compress.Tar : dreamwork.std.Object
+---@field __class dreamwork.std.compress.TarClass
+---@field files dreamwork.std.compress.Tar.File[] The entries of the archive.
 ---@field file_count integer The number of entries.
 ---@field file_indexes table<string, integer> The indexes of entries in `files` by their paths.
 ---@field gzipped boolean `true` if the parsed archive was gzip compressed.
 ---@field data string | nil The parsed archive data, the content of not yet read entries.
-local Tar = class.base( "Tar", false, nil )
+local Tar = class.base( "compress.Tar", false, nil )
 
 --- [SHARED AND MENU]
 ---
 --- The class used to create new `Tar` objects.
 ---
 --- ```lua
---- local tar = std.Tar()
+--- local tar = std.compress.Tar()
 --- tar:addFile( "docs/readme.txt", "hello" )
---- print( std.Tar( tar:compile() ):readFile( "docs/readme.txt" ) ) -- hello
+--- print( std.compress.Tar( tar:compile() ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.TarClass : dreamwork.std.Tar, dreamwork.std.Class
----@field __base dreamwork.std.Tar
----@overload fun( data: string? ): dreamwork.std.Tar
+---@class dreamwork.std.compress.TarClass : dreamwork.std.compress.Tar, dreamwork.std.Class
+---@field __base dreamwork.std.compress.Tar
+---@overload fun( data: string? ): dreamwork.std.compress.Tar
 local TarClass = class.create( Tar )
-std.Tar = TarClass
+compress.Tar = TarClass
 
 ---@return string
 ---@nodiscard
@@ -95,10 +126,10 @@ function Tar:__represent()
     return string_format( "Tar: %p [%d files]", self, self.file_count )
 end
 
----@param tar dreamwork.std.Tar
+---@param tar dreamwork.std.compress.Tar
 ---@param index integer | nil
 ---@return integer | nil
----@return dreamwork.std.Tar.File | nil
+---@return dreamwork.std.compress.Tar.File | nil
 local function tar_next( tar, index )
     index = (index or 0) + 1
 
@@ -109,7 +140,7 @@ local function tar_next( tar, index )
     return index, tar.files[ index ]
 end
 
----@return fun( tar: dreamwork.std.Tar, index: ( integer | nil ) ): ( integer | nil ), ( dreamwork.std.Tar.File | nil )
+---@return fun( tar: dreamwork.std.compress.Tar, index: ( integer | nil ) ): ( integer | nil ), ( dreamwork.std.compress.Tar.File | nil )
 ---@protected
 function Tar:__pairs()
     return tar_next
@@ -316,9 +347,6 @@ function Tar:parse( data )
         end
 
         local type_name = string_sub( header, 157, 157 )
-        if type_name == "\0" then
-            type_name = "0"
-        end
 
         local size = readNumber( header, 125, 12 )
 
@@ -360,7 +388,7 @@ function Tar:parse( data )
 
             files[ file_count ] = {
                 path = file_path,
-                type = type_name,
+                type = type_names[ type_name ] or type_name,
                 size = size,
                 mode = readNumber( header, 101, 8 ),
                 uid = getPaxNumber( pax, pax_global, "uid", readNumber( header, 109, 8 ) ),
@@ -391,8 +419,8 @@ function Tar:parse( data )
     self.data = data
 end
 
----@param tar dreamwork.std.Tar
----@param file dreamwork.std.Tar.File
+---@param tar dreamwork.std.compress.Tar
+---@param file dreamwork.std.compress.Tar.File
 ---@return string content
 local function getContent( tar, file )
     local content = file.content
@@ -573,7 +601,7 @@ function Tar:compile()
             end
         end
 
-        buffer[ buffer_size + 1 ] = buildHeader( name, mode % (MAX_OCTAL_7 + 1), uid, gid, size, timestamp, file.type, link, user, group, prefix )
+        buffer[ buffer_size + 1 ] = buildHeader( name, mode % (MAX_OCTAL_7 + 1), uid, gid, size, timestamp, type_flags[ file.type ] or file.type, link, user, group, prefix )
         buffer[ buffer_size + 2 ] = content
         buffer_size = buffer_size + 2
 
@@ -597,7 +625,7 @@ Tar.__tostring = Tar.compile
 --- Returns the entry of the archive.
 ---
 ---@param file_path string The path of the entry inside of the archive.
----@return dreamwork.std.Tar.File | nil file The entry, `nil` if there is no such entry.
+---@return dreamwork.std.compress.Tar.File | nil file The entry, `nil` if there is no such entry.
 ---@nodiscard
 function Tar:getFile( file_path )
     local index = self.file_indexes[ file_path ]
@@ -624,8 +652,8 @@ function Tar:readFile( file_path )
     return getContent( self, self.files[ index ] )
 end
 
----@param tar dreamwork.std.Tar
----@param file dreamwork.std.Tar.File
+---@param tar dreamwork.std.compress.Tar
+---@param file dreamwork.std.compress.Tar.File
 local function insertFile( tar, file )
     local file_path = file.path
 
@@ -646,12 +674,12 @@ end
 ---@param file_path string The path of the file inside of the archive, e.g. `docs/readme.txt`.
 ---@param content string The file content.
 ---@param mode integer? The permission bits, `420` (`0644`) by default.
----@return dreamwork.std.Tar.File file The added file.
+---@return dreamwork.std.compress.Tar.File file The added file.
 function Tar:addFile( file_path, content, mode )
-    ---@type dreamwork.std.Tar.File
+    ---@type dreamwork.std.compress.Tar.File
     local file = {
         path = file_path,
-        type = "0",
+        type = "file",
         size = #content,
         mode = mode or 420,
         uid = 0,
@@ -673,16 +701,16 @@ end
 ---
 ---@param directory_path string The path of the directory inside of the archive, `/` is appended if missing.
 ---@param mode integer? The permission bits, `493` (`0755`) by default.
----@return dreamwork.std.Tar.File file The added directory.
+---@return dreamwork.std.compress.Tar.File file The added directory.
 function Tar:addDirectory( directory_path, mode )
     if string_byte( directory_path, -1 ) ~= 0x2F --[[ / ]] then
         directory_path = directory_path .. "/"
     end
 
-    ---@type dreamwork.std.Tar.File
+    ---@type dreamwork.std.compress.Tar.File
     local file = {
         path = directory_path,
-        type = "5",
+        type = "directory",
         size = 0,
         mode = mode or 493,
         uid = 0,
@@ -704,12 +732,12 @@ end
 ---
 ---@param link_path string The path of the link inside of the archive.
 ---@param target string The path the link points to.
----@return dreamwork.std.Tar.File file The added link.
+---@return dreamwork.std.compress.Tar.File file The added link.
 function Tar:addSymlink( link_path, target )
-    ---@type dreamwork.std.Tar.File
+    ---@type dreamwork.std.compress.Tar.File
     local file = {
         path = link_path,
-        type = "2",
+        type = "symlink",
         size = 0,
         mode = 511, -- 0777
         uid = 0,

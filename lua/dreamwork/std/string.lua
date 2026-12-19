@@ -40,7 +40,7 @@ local table_concat = table.concat
 --- * Interpolation, pack / unpack of byte arrays
 ---
 --- Lengths and positions are in bytes unless noted.
---- For display width and Unicode, see `std.unicode` / `std.utf8`.
+--- For display width and Unicode, see `std.codec.unicode` / `std.utf8`.
 ---
 --- ```lua
 --- print( string.hasPrefix( "dreamwork", "dream" ) ) -- true

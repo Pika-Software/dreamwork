@@ -2,7 +2,7 @@
 local std = dreamwork.std
 local class = std.class
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -12,7 +12,7 @@ local string_format = string.format
 
 local setmetatable = std.setmetatable
 
-local isVector3 = std.isVector3
+local isVector3 = std.Vector3.is
 local Vector3Class = std.Vector3
 
 --[[
@@ -28,7 +28,7 @@ local Vector3Class = std.Vector3
 
     Used for rotations without translation and for inertia tensors.
 
-    When `std.ffi` is available, matrices are `struct { double m11, ..., m33; }` cdata
+    When `std.jit.ffi` is available, matrices are `struct { double m11, ..., m33; }` cdata
     objects, otherwise they are plain tables with `m11` ... `m33` keys.
 
     NOTE: In FFI mode `Matrix3` is used as the `ffi.metatype` metatable, LuaJIT
@@ -82,6 +82,7 @@ local Matrix3 = class.base( "Matrix3", false )
 --- ```
 ---
 ---@class dreamwork.std.Matrix3Class : dreamwork.std.Matrix3, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Matrix3`.
 ---@field __base dreamwork.std.Matrix3
 ---@overload fun( ...: number? ): dreamwork.std.Matrix3
 local Matrix3Class = class.create( Matrix3 )
@@ -146,7 +147,7 @@ else
 
 end
 
-std.isMatrix3 = isMatrix3
+Matrix3Class.is = isMatrix3
 
 ---@param m11 number?
 ---@param m12 number?

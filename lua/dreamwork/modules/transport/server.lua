@@ -58,17 +58,19 @@ local SHA1_digest = crypto_SHA1.digest
 local json = std.json
 local json_serialize = json.serialize
 
-local base64 = std.base64
-local base64_encode = base64.encode
+local codec = std.codec
 
-local base16 = std.base16
+local base16 = codec.base16
 local base16_encode = base16.encode
 local base16_decode = base16.decode
+
+local base64 = codec.base64
+local base64_encode = base64.encode
 
 local http = std.http
 
 local Future = std.Future
-local NetworkClass = std.Network
+local NetworkClass = std.net.Message
 
 local dreamwork_sandbox = dreamwork.sandbox
 local sandbox_owner = dreamwork_sandbox.owner
@@ -85,8 +87,8 @@ local transport = dreamwork.transport
 local channels = transport.Channels
 local channel_data = transport.ChannelData
 
----@class dreamwork.std.FileChannel
-local FileChannel = std.FileChannel.__base
+---@class dreamwork.std.net.FileSet
+local FileSet = std.net.FileSet.__base
 
 local HTTPThreads = transport.HTTPThreads
 local TypeVariable = transport.TypeVariable
@@ -263,7 +265,7 @@ local function get_peer( client )
     return peer
 end
 
----@type dreamwork.std.Network | nil
+---@type dreamwork.std.net.Message | nil
 local network
 
 --- The transport the clients are told about: `"network"`, `"http"` or `"static"`.
@@ -666,7 +668,7 @@ local function changed( data )
     end
 end
 
----@param self dreamwork.std.FileChannel
+---@param self dreamwork.std.net.FileSet
 local function release_channel( self )
     local data = channel_data[ self ]
     if data == nil or data.released then
@@ -691,7 +693,7 @@ end
 
 ---@param name string The name of the channel, unique on the server, the same on the clients.
 ---@protected
-function FileChannel:__init( name )
+function FileSet:__init( name )
     local owner = sandbox_owner( 2 )
     if owner ~= nil then
         name = sandbox_prefix( owner, name )
@@ -715,7 +717,7 @@ end
 ---
 ---@param name string The name of the file, must not contain `\0`.
 ---@param content string The content of the file.
-function FileChannel:addFile( name, content )
+function FileSet:addFile( name, content )
     local data = channel_data[ self ]
     if data.released then
         return
@@ -755,7 +757,7 @@ end
 ---
 ---@param name string The name of the file.
 ---@return boolean removed `true` if the file existed, `false` once the package that made the channel unloaded.
-function FileChannel:delFile( name )
+function FileSet:delFile( name )
     local data = channel_data[ self ]
     if data.released then
         return false
@@ -782,7 +784,7 @@ end
 ---
 --- Removes all files.
 ---
-function FileChannel:clear()
+function FileSet:clear()
     local data = channel_data[ self ]
     if data == nil then
         return
@@ -811,7 +813,7 @@ end
 --- Does nothing once the package that made the channel unloaded.
 ---
 ---@param ready boolean `true` when the files are ready.
-function FileChannel:setReady( ready )
+function FileSet:setReady( ready )
     local data = channel_data[ self ]
     if data.released then
         return
@@ -825,7 +827,7 @@ function FileChannel:setReady( ready )
     end
 end
 
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param sender dreamwork.std.Client
 local function send_manifest( current_network, sender )
     ---@type table[]
@@ -863,7 +865,7 @@ end
 
 --- Tells the client about the bundle.
 ---
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param sender dreamwork.std.Client
 ---@param ticket integer
 ---@param bundle dreamwork.transport.Bundle | nil `nil` if there is no bundle for the client.
@@ -912,7 +914,7 @@ end
 
 --- Makes the bundle and tells the client about it.
 ---
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param sender dreamwork.std.Client
 ---@param peer dreamwork.transport.Peer
 ---@param ticket integer
@@ -954,7 +956,7 @@ local function send_bundle( current_network, sender, peer, ticket, hashes, count
     end
 end
 
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param sender dreamwork.std.Client
 ---@param reader dreamwork.std.BinaryReader
 local function receive_bundle( current_network, sender, reader )
@@ -998,7 +1000,7 @@ local function receive_bundle( current_network, sender, reader )
     end, current_network, sender, peer, ticket, hashes, count )
 end
 
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param sender dreamwork.std.Client
 ---@param reader dreamwork.std.BinaryReader
 local function send_segments( current_network, sender, reader )
@@ -1046,7 +1048,7 @@ local function send_segments( current_network, sender, reader )
     end
 end
 
----@param current_network dreamwork.std.Network
+---@param current_network dreamwork.std.net.Message
 ---@param reader dreamwork.std.BinaryReader
 ---@param sender dreamwork.std.Client | nil
 local function receive( current_network, reader, sender )

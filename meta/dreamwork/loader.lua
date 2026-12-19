@@ -53,7 +53,7 @@
 ---@class dreamwork.loader.Source
 ---@field kind "folder" | "archive" The kind of the source.
 ---@field path string | nil The absolute virtual path of the local folder or archive, `nil` for repository archives and client bundles.
----@field archive dreamwork.std.Zip | nil The archive, for `archive` sources.
+---@field archive dreamwork.std.compress.Zip | nil The archive, for `archive` sources.
 ---@field base string | nil The directory of `package.json` inside of the archive, with the trailing `/`, empty for the archive root.
 ---@field preprocessed boolean `true` if the Lua files were already preprocessed by `sigil` (client bundles).
 ---@field repository string | nil The repository the archive was downloaded from, e.g. `"github.com/user/my_lib"`.

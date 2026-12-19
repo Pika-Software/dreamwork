@@ -1,0 +1,45 @@
+---
+// the brand of the old docs site plus the released version, DREAMWORK_VERSION is the tag (v1.2.3)
+const { siteTitleHref } = Astro.locals.starlightRoute;
+const version = import.meta.env.DREAMWORK_VERSION ?? process.env.DREAMWORK_VERSION;
+const release = version ? `https://github.com/Pika-Software/dreamwork/releases/tag/${version}` : undefined;
+---
+
+<span class="dw-title sl-flex">
+	<a href={siteTitleHref} class="dw-brand" translate="no">dream<span>work</span></a>
+	{release && <a class="dw-version" href={release} rel="noopener noreferrer" title="Release notes">{version}</a>}
+</span>
+
+<style>
+	.dw-title {
+		align-items: center;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+	.dw-brand {
+		font-size: var(--sl-text-h4);
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		color: var(--sl-color-white);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.dw-brand span {
+		color: var(--sl-color-accent);
+	}
+	.dw-version {
+		font-family: var(--sl-font-mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+		padding: 0.12rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-5);
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.dw-version:hover {
+		color: var(--sl-color-accent);
+		border-color: var(--sl-color-accent);
+	}
+</style>

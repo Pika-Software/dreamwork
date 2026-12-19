@@ -1,8 +1,8 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
----@class dreamwork.std.protobuf
-local protobuf = std.protobuf
+---@class dreamwork.std.codec.protobuf
+local protobuf = std.codec.protobuf
 local protobuf_parse = protobuf.parse
 
 -- Well-known types of Google, the same files every protobuf implementation ships

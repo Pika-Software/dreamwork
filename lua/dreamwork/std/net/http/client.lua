@@ -44,11 +44,15 @@ local string_gmatch = string.gmatch
 local table = std.table
 local table_sort = table.sort
 
+local codec = std.codec
+local crypto = std.crypto
+local checksum = std.checksum
+
 local json = std.json
 local json_encode = json.encode
 local json_serialize = json.serialize
 
-local base64 = std.base64
+local base64 = codec.base64
 local base64_encode = base64.encode
 
 local futures = std.futures
@@ -61,31 +65,32 @@ local time_now = time.now
 local console = std.console
 local console_Variable = console.Variable
 
-local crypto = std.crypto
 local SHA256 = crypto.SHA256
 local SHA256_digest = SHA256.digest
 
 local error = std.error
 local pcall = std.pcall
 local pairs = std.pairs
+local tostring = std.tostring
 local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
-local isURLSearchParams = std.isURLSearchParams
 
 local Task = std.Task
 local Future = std.Future
-local HTTPError = std.HTTPError
 
-local CRC32 = std.CRC32
+local CRC32 = checksum.CRC32
 local CRC32_digest = CRC32.digest
 
 local URL = std.URL
 local URL_SearchParams = URL.SearchParams
+local URL_isSearchParams = URL.isSearchParams
 local URL_decodeURIComponent = URL.decodeURIComponent
 
 
 ---@class dreamwork.std.http
 local http = std.http
+local http_Error = http.Error
+
 
 --- [SHARED AND MENU]
 ---
@@ -357,21 +362,20 @@ end
 ---@param lowercase boolean
 ---@return { [1]: string, [2]: string }[]
 local function sorted_pairs( tbl, lowercase )
-    local list, count = {}, 0
+    local list, list_size = {}, 0
 
-    for name, value in pairs( tbl ) do
-        if raw_type( name ) == "string" and raw_type( value ) == "string" then
-            count = count + 1
+    for key, value in pairs( tbl ) do
+        local key_str, value_str = tostring( key ), tostring( value )
 
-            if lowercase then
-                list[ count ] = { string_lower( name ), value }
-            else
-                list[ count ] = { name, value }
-            end
+        if lowercase then
+            key_str = string_lower( key_str )
         end
+
+        list_size = list_size + 1
+        list[ list_size ] = { key_str, value_str }
     end
 
-    if count > 1 then
+    if list_size > 1 then
         table_sort( list, compare_pairs )
     end
 
@@ -384,7 +388,7 @@ end
 ---@param parameters dreamwork.std.http.Parameters | dreamwork.std.URL.SearchParams
 ---@return string
 local function serialize_parameters( parameters )
-    if isURLSearchParams( parameters ) then
+    if URL_isSearchParams( parameters ) then
         return raw_tostring( parameters )
     end
 
@@ -741,7 +745,7 @@ local function transmit( request_options, cookies, url )
             clearTimeout( timeout_id )
         end
 
-        future:setError( HTTPError( nil, url_string, reason_ext or reason ) )
+        future:setError( http_Error( nil, url_string, reason_ext or reason ) )
     end
 
     local timeout = request_options.timeout
@@ -1070,7 +1074,7 @@ local function perform( options, redirects, url, request_options, has_validator 
                 end
 
                 if redirects >= max_redirects then
-                    error( HTTPError( status, url_string, "too many redirects" ), 2 )
+                    error( http_Error( status, url_string, "too many redirects" ), 2 )
                 end
 
                 return send_request( redirect_options( options, url, method, request_options.body, request_options.type, status, location ), redirects + 1 )
@@ -1333,7 +1337,7 @@ end
 ---@see dreamwork.std.http.Response for the response structure.
 ---
 ---@param options dreamwork.std.http.Request The request options.
----@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response, fails with `HTTPError`.
+---@return dreamwork.std.Task<dreamwork.std.http.Response> future Resolves with the response, fails with `http.Error`.
 ---@nodiscard
 function client.request( options )
     return Task( send_request, options, 0 )

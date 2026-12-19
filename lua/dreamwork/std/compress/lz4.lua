@@ -6,8 +6,10 @@ local glua_util = dreamwork_engine.requireLibrary( "util" )
 local holylib_CompressLZ4 = glua_util.CompressLZ4
 local holylib_DecompressLZ4 = glua_util.DecompressLZ4
 
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local rbit = std.raw.bit
 local rbit_band, rbit_bor = rbit.band, rbit.bor
@@ -40,9 +42,9 @@ local error = std.error
 --- print( lz4.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.lz4
+---@class dreamwork.std.compress.lz4
 local lz4 = {}
-std.lz4 = lz4
+compress.lz4 = lz4
 
 
 local MIN_MATCH = 4         -- A sequence is 3 bytes, so it has to encode at least 4 to have any use

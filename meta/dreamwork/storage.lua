@@ -28,6 +28,25 @@
 ---@field checksum integer The CRC-32 of the file.
 ---@field timestamp integer The last use of the file, unix time in milliseconds.
 
+--- A file downloaded by `dreamwork.engine.downloadMaterialFile`.
+---
+---@class dreamwork.storage.materials.Record
+---@field file_name string The name of the cached file in `/garrysmod/data/dreamwork/cache/materials`, with its extension.
+---@field timestamp integer The download time, unix time in milliseconds.
+
+--- A module of `dreamwork.worklets` stored on the disk.
+---
+---@class dreamwork.storage.worklets.Record
+---@field url string The URL the module was downloaded from, a different source URL makes the stored module stale.
+---@field checksum integer The CRC-32 of the module.
+---@field timestamp integer The download time, unix time in milliseconds.
+
+--- The last resolved release of a GitHub worklet source.
+---
+---@class dreamwork.storage.worklets.Release
+---@field url string The download URL of the asset.
+---@field tag string The tag of the release.
+
 --- A persistent cookie of `http.CookieJar:save`.
 ---
 ---@class dreamwork.storage.cookies.Record

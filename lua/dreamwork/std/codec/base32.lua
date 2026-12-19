@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 
@@ -35,9 +37,9 @@ local error = std.error
 --- print( base32.encode( "hi" ) ) -- NBUQ====
 --- print( base32.decode( base32.encode( "hi" ) ) ) -- hi
 --- ```
----@class dreamwork.std.base32
+---@class dreamwork.std.codec.base32
 local base32 = {}
-std.base32 = base32
+codec.base32 = base32
 
 --- [SHARED AND MENU]
 ---
@@ -49,7 +51,7 @@ std.base32 = base32
 --- local custom = base32.alphabet( digits .. letters )
 --- print( base32.encode( "hi", nil, custom ) ) -- D1KG====
 --- ```
----@class dreamwork.std.base32.Alphabet
+---@class dreamwork.std.codec.base32.Alphabet
 ---@field [1] table<integer, integer> | ffi.cdata* The encoding map, value ( 0 - 31 ) to character byte.
 ---@field [2] table<integer, integer> | ffi.cdata* The decoding map, character byte ( 0 - 255 ) to value, `-1` for characters outside the alphabet.
 
@@ -58,7 +60,7 @@ std.base32 = base32
 --- Creates a base32 alphabet with encoding and decoding maps.
 ---
 ---@param alphabet_str string The alphabet string, 32 unique characters without `=`.
----@return dreamwork.std.base32.Alphabet alphabet The alphabet.
+---@return dreamwork.std.codec.base32.Alphabet alphabet The alphabet.
 ---@nodiscard
 function base32.alphabet( alphabet_str )
     if #alphabet_str ~= 32 then
@@ -100,8 +102,8 @@ end
 local standard = base32.alphabet( "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" )
 local extended = base32.alphabet( "0123456789ABCDEFGHIJKLMNOPQRSTUV" )
 
----@param alphabet "standard" | "extended" | dreamwork.std.base32.Alphabet | nil
----@return dreamwork.std.base32.Alphabet
+---@param alphabet "standard" | "extended" | dreamwork.std.codec.base32.Alphabet | nil
+---@return dreamwork.std.codec.base32.Alphabet
 local function get_alphabet( alphabet )
     if alphabet == nil or alphabet == "standard" then
         return standard
@@ -109,7 +111,7 @@ local function get_alphabet( alphabet )
         return extended
     end
 
-    ---@cast alphabet dreamwork.std.base32.Alphabet
+    ---@cast alphabet dreamwork.std.codec.base32.Alphabet
     return alphabet
 end
 
@@ -437,7 +439,7 @@ end
 ---
 ---@param raw_str string The string to encode.
 ---@param ignore_padding boolean? Whether to ignore padding.
----@param alphabet ( "standard" | "extended" | dreamwork.std.base32.Alphabet )? The alphabet to use.
+---@param alphabet ( "standard" | "extended" | dreamwork.std.codec.base32.Alphabet )? The alphabet to use.
 ---@return string base32_str The encoded string.
 ---@nodiscard
 function base32.encode( raw_str, ignore_padding, alphabet )
@@ -458,7 +460,7 @@ end
 ---
 ---@param base32_str string The base32 encoded string to decode.
 ---@param ignore_padding boolean? Whether padding is optional.
----@param alphabet ( "standard" | "extended" | dreamwork.std.base32.Alphabet )? The alphabet to use.
+---@param alphabet ( "standard" | "extended" | dreamwork.std.codec.base32.Alphabet )? The alphabet to use.
 ---@return string raw_str The decoded string.
 ---@nodiscard
 function base32.decode( base32_str, ignore_padding, alphabet )
@@ -487,7 +489,7 @@ end
 ---
 ---@param base32_str string The base32 encoded string to check.
 ---@param ignore_padding boolean? Whether padding is optional.
----@param alphabet ( "standard" | "extended" | dreamwork.std.base32.Alphabet )? The alphabet to use.
+---@param alphabet ( "standard" | "extended" | dreamwork.std.codec.base32.Alphabet )? The alphabet to use.
 ---@return boolean is_valid `true` if the base32 string is valid, `false` otherwise
 ---@return nil | string err_msg The error message.
 ---@nodiscard

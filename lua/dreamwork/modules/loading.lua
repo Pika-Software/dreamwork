@@ -51,7 +51,7 @@ local table_concat = std.table.concat
 
 local raw_pairs = std.raw.pairs
 
-local window = std.window
+local window = std.gfx.window
 
 local setTimeout = std.setTimeout
 local tostring = std.tostring

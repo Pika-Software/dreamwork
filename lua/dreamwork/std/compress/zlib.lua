@@ -1,5 +1,7 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local bitpack = std.bitpack
 local bitpack_get = bitpack.get
@@ -16,10 +18,10 @@ local string_char = string.char
 
 local class = std.class
 
-local Adler32 = std.Adler32
+local Adler32 = std.checksum.Adler32
 local Adler32_digest = Adler32.digest
 
-local deflate = std.deflate
+local deflate = std.compress.deflate
 local deflate_compress = deflate.compress
 local deflate_decompress = deflate.decompress
 
@@ -41,13 +43,13 @@ local error = std.error
 --- print( zlib.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.zlib
+---@class dreamwork.std.compress.zlib
 local zlib = {}
-std.zlib = zlib
+compress.zlib = zlib
 
 --- Returns the zlib header for the options.
 ---
----@param options dreamwork.std.deflate.Options?
+---@param options dreamwork.std.compress.deflate.Options?
 ---@return string header
 local function write_header( options )
     local strategy, dictionary
@@ -137,7 +139,7 @@ end
 --- Compresses a string into a zlib stream.
 ---
 ---@param raw_data string The string to compress.
----@param options dreamwork.std.deflate.Options? The compression options.
+---@param options dreamwork.std.compress.deflate.Options? The compression options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
 function zlib.compress( raw_data, options )
@@ -181,18 +183,18 @@ end
 --- The zlib stream compressor object.
 ---
 --- ```lua
---- local compressor = std.zlib.Compressor()
+--- local compressor = std.compress.zlib.Compressor()
 --- local packed = compressor:update( "hello" ):flush()
---- print( std.zlib.decompress( packed ) ) -- hello
+--- print( std.compress.zlib.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.zlib.Compressor : dreamwork.std.deflate.Compressor
----@field __class dreamwork.std.zlib.CompressorClass
+---@class dreamwork.std.compress.zlib.Compressor : dreamwork.std.compress.deflate.Compressor
+---@field __class dreamwork.std.compress.zlib.CompressorClass
 ---@field protected header string
----@field protected checksum dreamwork.std.Adler32 The checksum of the input.
+---@field protected checksum dreamwork.std.checksum.Adler32 The checksum of the input.
 local Compressor = class.base( "ZlibCompressor", false, deflate.Compressor )
 
----@param options dreamwork.std.deflate.Options? The compression options.
+---@param options dreamwork.std.compress.deflate.Options? The compression options.
 ---@protected
 function Compressor:__init( options )
     self.header = write_header( options )
@@ -205,7 +207,7 @@ end
 ---
 --- Drops all input and output, the next update starts a new stream with the same options.
 ---
----@return dreamwork.std.zlib.Compressor self
+---@return dreamwork.std.compress.zlib.Compressor self
 function Compressor:reset()
     self.checksum:reset()
     DeflateCompressor.reset( self )
@@ -220,7 +222,7 @@ end
 --- the output is the same as `zlib.compress` of all input.
 ---
 ---@param raw_data string The string to add.
----@return dreamwork.std.zlib.Compressor self
+---@return dreamwork.std.compress.zlib.Compressor self
 function Compressor:update( raw_data )
     self.checksum:update( raw_data )
     DeflateCompressor.update( self, raw_data )
@@ -248,14 +250,14 @@ end
 --- the same as `zlib.compress` of all of them together.
 ---
 --- ```lua
---- local compressor = std.zlib.Compressor( { level = 9 } )
+--- local compressor = std.compress.zlib.Compressor( { level = 9 } )
 --- compressor:update( "hello, " ):update( "world" )
 --- local compressed_data = compressor:flush()
 --- ```
 ---
----@class dreamwork.std.zlib.CompressorClass : dreamwork.std.zlib.Compressor, dreamwork.std.deflate.CompressorClass
----@field __base dreamwork.std.zlib.Compressor
----@overload fun( options: dreamwork.std.deflate.Options? ): dreamwork.std.zlib.Compressor
+---@class dreamwork.std.compress.zlib.CompressorClass : dreamwork.std.compress.zlib.Compressor, dreamwork.std.compress.deflate.CompressorClass
+---@field __base dreamwork.std.compress.zlib.Compressor
+---@overload fun( options: dreamwork.std.compress.deflate.Options? ): dreamwork.std.compress.zlib.Compressor
 local CompressorClass = class.create( Compressor )
 zlib.Compressor = CompressorClass
 
@@ -264,14 +266,14 @@ zlib.Compressor = CompressorClass
 --- The zlib stream decompressor object.
 ---
 --- ```lua
---- local packed = std.zlib.compress( "hello" )
---- local decompressor = std.zlib.Decompressor()
+--- local packed = std.compress.zlib.compress( "hello" )
+--- local decompressor = std.compress.zlib.Decompressor()
 --- local text = decompressor:update( packed ):flush()
 --- print( text ) -- hello
 --- ```
 ---
----@class dreamwork.std.zlib.Decompressor : dreamwork.std.deflate.Decompressor
----@field __class dreamwork.std.zlib.DecompressorClass
+---@class dreamwork.std.compress.zlib.Decompressor : dreamwork.std.compress.deflate.Decompressor
+---@field __class dreamwork.std.compress.zlib.DecompressorClass
 ---@field protected dictionary_checksum integer | nil The Adler-32 checksum of the preset dictionary.
 ---@field protected header_data string | nil The input collected until the header is complete, `nil` after the header.
 local Decompressor = class.base( "ZlibDecompressor", false, deflate.Decompressor )
@@ -290,7 +292,7 @@ end
 ---
 --- Drops all input and output, the next update starts a new stream with the same dictionary.
 ---
----@return dreamwork.std.zlib.Decompressor self
+---@return dreamwork.std.compress.zlib.Decompressor self
 function Decompressor:reset()
     self.header_data = ""
     DeflateDecompressor.reset( self )
@@ -304,7 +306,7 @@ end
 --- Throws an error on malformed data and resets the decompressor; call via `pcall()` when processing untrusted input.
 ---
 ---@param compressed_data string The next part of the zlib stream.
----@return dreamwork.std.zlib.Decompressor self
+---@return dreamwork.std.compress.zlib.Decompressor self
 function Decompressor:update( compressed_data )
     local header_data = self.header_data
 
@@ -369,13 +371,13 @@ end
 --- Decompresses a zlib stream added by `update` parts, the same as `zlib.decompress` of all of them together.
 ---
 --- ```lua
---- local decompressor = std.zlib.Decompressor()
+--- local decompressor = std.compress.zlib.Decompressor()
 --- decompressor:update( part1 ):update( part2 )
 --- local decompressed_data = decompressor:flush()
 --- ```
 ---
----@class dreamwork.std.zlib.DecompressorClass : dreamwork.std.zlib.Decompressor, dreamwork.std.deflate.DecompressorClass
----@field __base dreamwork.std.zlib.Decompressor
----@overload fun( dictionary: string? ): dreamwork.std.zlib.Decompressor
+---@class dreamwork.std.compress.zlib.DecompressorClass : dreamwork.std.compress.zlib.Decompressor, dreamwork.std.compress.deflate.DecompressorClass
+---@field __base dreamwork.std.compress.zlib.Decompressor
+---@overload fun( dictionary: string? ): dreamwork.std.compress.zlib.Decompressor
 local DecompressorClass = class.create( Decompressor )
 zlib.Decompressor = DecompressorClass

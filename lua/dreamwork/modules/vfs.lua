@@ -37,13 +37,19 @@ local driver_TimeAccessed = driver.TimeAccessed or driver_Time
 ---@class dreamwork.std
 local std = dreamwork.std
 
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
+local LUA_CLIENT = std.lua.client
+local LUA_SERVER = std.lua.server
+local LUA_MENU = std.lua.menu
 
 local raw = std.raw
-local raw_next = raw.next
+local raw_type = raw.type
 local raw_pairs = raw.pairs
+
+local gc = std.gc
+local gc_setTableRules = gc.setTableRules
+
+local os = std.os
+local class = std.class
 
 local string = std.string
 local string_sub = string.sub
@@ -69,21 +75,15 @@ local table_removeByValue = table.removeByValue
 local time = std.time
 local time_now = time.now
 
-local gc = std.gc
-local gc_setTableRules = gc.setTableRules
-
-local class = std.class
-
 local Future = std.Future
 
-local CRC32 = std.CRC32
+local CRC32 = std.checksum.CRC32
 local CRC32_digest = CRC32.digest
 
 local coroutine = std.coroutine
 local coroutine_isyieldable = coroutine.isyieldable
 
 local error = std.error
-local raw_type = raw.type
 
 
 do
@@ -91,14 +91,14 @@ do
     local glua_require = require or std.debug.fempty
     local pcall = std.pcall
 
-    local SYSTEM_WINDOWS = std.SYSTEM_WINDOWS
-    local SYSTEM_LINUX = std.SYSTEM_LINUX
-    local SYSTEM_X32 = std.SYSTEM_X32
+    local is_windows = os.windows
+    local is_linux = os.linux
+    local is_x32 = os.x32
 
     local jit_edge = std.jit.edge
 
     local head = "lua/bin/gm" .. (LUA_CLIENT and "cl" or "sv") .. "_"
-    local tail = "_" .. std.SYSTEM_NAME
+    local tail = "_" .. os.name
 
     --- [SHARED AND MENU]
     ---
@@ -120,7 +120,7 @@ do
             return true, "/garrysmod/" .. so_path
         end
 
-        if jit_edge and SYSTEM_LINUX and SYSTEM_X32 then
+        if jit_edge and is_linux and is_x32 then
             file_path = head .. name .. "_linux32"
 
             dll_path = file_path .. ".dll"
@@ -134,7 +134,7 @@ do
             end
         end
 
-        return false, "/garrysmod/" .. file_path .. (SYSTEM_WINDOWS and ".dll" or ".so")
+        return false, "/garrysmod/" .. file_path .. (is_windows and ".dll" or ".so")
     end
 
     std.lookupbinary = lookupbinary
@@ -881,7 +881,7 @@ gc_setTableRules( node_versions, true, false )
 
 --- The directory in `DATA` with the data of memory files, every Lua state has its own one,
 --- the server and the client of a listen server share `DATA`.
-local storage_directory = "dreamwork/vfs/" .. std.LUA_REALM
+local storage_directory = "dreamwork/vfs/" .. std.lua.realm
 
 --- The number of files allocated in the storage directory, their names.
 local storage_count = 0

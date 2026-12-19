@@ -5,10 +5,12 @@ local glua_util = dreamwork_engine.requireLibrary( "util" )
 local util_Base64Encode = glua_util.Base64Encode
 local util_Base64Decode = glua_util.Base64Decode
 
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 
@@ -44,9 +46,9 @@ local error = std.error
 --- print( base64.encode( "hi" ) ) -- aGk=
 --- print( base64.decode( "aGk=" ) ) -- hi
 --- ```
----@class dreamwork.std.base64
+---@class dreamwork.std.codec.base64
 local base64 = {}
-std.base64 = base64
+codec.base64 = base64
 
 --- [SHARED AND MENU]
 ---
@@ -58,7 +60,7 @@ std.base64 = base64
 --- local custom = base64.alphabet( upper .. lower .. "0123456789-_" )
 --- print( base64.encode( "hi", { alphabet = custom, pad = false } ) ) -- aGk
 --- ```
----@class dreamwork.std.base64.Alphabet
+---@class dreamwork.std.codec.base64.Alphabet
 ---@field [1] table<integer, integer> | ffi.cdata* The encoding map, value ( 0 - 63 ) to character byte.
 ---@field [2] table<integer, integer> | ffi.cdata* The decoding map, character byte ( 0 - 255 ) to value, `-1` for characters outside the alphabet.
 
@@ -67,7 +69,7 @@ std.base64 = base64
 --- Creates a base64 alphabet with encoding and decoding maps.
 ---
 ---@param alphabet_str string The alphabet string, 64 unique non-whitespace characters.
----@return dreamwork.std.base64.Alphabet alphabet The alphabet.
+---@return dreamwork.std.codec.base64.Alphabet alphabet The alphabet.
 ---@nodiscard
 function base64.alphabet( alphabet_str )
     if #alphabet_str ~= 64 then
@@ -118,13 +120,13 @@ local urlsafe = base64.alphabet( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 --- ```lua
 --- print( base64.encode( "hello", { wrap = 4, eol = "\n" } ) ) -- aGVs\nbG8=
 --- ```
----@class dreamwork.std.base64.Variant
----@field alphabet dreamwork.std.base64.Alphabet The 64-character alphabet used for encoding and decoding.
+---@class dreamwork.std.codec.base64.Variant
+---@field alphabet dreamwork.std.codec.base64.Alphabet The 64-character alphabet used for encoding and decoding.
 ---@field pad string | false | nil Padding character (usually "="), `false` disables padding.
 ---@field wrap integer | false | nil Line wrap length, `false` or `0` disables wrapping.
 ---@field eol string | nil End-of-line characters used if `wrap` is set, default is `"\r\n"`.
 
----@type table<string, dreamwork.std.base64.Variant>
+---@type table<string, dreamwork.std.codec.base64.Variant>
 local variants = {
     standard = {
         alphabet = standard,
@@ -159,14 +161,14 @@ variants.jwt = variants.urlsafe
 --- print( base64.encode( "hi", { variant = "custom" } ) ) -- aGk
 --- print( base64.decode( "aGk", { variant = "custom" } ) ) -- hi
 --- ```
----@class dreamwork.std.base64.Options : dreamwork.std.base64.Variant
+---@class dreamwork.std.codec.base64.Options : dreamwork.std.codec.base64.Variant
 ---@field variant "standard" | "urlsafe" | "mime" | "jwt" | "custom" | nil The base64 variant to use, default is `"standard"`.
----@field alphabet dreamwork.std.base64.Alphabet | nil The 64-character alphabet used for encoding and decoding.
+---@field alphabet dreamwork.std.codec.base64.Alphabet | nil The 64-character alphabet used for encoding and decoding.
 
 --- Resolves the options without modifying them.
 ---
----@param options dreamwork.std.base64.Options
----@return dreamwork.std.base64.Alphabet alphabet
+---@param options dreamwork.std.codec.base64.Options
+---@return dreamwork.std.codec.base64.Alphabet alphabet
 ---@return integer | nil pad_byte
 ---@return integer | nil wrap
 ---@return string eol
@@ -545,7 +547,7 @@ end
 --- Encodes the specified string to base64.
 ---
 ---@param raw_str string The string to encode.
----@param options dreamwork.std.base64.Options? The base64 encoding options, default is the standard variant.
+---@param options dreamwork.std.codec.base64.Options? The base64 encoding options, default is the standard variant.
 ---@return string base64_str The encoded string.
 ---@nodiscard
 function base64.encode( raw_str, options )
@@ -586,7 +588,7 @@ end
 --- Throws an error if the string has invalid length, padding or characters.
 ---
 ---@param base64_str string The base64 encoded string to decode.
----@param options dreamwork.std.base64.Options? The base64 encoding options, default is the standard variant.
+---@param options dreamwork.std.codec.base64.Options? The base64 encoding options, default is the standard variant.
 ---@return string raw_str The decoded string.
 ---@nodiscard
 function base64.decode( base64_str, options )
@@ -619,7 +621,7 @@ end
 --- Checks if the specified base64 encoded string is valid, follows the same rules as `base64.decode`.
 ---
 ---@param base64_str string The base64 encoded string to check.
----@param options dreamwork.std.base64.Options? The base64 encoding options, default is the standard variant.
+---@param options dreamwork.std.codec.base64.Options? The base64 encoding options, default is the standard variant.
 ---@return boolean is_valid `true` if the base64 string is valid, `false` otherwise
 ---@return nil | string err_msg The error message.
 ---@nodiscard

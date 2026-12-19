@@ -5,7 +5,7 @@ local engine_hook = dreamwork_engine.hook
 
 local std = dreamwork.std
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local gc = std.gc
 
@@ -41,8 +41,8 @@ local chacha20_encrypt = crypto.chacha20.encrypt
 ---
 --- The key is seeded from the best available source, see `crypto.random.source`:
 --- * `"os"` - the operating system generator (`RtlGenRandom` on Windows, `/dev/urandom` elsewhere),
----   needs `std.ffi`, the generator is reseeded from it on every refill.
---- * `"jitter"` - without `std.ffi` the seed is SHA-256 of high-resolution timer jitter, memory addresses
+---   needs `std.jit.ffi`, the generator is reseeded from it on every refill.
+--- * `"jitter"` - without `std.jit.ffi` the seed is SHA-256 of high-resolution timer jitter, memory addresses
 ---   and clocks, and timer samples from every tick keep being mixed in. Strong in practice,
 ---   but not provable, feed extra entropy with `crypto.random.mix` when you have some.
 ---
@@ -51,7 +51,7 @@ local chacha20_encrypt = crypto.chacha20.encrypt
 ---
 --- ```lua
 --- local str = std.crypto.random.bytes( 16 )
---- std.printf( "%d - %s", #str, std.base16.encode( str ) ) -- 16 - D1F1D0D74766AE25C5499CBB81D403DB
+--- std.printf( "%d - %s", #str, std.codec.base16.encode( str ) ) -- 16 - D1F1D0D74766AE25C5499CBB81D403DB
 --- ```
 ---
 ---@class dreamwork.std.crypto.random
@@ -66,7 +66,7 @@ local os_random
 if ffi ~= nil then
     local ffi_new, ffi_string = ffi.new, ffi.string
 
-    if std.SYSTEM_WINDOWS then
+    if std.os.windows then
         pcall( ffi.cdef, "uint8_t __stdcall SystemFunction036( void* buffer, unsigned long length );" )
 
         -- symbol lookups can throw (missing export, sandboxed FFI), so they are resolved inside pcall

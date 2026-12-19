@@ -1,7 +1,9 @@
----@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local ffi_cast, ffi_copy, ffi_string
 local uint8_ptr_t, uint8_array_t
@@ -49,17 +51,17 @@ local error = std.error
 --- local text = utf32.char( 0x68, 0x69 )
 --- print( utf32.len( text ) ) -- 2
 --- ```
----@class dreamwork.std.utf32
+---@class dreamwork.std.codec.utf32
 local utf32 = {}
-std.utf32 = utf32
+codec.utf32 = utf32
 
----@alias dreamwork.std.utf32.ErrorCode
+---@alias dreamwork.std.codec.utf32.ErrorCode
 ---| 1 # Unexpected end of string (length is not a multiple of 4).
 ---| 2 # UTF-16 surrogate code point.
 ---| 3 # Code point exceeds U+10FFFF.
 ---| 4 # Not a valid code point (negative).
 
----@type table<dreamwork.std.utf32.ErrorCode, string>
+---@type table<dreamwork.std.codec.utf32.ErrorCode, string>
 local error_messages = {
     [ 1 ] = "unexpected end of string",
     [ 2 ] = "UTF-16 surrogate code point",
@@ -68,7 +70,7 @@ local error_messages = {
 }
 
 ---@param error_position integer
----@param error_code dreamwork.std.utf32.ErrorCode
+---@param error_code dreamwork.std.codec.utf32.ErrorCode
 ---@param stack_level integer The error level, relative to this function.
 local function invalid_sequence( error_position, error_code, stack_level )
     error( string.format( "invalid UTF-32 sequence at position %d (%s)", error_position, error_messages[ error_code ] ), stack_level )
@@ -92,11 +94,11 @@ end
 ---@param stack_level integer | nil
 ---@param sequence_length integer
 ---@param error_position integer
----@param error_code dreamwork.std.utf32.ErrorCode
+---@param error_code dreamwork.std.codec.utf32.ErrorCode
 ---@return nil utf32_codepoint
 ---@return integer sequence_length
 ---@return integer error_position
----@return dreamwork.std.utf32.ErrorCode error_code
+---@return dreamwork.std.codec.utf32.ErrorCode error_code
 local function invalid( strict, stack_level, sequence_length, error_position, error_code )
     if strict then
         invalid_sequence( error_position, error_code, (stack_level or 1) + 2 )
@@ -119,7 +121,7 @@ end
 ---@return integer | nil utf32_codepoint
 ---@return integer sequence_length
 ---@return integer | nil error_position
----@return dreamwork.std.utf32.ErrorCode | nil error_code
+---@return dreamwork.std.codec.utf32.ErrorCode | nil error_code
 local function decode( utf32_string, index, end_index, strict, stack_level, big_endian )
     local uint8_1, uint8_2, uint8_3, uint8_4 = string_byte( utf32_string, index, math_min( index + 3, end_index ) )
 
@@ -233,7 +235,7 @@ end
 ---@return integer | nil utf32_codepoint The decoded code point, or `nil` if the sequence is invalid.
 ---@return integer sequence_length The length of the sequence in bytes, at least `1`.
 ---@return integer | nil error_position The position of the invalid sequence, `nil` if the sequence is valid.
----@return dreamwork.std.utf32.ErrorCode | nil error_code The error code, `nil` if the sequence is valid.
+---@return dreamwork.std.codec.utf32.ErrorCode | nil error_code The error code, `nil` if the sequence is valid.
 ---@nodiscard
 function utf32.decode( utf32_string, index, end_index, lax, big_endian, stack_level )
     return decode( utf32_string, index or 1, end_index or #utf32_string, lax ~= true, stack_level or 1, big_endian )

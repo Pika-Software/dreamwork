@@ -105,7 +105,7 @@
 --- [SHARED]
 ---
 --- Native WebAssembly runtime from the [gm_wasm](https://github.com/unknown-gd/gm_wasm) binary module,
---- based on the [WAMR](https://github.com/bytecodealliance/wasm-micro-runtime) fast interpreter, used by `std.WebAssembly`.
+--- based on the [WAMR](https://github.com/bytecodealliance/wasm-micro-runtime) fast interpreter, used by `std.web.Assembly`.
 ---
 --- Available after `require( "wasm" )` (`gmsv_wasm` / `gmcl_wasm`). Instances are integer ids,
 --- i64 values travel as decimal strings in both directions, other numbers are Lua numbers.
