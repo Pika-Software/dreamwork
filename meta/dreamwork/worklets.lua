@@ -25,6 +25,11 @@
 ---@field idle_timeout ( number | false )? Seconds before an idle instance above `min_workers` is closed, `30` by default, `false` keeps them.
 ---@field job_timeout number? Seconds a job may run, the instance is closed and replaced after it; no limit by default.
 
+--- The options of `worklets.open`.
+---
+---@class dreamwork.worklets.OpenOptions
+---@field worker boolean? Browser backend: `false` starts the instance in a page of its own ( DOM, `AudioContext`, AudioWorklets, a main thread not shared with other instances ) instead of a Web Worker of the shared worker page, `true` by default. Native instances ignore it.
+
 --- A WASM module published as a GitHub release asset.
 ---
 ---@class dreamwork.worklets.GithubSource

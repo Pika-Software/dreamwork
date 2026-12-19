@@ -84,7 +84,8 @@ local Future = std.Future
 --- instances, between `min_workers` and `max_workers` ) and closes instances idle for `idle_timeout`.
 --- Every instance runs in parallel: a worker thread of gm_wasm, or a page of its own in the browser.
 ---
---- `open` returns a dedicated instance for stateful modules ( Steam Audio scenes ), owned by the caller.
+--- `open` returns a dedicated instance for stateful modules ( Steam Audio scenes ), owned by the caller,
+--- `open( name, { worker = false } )` one in a page of its own. `fetch` returns the module bytes for hosts that instantiate it themselves.
 ---
 --- A build at `data/dreamwork/worklets/<name>.dat` ( or `.wasm` ) replaces the `source` of any worklet.
 ---
@@ -152,6 +153,10 @@ local START_FAILED = "the worklet failed to start"
 
 ---@type dreamwork.std.web.Assembly.Options
 local WORKER_OPTIONS = { worker = true }
+
+--- `open( name, { worker = false } )`: a browser instance in a page of its own.
+---@type dreamwork.std.web.Assembly.Options
+local PAGE_OPTIONS = { worker = false }
 
 --- The result of a waiter served by the fallback.
 local FALLBACK = {}
@@ -538,18 +543,19 @@ end
 --- A module that does not load is dropped from memory and from the disk cache, so the next start fetches it again.
 ---
 ---@param state dreamwork.worklets.State
+---@param page boolean? `true` starts a browser instance in a page of its own instead of a Web Worker of the shared page.
 ---@return dreamwork.std.web.Assembly wasm
 ---@return table handle
 ---@return number load_time Seconds spent by the start, the download is not counted.
 ---@async
-local function start_instance( state )
+local function start_instance( state, page )
     local definition = state.definition
     local generation = state.generation
     local binary = prepare( state )
     local started = dreamwork_getUpTime()
 
     -- without gm_wasm every instance is a Web Worker of one shared page, not a page of its own
-    local wasm = WebAssembly( binary, definition.imports, WORKER_OPTIONS )
+    local wasm = WebAssembly( binary, definition.imports, page and PAGE_OPTIONS or WORKER_OPTIONS )
 
     local success, reason = pcall( load_wasm, wasm, definition.load_timeout or DEFAULT_LOAD_TIMEOUT )
     if not success then
@@ -1125,12 +1131,18 @@ end
 ---
 --- The instance is not shared, not idle-closed and not replaced: close it with `wasm:close()` when done.
 ---
+--- Without gm_wasm the instance is a Web Worker of the shared worker page by default.
+--- `options.worker = false` gives it a page of its own instead, for `evaluate` code that needs the DOM
+--- ( an `AudioContext`, AudioWorklets ) or must not share the page's main thread with other instances.
+---
 ---@param name string The name.
+---@param options dreamwork.worklets.OpenOptions?
 ---@return table handle The handle built by `setup` or the fallback, the `web.Assembly` instance without `setup`.
 ---@return dreamwork.std.web.Assembly | nil wasm The instance, `nil` if the fallback serves the handle.
 ---@async
-function worklets.open( name )
+function worklets.open( name, options )
     local state = find_state( name, 2 )
+    local page = options ~= nil and options.worker == false
 
     -- running pool instances prove the module works, so only a worklet with none waits for the retry
     if state.alive == 0 and in_backoff( state ) then
@@ -1138,7 +1150,7 @@ function worklets.open( name )
     end
 
     local generation = state.generation
-    local success, wasm, handle, load_time = pcall( start_instance, state )
+    local success, wasm, handle, load_time = pcall( start_instance, state, page )
 
     if success then
         ---@cast wasm dreamwork.std.web.Assembly
@@ -1163,6 +1175,21 @@ function worklets.open( name )
     end
 
     return get_fallback( state ), nil
+end
+
+--- [SHARED AND MENU]
+---
+--- Returns the module bytes of the worklet, for hosts that instantiate it themselves
+--- ( e.g. a page that compiles it once and starts it in several Web Workers or AudioWorklets ).
+---
+--- Uses the same source as the instances: a local build in `data/dreamwork/worklets/`, the disk cache,
+--- the resolved GitHub release or URL. Fetched once per generation and shared with the instances.
+---
+---@param name string The name.
+---@return string binary The `.wasm` bytes.
+---@async
+function worklets.fetch( name )
+    return prepare( find_state( name, 2 ) )
 end
 
 --- [SHARED AND MENU]
