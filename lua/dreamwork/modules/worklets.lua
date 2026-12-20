@@ -1322,5 +1322,5 @@ function worklets.status( name )
     return status
 end
 
-dreamwork.load( "modules/worklets/steamaudio.lua" )
-dreamwork.load( "modules/worklets/lightcompiler.lua" )
+-- dreamwork.load( "modules/worklets/steamaudio.lua" )
+-- dreamwork.load( "modules/worklets/lightcompiler.lua" )
