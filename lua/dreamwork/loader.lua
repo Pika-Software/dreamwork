@@ -259,7 +259,7 @@ dreamwork_load( "std/iterators.lua" )
 -- math library
 dreamwork_load( "std/math/init.lua" )
 dreamwork_load( "std/math/bezier.lua" )
-dreamwork_load( "std/math/ik.lua" )
+-- dreamwork_load( "std/math/ik.lua" )
 
 ---@class dreamwork.std.math
 local math = std.math
@@ -375,9 +375,9 @@ dreamwork_load( "std/math/types/angle3.lua" )
 
 dreamwork_load( "std/math/types/aabb2.lua" )
 dreamwork_load( "std/math/types/aabb3.lua" )
-dreamwork_load( "std/math/types/bounding_circle.lua" )
-dreamwork_load( "std/math/types/bounding_sphere.lua" )
-dreamwork_load( "std/math/types/procedural.lua" )
+-- dreamwork_load( "std/math/types/bounding_circle.lua" )
+-- dreamwork_load( "std/math/types/bounding_sphere.lua" )
+-- dreamwork_load( "std/math/types/procedural.lua" )
 
 dreamwork_load( "modules/engine/proxies.lua" )
 
