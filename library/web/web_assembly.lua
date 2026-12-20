@@ -3,25 +3,25 @@
 --- [SHARED AND MENU]
 ---
 --- An error raised by the WebAssembly runtime (compile / link / trap / bad export access)
---- or by a request to a closed or collected `WebAssembly` instance.
+--- or by a request to a closed or collected `web.Assembly` instance.
 ---
----@class WebAssemblyError : Error
----@field __class WebAssemblyErrorClass
+---@class web.AssemblyError : Error
+---@field __class web.AssemblyErrorClass
 ---@field __parent Error
 ---@field message string | nil The error message reported by the browser.
-local __WebAssemblyError = {}
+local WebAssemblyError = {}
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `WebAssemblyError` instances.
+--- The class used to create new `web.AssemblyError` instances.
 ---
----@class WebAssemblyErrorClass : WebAssemblyError, ErrorClass
----@field __base WebAssemblyError
+---@class web.AssemblyErrorClass : web.AssemblyError, ErrorClass
+---@field __base web.AssemblyError
 ---@field __parent ErrorClass
----@overload fun( message: ( string | nil ) ): WebAssemblyError
-WebAssemblyError = {}
+---@overload fun( message: ( string | nil ) ): web.AssemblyError
+web.AssemblyError = {}
 
----@alias WebAssembly.ValueType
+---@alias web.Assembly.ValueType
 ---| "i32"
 ---| "i64" # Arrives in Lua as `BigInteger`; accepts `BigInteger`, integers or decimal strings.
 ---| "f32"
@@ -30,9 +30,9 @@ WebAssemblyError = {}
 ---| "funcref"
 ---| "externref"
 
----@alias WebAssembly.Backend
+---@alias web.Assembly.Backend
 ---| "native" # gm_wasm (gmsv_wasm / gmcl_wasm): WAMR, runs on the server and the client.
----| "browser" # Chromium `WebClient`, client and menu only, features depend on the CEF build (`WebClient.features`).
+---| "browser" # Chromium `web.Client`, client and menu only, features depend on the CEF build (`web.Client.features`).
 
 --- [SHARED AND MENU]
 ---
@@ -41,11 +41,11 @@ WebAssemblyError = {}
 --- `params` / `results` are present for functions when the signature is known,
 --- never for `Module` functions of an Emscripten glue.
 ---
----@class WebAssembly.Export
+---@class web.Assembly.Export
 ---@field name string The export name.
 ---@field kind "function" | "memory" | "global" | "table" The export kind.
----@field params WebAssembly.ValueType[] | nil Function parameter types.
----@field results WebAssembly.ValueType[] | nil Function result types.
+---@field params web.Assembly.ValueType[] | nil Function parameter types.
+---@field results web.Assembly.ValueType[] | nil Function result types.
 ---@field index integer | nil Native backend: the export position used by the driver.
 
 --- Lua side of an import: a Lua function, a numeric constant returned by the imported function,
@@ -55,24 +55,25 @@ WebAssemblyError = {}
 --- for calls running on the worker thread; their first result is returned to the guest.
 --- The browser backend calls them asynchronously and returns `undefined` to the guest.
 ---
----@alias WebAssembly.Import fun( ...: any ): any | string | number
+---@alias web.Assembly.Import fun( ...: any ): any | string | number
 
----@alias WebAssembly.Imports table<string, table<string, WebAssembly.Import>>
+---@alias web.Assembly.Imports table<string, table<string, web.Assembly.Import>>
 
 --- [SHARED AND MENU]
 ---
---- Options of a `WebAssembly` instance.
+--- Options of a `web.Assembly` instance.
 ---
----@class WebAssembly.Options
----@field backend WebAssembly.Backend? Forces a backend, picked automatically by default (native first).
+---@class web.Assembly.Options
+---@field backend web.Assembly.Backend? Forces a backend, picked automatically by default (native first).
 ---@field timeout integer? Native: deadline of synchronous calls in milliseconds, 5000 by default (the server freeze watchdog fires at 10 s).
 ---@field async_timeout integer? Native: deadline of worker-thread calls (`invoke`) in milliseconds, none by default.
----@field aot boolean? Native: accept a precompiled `.aot` module. Only works with a gm_wasm built with `GM_WASM_AOT` (off by default, `WebAssembly.features.native.aot`): AOT code is unverifiable native code and ignores deadlines.
+---@field aot boolean? Native: accept a precompiled `.aot` module. Only works with a gm_wasm built with `GM_WASM_AOT` (off by default, `web.Assembly.features.native.aot`): AOT code is unverifiable native code and ignores deadlines.
 ---@field wasi boolean? Native: serve `wasi_snapshot_preview1` imports with the sandboxed shim (no files, no environment), `true` by default.
 ---@field stack_size integer? Native: Wasm operand stack size in bytes, 256 KiB by default.
 ---@field output ( fun( text: string, fd: integer ) )? Native: receives WASI stdout (1) / stderr (2), logged by default.
+---@field worker boolean? Browser: run in a Web Worker of a page shared by all such instances instead of a page of its own: starts in milliseconds instead of half a second, compiles each module once, `close` terminates a running call. `evaluate` runs in the worker ( no DOM ) and `client` is nil. Native instances ignore it.
 
----@alias WebAssembly.Decoder fun( ...: any ): any
+---@alias web.Assembly.Decoder fun( ...: any ): any
 
 --- [SHARED AND MENU]
 ---
@@ -83,11 +84,11 @@ WebAssemblyError = {}
 --- so they also work outside coroutines. `invoke` and the `*Future` methods run on the worker
 --- thread of the instance without blocking the frame: use them for long jobs.
 --- It supports SIMD (not on Windows), tail calls, bulk memory, reference types, WASI preview 1
---- (sandboxed shim), see `WebAssembly.features`.
+--- (sandboxed shim), see `web.Assembly.features`.
 ---
 --- The browser backend (client and menu) runs every request asynchronously: methods marked
 --- `@async` must run inside a coroutine (`futures.run`). Its features depend on the CEF build
---- (`WebClient.features`): the stock Chromium 86 has no SIMD128, Wasm exceptions or reference
+--- (`web.Client.features`): the stock Chromium 86 has no SIMD128, Wasm exceptions or reference
 --- types, so portable modules are built for the MVP feature set (+ sign-ext, non-trapping
 --- float-to-int, bulk memory, mutable globals); GModPatchTool builds are newer. Awesomium has no
 --- WebAssembly at all.
@@ -99,34 +100,34 @@ WebAssemblyError = {}
 --- passing the glue source instead of `imports` (browser backend); `exports` then also lists the `Module`
 --- functions, and `evaluate` reaches anything else, e.g. Embind classes.
 ---
----@class WebAssembly : Object
----@field __class WebAssemblyClass
+---@class web.Assembly : Object
+---@field __class web.AssemblyClass
 ---@field exports table<string, async fun( ...: any ): ...: any> Callable proxy: `wasm.exports.add( 2, 3 )` behaves like `wasm:call( "add", 2, 3 )`.
----@field client ( WebClient | nil ) The hosting `WebClient`, nil for native and closed instances.
----@field backend ( WebAssembly.Backend | nil ) The backend hosting the module, nil once closed.
-local __WebAssembly = {}
+---@field client ( web.Client | nil ) The hosting `web.Client`, nil for native, worker ( `options.worker` ) and closed instances.
+---@field backend ( web.Assembly.Backend | nil ) The backend hosting the module, nil once closed.
+local WebAssembly = {}
 
 ---@param key string
 ---@return any
 ---@protected
-function __WebAssembly:__index(key) end
+function WebAssembly:__index(key) end
 
 ---@return string
 ---@protected
-function __WebAssembly:__represent() end
+function WebAssembly:__represent() end
 
 ---@param binary string The raw `.wasm` module bytes, `""` for a `-sSINGLE_FILE` Emscripten glue.
----@param imports ( WebAssembly.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
----@param options WebAssembly.Options?
+---@param imports ( web.Assembly.Imports | string )? Import object, `{ env = { log = function( x ) end, now = "() => Date.now()" } }`, or the source of the Emscripten JS glue that builds them.
+---@param options web.Assembly.Options?
 ---@protected
-function __WebAssembly:__init(binary, imports, options) end
+function WebAssembly:__init(binary, imports, options) end
 
 ---@protected
-function __WebAssembly.__gc(self) end
+function WebAssembly.__gc(self) end
 
 ---@return boolean is_valid
 ---@protected
-function __WebAssembly:__isvalid() end
+function WebAssembly:__isvalid() end
 
 --- [SHARED AND MENU]
 ---
@@ -134,41 +135,41 @@ function __WebAssembly:__isvalid() end
 ---
 ---@return boolean is_ready
 ---@nodiscard
-function __WebAssembly:isReady() end
+function WebAssembly:isReady() end
 
 --- [SHARED AND MENU]
 ---
---- Returns the `Future` resolved once the module is instantiated, failed with a `WebAssemblyError`
+--- Returns the `Future` resolved once the module is instantiated, failed with a `web.AssemblyError`
 --- on compile / link errors.
 ---
 ---@return Future<boolean> future
 ---@nodiscard
-function __WebAssembly:getLoadFuture() end
+function WebAssembly:getLoadFuture() end
 
 --- [SHARED AND MENU]
 ---
---- Waits until the module is instantiated; throws a `WebAssemblyError` if compiling or linking failed.
+--- Waits until the module is instantiated; throws a `web.AssemblyError` if compiling or linking failed.
 ---
----@return WebAssembly self
+---@return web.Assembly self
 ---@async
-function __WebAssembly:await() end
+function WebAssembly:await() end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the module exports, `nil` until ready. Do not modify the returned tables.
 ---
----@return WebAssembly.Export[] | nil exports
+---@return web.Assembly.Export[] | nil exports
 ---@nodiscard
-function __WebAssembly:getExports() end
+function WebAssembly:getExports() end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the description of the export `name`, `nil` if missing or not ready yet.
 ---
 ---@param name string
----@return WebAssembly.Export | nil export
+---@return web.Assembly.Export | nil export
 ---@nodiscard
-function __WebAssembly:getExport(name) end
+function WebAssembly:getExport(name) end
 
 --- [SHARED AND MENU]
 ---
@@ -181,7 +182,7 @@ function __WebAssembly:getExport(name) end
 ---@param name string The export name.
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return Future<any> future
-function __WebAssembly:invoke(name, ...) end
+function WebAssembly:invoke(name, ...) end
 
 --- [SHARED AND MENU]
 ---
@@ -200,7 +201,7 @@ function __WebAssembly:invoke(name, ...) end
 ---@param ... any Arguments: numbers, `BigInteger`s (`i64`), strings or booleans.
 ---@return any ... The results, multi-value returns are unpacked.
 ---@async
-function __WebAssembly:call(name, ...) end
+function WebAssembly:call(name, ...) end
 
 --- [SHARED AND MENU]
 ---
@@ -208,12 +209,13 @@ function __WebAssembly:call(name, ...) end
 --- Browser backend only.
 ---
 --- `code` is an expression or, if it is not one, a function body (`return` the result);
---- `Module` (Emscripten glue only) and `exports` (the raw instance exports) are in scope,
+--- `Module` (Emscripten glue only), `exports` (the raw instance exports) and `compiled`
+--- (the `WebAssembly.Module`, e.g. to instantiate it again in a Web Worker) are in scope,
 --- promises are awaited.
 ---
 ---@param code string The JavaScript code.
 ---@return Future<any> future
-function __WebAssembly:evaluateFuture(code) end
+function WebAssembly:evaluateFuture(code) end
 
 --- [SHARED AND MENU]
 ---
@@ -227,10 +229,10 @@ function __WebAssembly:evaluateFuture(code) end
 --- end )
 --- ```
 ---
----@param code string The JavaScript code: an expression, or a function body that `return`s; `Module` and `exports` are in scope.
+---@param code string The JavaScript code: an expression, or a function body that `return`s; `Module`, `exports` and `compiled` are in scope.
 ---@return any result
 ---@async
-function __WebAssembly:evaluate(code) end
+function WebAssembly:evaluate(code) end
 
 --- [SHARED AND MENU]
 ---
@@ -241,7 +243,7 @@ function __WebAssembly:evaluate(code) end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return Future<string> future
 ---@nodiscard
-function __WebAssembly:readFuture(offset, length, memory) end
+function WebAssembly:readFuture(offset, length, memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -253,7 +255,7 @@ function __WebAssembly:readFuture(offset, length, memory) end
 ---@return string data
 ---@nodiscard
 ---@async
-function __WebAssembly:read(offset, length, memory) end
+function WebAssembly:read(offset, length, memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -263,7 +265,7 @@ function __WebAssembly:read(offset, length, memory) end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return Future<nil> future
-function __WebAssembly:writeFuture(offset, data, memory) end
+function WebAssembly:writeFuture(offset, data, memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -273,7 +275,7 @@ function __WebAssembly:writeFuture(offset, data, memory) end
 ---@param data string The bytes to write.
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@async
-function __WebAssembly:write(offset, data, memory) end
+function WebAssembly:write(offset, data, memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -283,7 +285,7 @@ function __WebAssembly:write(offset, data, memory) end
 ---@return integer size
 ---@nodiscard
 ---@async
-function __WebAssembly:getMemorySize(memory) end
+function WebAssembly:getMemorySize(memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -293,7 +295,7 @@ function __WebAssembly:getMemorySize(memory) end
 ---@param memory string? The memory export name, defaults to the first exported memory.
 ---@return integer previous_pages
 ---@async
-function __WebAssembly:growMemory(pages, memory) end
+function WebAssembly:growMemory(pages, memory) end
 
 --- [SHARED AND MENU]
 ---
@@ -303,7 +305,7 @@ function __WebAssembly:growMemory(pages, memory) end
 ---@return number | BigInteger value
 ---@nodiscard
 ---@async
-function __WebAssembly:getGlobal(name) end
+function WebAssembly:getGlobal(name) end
 
 --- [SHARED AND MENU]
 ---
@@ -312,20 +314,20 @@ function __WebAssembly:getGlobal(name) end
 ---@param name string The global export name.
 ---@param value number | string | BigInteger The new value, strings are decimal `i64` values.
 ---@async
-function __WebAssembly:setGlobal(name, value) end
+function WebAssembly:setGlobal(name, value) end
 
 --- [SHARED AND MENU]
 ---
---- Destroys the instance: a running native call is terminated, pending requests fail with a `WebAssemblyError`.
+--- Destroys the instance: a running native call is terminated, pending requests fail with a `web.AssemblyError`.
 ---
-function __WebAssembly:close() end
+function WebAssembly:close() end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `WebAssembly` instances.
+--- The class used to create new `web.Assembly` instances.
 ---
 --- ```lua
---- local wasm = WebAssembly( file.read( "add.wasm" ), {
+--- local wasm = web.Assembly( file.read( "add.wasm" ), {
 ---     env = {
 ---         log = function( value ) print( "wasm says", value ) end
 ---     }
@@ -338,15 +340,15 @@ function __WebAssembly:close() end
 --- end )
 --- ```
 ---
----@class WebAssemblyClass : WebAssembly, Class
----@field __base WebAssembly
----@field features WebAssembly.Features The features of the native and browser backends.
----@overload fun( binary: string, imports: ( WebAssembly.Imports | string )?, options: WebAssembly.Options? ): WebAssembly
-WebAssembly = {}
+---@class web.AssemblyClass : web.Assembly, Class
+---@field __base web.Assembly
+---@field features web.Assembly.Features The features of the native and browser backends.
+---@overload fun( binary: string, imports: ( web.Assembly.Imports | string )?, options: web.Assembly.Options? ): web.Assembly
+web.Assembly = {}
 
 --- Features of the native backend: the gm_wasm build.
 ---
----@class WebAssembly.NativeFeatures
+---@class web.Assembly.NativeFeatures
 ---@field mode string The WAMR running mode, `"fast-interp"`.
 ---@field aot boolean `true` if precompiled `.aot` modules are accepted (`GM_WASM_AOT` builds only).
 ---@field simd boolean Fixed-width SIMD128.
@@ -357,6 +359,6 @@ WebAssembly = {}
 
 --- Features of both backends, `nil` where the backend is unavailable.
 ---
----@class WebAssembly.Features
----@field native WebAssembly.NativeFeatures | nil The gm_wasm features, `nil` without gm_wasm.
----@field browser WebClient.WebAssemblyFeatures | nil The WebAssembly features of the browser (`WebClient.features.webassembly`), `nil` on the server, without WebAssembly (Awesomium) and until the first rendered frames probed them.
+---@class web.Assembly.Features
+---@field native web.Assembly.NativeFeatures | nil The gm_wasm features, `nil` without gm_wasm.
+---@field browser web.Client.WebAssemblyFeatures | nil The WebAssembly features of the browser (`web.Client.features.webassembly`), `nil` on the server, without WebAssembly (Awesomium) and until the first rendered frames probed them.

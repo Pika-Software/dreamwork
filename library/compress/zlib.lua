@@ -12,18 +12,18 @@
 --- print( zlib.decompress( packed ) ) -- hello
 --- ```
 ---
----@class zlib
-zlib = {}
+---@class compress.zlib
+compress.zlib = {}
 
 --- [SHARED AND MENU]
 ---
 --- Compresses a string into a zlib stream.
 ---
 ---@param raw_data string The string to compress.
----@param options deflate.Options? The compression options.
+---@param options compress.deflate.Options? The compression options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
-function zlib.compress(raw_data, options) end
+function compress.zlib.compress(raw_data, options) end
 
 --- [SHARED AND MENU]
 ---
@@ -37,25 +37,25 @@ function zlib.compress(raw_data, options) end
 ---@return string decompressed_data The decompressed string.
 ---@return integer end_position The position of the first byte after the stream.
 ---@nodiscard
-function zlib.decompress(compressed_data, dictionary) end
+function compress.zlib.decompress(compressed_data, dictionary) end
 
 --- [SHARED AND MENU]
 ---
 --- The zlib stream compressor object.
 ---
 --- ```lua
---- local compressor = zlib.Compressor()
+--- local compressor = compress.zlib.Compressor()
 --- local packed = compressor:update( "hello" ):flush()
---- print( zlib.decompress( packed ) ) -- hello
+--- print( compress.zlib.decompress( packed ) ) -- hello
 --- ```
 ---
----@class zlib.Compressor : deflate.Compressor
----@field __class zlib.CompressorClass
+---@class compress.zlib.Compressor : compress.deflate.Compressor
+---@field __class compress.zlib.CompressorClass
 ---@field protected header string
----@field protected checksum Adler32 The checksum of the input.
+---@field protected checksum checksum.Adler32 The checksum of the input.
 local Compressor = {}
 
----@param options deflate.Options? The compression options.
+---@param options compress.deflate.Options? The compression options.
 ---@protected
 function Compressor:__init(options) end
 
@@ -63,7 +63,7 @@ function Compressor:__init(options) end
 ---
 --- Drops all input and output, the next update starts a new stream with the same options.
 ---
----@return zlib.Compressor self
+---@return compress.zlib.Compressor self
 function Compressor:reset() end
 
 --- [SHARED AND MENU]
@@ -74,7 +74,7 @@ function Compressor:reset() end
 --- the output is the same as `zlib.compress` of all input.
 ---
 ---@param raw_data string The string to add.
----@return zlib.Compressor self
+---@return compress.zlib.Compressor self
 function Compressor:update(raw_data) end
 
 --- [SHARED AND MENU]
@@ -95,31 +95,31 @@ function Compressor:flush() end
 --- the same as `zlib.compress` of all of them together.
 ---
 --- ```lua
---- local compressor = zlib.Compressor( { level = 9 } )
+--- local compressor = compress.zlib.Compressor( { level = 9 } )
 --- compressor:update( "hello, " ):update( "world" )
 --- local compressed_data = compressor:flush()
 --- ```
 ---
----@class zlib.CompressorClass : zlib.Compressor, deflate.CompressorClass
----@field __base zlib.Compressor
----@overload fun( options: deflate.Options? ): zlib.Compressor
+---@class compress.zlib.CompressorClass : compress.zlib.Compressor, compress.deflate.CompressorClass
+---@field __base compress.zlib.Compressor
+---@overload fun( options: compress.deflate.Options? ): compress.zlib.Compressor
 local CompressorClass = {}
 
-zlib.Compressor = CompressorClass
+compress.zlib.Compressor = CompressorClass
 
 --- [SHARED AND MENU]
 ---
 --- The zlib stream decompressor object.
 ---
 --- ```lua
---- local packed = zlib.compress( "hello" )
---- local decompressor = zlib.Decompressor()
+--- local packed = compress.zlib.compress( "hello" )
+--- local decompressor = compress.zlib.Decompressor()
 --- local text = decompressor:update( packed ):flush()
 --- print( text ) -- hello
 --- ```
 ---
----@class zlib.Decompressor : deflate.Decompressor
----@field __class zlib.DecompressorClass
+---@class compress.zlib.Decompressor : compress.deflate.Decompressor
+---@field __class compress.zlib.DecompressorClass
 ---@field protected dictionary_checksum integer | nil The Adler-32 checksum of the preset dictionary.
 ---@field protected header_data string | nil The input collected until the header is complete, `nil` after the header.
 local Decompressor = {}
@@ -132,7 +132,7 @@ function Decompressor:__init(dictionary) end
 ---
 --- Drops all input and output, the next update starts a new stream with the same dictionary.
 ---
----@return zlib.Decompressor self
+---@return compress.zlib.Decompressor self
 function Decompressor:reset() end
 
 --- [SHARED AND MENU]
@@ -142,7 +142,7 @@ function Decompressor:reset() end
 --- Throws an error on malformed data and resets the decompressor; call via `pcall()` when processing untrusted input.
 ---
 ---@param compressed_data string The next part of the zlib stream.
----@return zlib.Decompressor self
+---@return compress.zlib.Decompressor self
 function Decompressor:update(compressed_data) end
 
 --- [SHARED AND MENU]
@@ -166,14 +166,14 @@ function Decompressor:flush() end
 --- Decompresses a zlib stream added by `update` parts, the same as `zlib.decompress` of all of them together.
 ---
 --- ```lua
---- local decompressor = zlib.Decompressor()
+--- local decompressor = compress.zlib.Decompressor()
 --- decompressor:update( part1 ):update( part2 )
 --- local decompressed_data = decompressor:flush()
 --- ```
 ---
----@class zlib.DecompressorClass : zlib.Decompressor, deflate.DecompressorClass
----@field __base zlib.Decompressor
----@overload fun( dictionary: string? ): zlib.Decompressor
+---@class compress.zlib.DecompressorClass : compress.zlib.Decompressor, compress.deflate.DecompressorClass
+---@field __base compress.zlib.Decompressor
+---@overload fun( dictionary: string? ): compress.zlib.Decompressor
 local DecompressorClass = {}
 
-zlib.Decompressor = DecompressorClass
+compress.zlib.Decompressor = DecompressorClass

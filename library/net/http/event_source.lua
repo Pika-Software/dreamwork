@@ -16,7 +16,7 @@
 ---@field timeout integer | nil The pending reconnect timer.
 ---@field retry number Seconds before a reconnect.
 ---@field last_event_id string The id of the last dispatched event, sent back as `Last-Event-ID` on reconnects.
----@field error HTTPError | nil The fatal failure, thrown by `:read` once the received events are read.
+---@field error http.Error | nil The fatal failure, thrown by `:read` once the received events are read.
 ---@field queue Queue<string[]> Received events not read yet, as `{ type, data, id }`.
 ---@field waiter thread | nil The coroutine suspended in `:read`.
 ---@field pending string Received bytes of the current, not finished line.
@@ -46,7 +46,7 @@
 --- streaming HTTP APIs that answer a `POST` with events work too. The server must allow cross-origin requests
 --- ( `Access-Control-Allow-Origin` ), and `Access-Control-Allow-Headers: Last-Event-ID` to resume after reconnects.
 ---
---- A response other than `200` with `text/event-stream` closes the source with an `HTTPError` ( the body is its message ),
+--- A response other than `200` with `text/event-stream` closes the source with an `http.Error` ( the body is its message ),
 --- `204` closes it without an error. A source stays alive while it is connecting, open or waiting for a reconnect,
 --- even without references to it, call `close` to release it.
 ---
@@ -90,7 +90,7 @@ function EventSource:close() end
 ---
 --- Returns the next received event, waiting for it if needed.
 ---
---- Throws the `HTTPError` that closed the source ( unexpected status or content type, a lost connection
+--- Throws the `http.Error` that closed the source ( unexpected status or content type, a lost connection
 --- without reconnecting ) after the events received before it were read, then again on every call.
 ---
 ---@return string | nil event_type The `event:` field, `"message"` if the event has none; `nil` once the source is closed.
@@ -107,7 +107,7 @@ function EventSource:read() end
 
 ---@alias http.EventSource.OpenHandler fun( source: http.EventSource, status: integer, headers: table<string, string> )
 ---@alias http.EventSource.MessageHandler fun( source: http.EventSource, data: string, event_type: string, id: string )
----@alias http.EventSource.ErrorHandler fun( source: http.EventSource, err: HTTPError )
+---@alias http.EventSource.ErrorHandler fun( source: http.EventSource, err: http.Error )
 ---@alias http.EventSource.CloseHandler fun( source: http.EventSource )
 
 --- [CLIENT AND MENU]
@@ -161,7 +161,7 @@ function EventSource:clear(event) end
 --- Waits until the given event fires, then resumes with that event's arguments.
 ---
 --- `"close"` returns immediately on a closed source. Awaiting any other event throws the source's
---- `HTTPError` if it closes first, or a plain error when it was closed without one.
+--- `http.Error` if it closes first, or a plain error when it was closed without one.
 ---
 ---@param event http.EventSource.Event
 ---@return any ...
@@ -169,7 +169,7 @@ function EventSource:clear(event) end
 ---
 ---@overload fun( self: http.EventSource, event: "open" ): http.EventSource, integer, table<string, string>
 ---@overload fun( self: http.EventSource, event: "message" ): http.EventSource, string, string, string
----@overload fun( self: http.EventSource, event: "error" ): http.EventSource, HTTPError
+---@overload fun( self: http.EventSource, event: "error" ): http.EventSource, http.Error
 ---@overload fun( self: http.EventSource, event: "close" ): http.EventSource
 function EventSource:await(event) end
 

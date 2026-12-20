@@ -1,5 +1,20 @@
 ---@meta _
 
+---@class dreamwork.engine
+local dreamwork_engine = {}
+
+---@class garrysmod.player
+local glua_player = {}
+
+--- [SHARED]
+---
+--- Engine helpers for `Client`: map between clients and their player entities.
+---
+---@class dreamwork.engine.client
+local engine_client = {}
+
+dreamwork_engine.client = engine_client
+
 --- [SHARED]
 ---
 --- A client of the server, a player that is connecting or connected.
@@ -175,6 +190,26 @@ function __Client:runConsoleCommand(command, ...) end
 
 --- [SHARED]
 ---
+--- Returns the client of the player entity.
+---
+---@param pl garrysmod.Player The player entity.
+---@return Client | nil client The client, or `nil` if the entity has no connected client.
+---@nodiscard
+function engine_client.fromEntity(pl) end
+
+--- [SHARED]
+---
+--- Returns the player entity of the client.
+---
+--- > **NOTE**: `nil` until the entity is created on this side, after the entity is removed and after the client disconnects.
+---
+---@param client Client
+---@return garrysmod.Player | nil pl The player entity, or `nil` if there is none.
+---@nodiscard
+function engine_client.toEntity(client) end
+
+--- [SHARED]
+---
 --- Reconnects the client to the server.
 ---
 --- Calls the `dreamwork.game.reconnect` engine hook, a handler can refuse the request.
@@ -187,6 +222,12 @@ function __Client:runConsoleCommand(command, ...) end
 ---@return boolean success `true` if the reconnect was sent, `false` if the client cannot reconnect or a handler refused it.
 function __Client:reconnect() end
 
+---@class holylib.gameserver
+local glua_gameserver = {}
+
+---@class garrysmod.game
+local glua_game = {}
+
 --- [SHARED]
 ---
 --- Disconnects the client from the server.
@@ -195,3 +236,6 @@ function __Client:reconnect() end
 ---@param silent boolean? If `true`, silently closes the net channel and sends no disconnect to the client. Defaults to `false`, ignored without HolyLib.
 ---@return boolean success `true` if the client was successfully disconnected.
 function __Client:disconnect(reason, silent) end
+
+---@class holylib.gameserver
+local glua_gameserver = {}

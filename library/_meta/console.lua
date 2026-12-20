@@ -20,7 +20,7 @@
 --- - `args`: the parsed arguments.
 --- - `argument_string`: the raw argument string typed after the command name (surrounding quotes are stripped).
 ---
----@alias console.Command.Callback fun( command: console.Command, client: Client | nil, args: string[], argument_string: string )
+---@alias console.Command.Callback fun( command: console.Command, client: ( Client | nil ), args: string[], argument_string: string )
 
 ---
 --- Simple autocomplete callback.
@@ -38,7 +38,7 @@
 --- - `args`: the parsed arguments.
 --- - `client`: the local client who is typing the completion, `nil` on a dedicated server and when no local client is known (the menu).
 ---
----@alias console.Command.SimpleAutoComplete fun( command: console.Command, argument_string: string, args: string[], client: Client | nil ): string[] | nil
+---@alias console.Command.SimpleAutoComplete fun( command: console.Command, argument_string: string, args: string[], client: ( Client | nil ) ): string[] | nil
 
 ---
 --- Full autocomplete callback.
@@ -55,7 +55,7 @@
 --- - `args`: the parsed arguments.
 --- - `client`: the local client who is typing the completion, `nil` on a dedicated server and when no local client is known (the menu).
 ---
----@alias console.Command.FullAutoComplete fun( command: console.Command, argument_string: string, args: string[], client: Client | nil ): boolean, string[] | nil
+---@alias console.Command.FullAutoComplete fun( command: console.Command, argument_string: string, args: string[], client: ( Client | nil ) ): boolean, string[] | nil
 
 ---
 --- Autocomplete callback of a console command, either simple or full.

@@ -47,7 +47,7 @@
 --- [SHARED AND MENU]
 ---
 --- A WebSocket client. Backends are tried in order: `gwsockets`, `tungstenite`, then a
---- `WebClient` / browser fallback on client and menu.
+--- `web.Client` / browser fallback on client and menu.
 ---
 --- A socket stays alive while it is connecting, open or waiting for a reconnect,
 --- even without references to it, call `close` to release it.

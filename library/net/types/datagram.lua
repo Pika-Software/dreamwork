@@ -4,9 +4,9 @@
 ---
 --- Small data sent over the unreliable channel, for state and events that are sent very often.
 ---
----@class Datagram : Object
----@field __class DatagramClass
-local __Datagram = {}
+---@class net.Datagram : Object
+---@field __class net.DatagramClass
+local Datagram = {}
 
 --- [SHARED]
 ---
@@ -14,13 +14,13 @@ local __Datagram = {}
 ---
 --- `Datagram:send` only buffers a record, the records of all datagrams are sent together
 --- once per tick. Messages can be lost or arrive late, nothing is sent again:
---- use it for data that is replaced by the next update, and `Replica` or `Network`
+--- use it for data that is replaced by the next update, and `net.Replica` or `net.Message`
 --- for data that has to arrive.
 ---
 --- ```lua
---- local positions = Datagram( "positions", "my_pkg.Position" )
+--- local positions = net.Datagram( "positions", "my_pkg.Position" )
 ---
---- if LUA_SERVER then
+--- if lua.server then
 ---     -- every tick, the key is the player, a newer value replaces the unsent one
 ---     positions:send( { x = x, y = y }, user_id )
 --- else
@@ -40,33 +40,33 @@ local __Datagram = {}
 --- Clients that are still loading receive nothing. The server ignores the records of the clients,
 --- unless the datagram is created with `can_receive`.
 ---
----@class DatagramClass : Datagram, Class
----@field __base Datagram
----@overload fun( name: string, type_name: string, can_receive: boolean? ): Datagram
-Datagram = {}
+---@class net.DatagramClass : net.Datagram, Class
+---@field __base net.Datagram
+---@overload fun( name: string, type_name: string, can_receive: boolean? ): net.Datagram
+net.Datagram = {}
 
 --- Called for every received record.
 ---
 --- `key` is `nil` for the records without a key, `sender` is the client on the server and `nil` on the client.
 ---
----@alias Datagram.ReceiveFn fun( data: table, key: integer | nil, sender: Client | nil )
+---@alias net.Datagram.ReceiveFn fun( data: table, key: integer | nil, sender: Client | nil )
 
----@class Datagram.Record
----@field datagram Datagram
+---@class net.Datagram.Record
+---@field datagram net.Datagram
 ---@field key integer | nil
 ---@field data string The encoded message.
 
 --- The unsent records of one datagram.
 ---
----@class Datagram.List
+---@class net.Datagram.List
 ---@field keys table<integer, integer> The indices of the keyed records.
----@field [integer] Datagram.Record
+---@field [integer] net.Datagram.Record
 
----@alias Datagram.Buffer table<Datagram, Datagram.List>
+---@alias net.Datagram.Buffer table<net.Datagram, net.Datagram.List>
 
 --- The last received sequences of the keys of one datagram and sender.
 ---
----@class Datagram.Sequences
+---@class net.Datagram.Sequences
 ---@field values table<integer, integer>
 ---@field times table<integer, number>
 
@@ -79,7 +79,7 @@ Datagram = {}
 ---@param data table The message of the datagram type.
 ---@param key integer? The key of the state the record replaces, `[0, 65535]`, `nil` for events.
 ---@param target ( Client | Client[] )? The receivers, everyone by default, ignored on the client.
-function __Datagram:send(data, key, target) end
+function Datagram:send(data, key, target) end
 
 --- [SHARED]
 ---
@@ -87,30 +87,30 @@ function __Datagram:send(data, key, target) end
 ---
 --- If the handler is already attached, it will not be attached twice.
 ---
----@param handler Datagram.ReceiveFn | Hook | Event The callback or callable object.
-function __Datagram:attach(handler) end
+---@param handler net.Datagram.ReceiveFn | Hook | Event The callback or callable object.
+function Datagram:attach(handler) end
 
 --- [SHARED]
 ---
 --- Attaches a handler that automatically detaches
 --- itself right before being invoked, so it only ever runs once.
 ---
----@param handler Datagram.ReceiveFn | Hook | Event The callback or callable object.
-function __Datagram:once(handler) end
+---@param handler net.Datagram.ReceiveFn | Hook | Event The callback or callable object.
+function Datagram:once(handler) end
 
 --- [SHARED]
 ---
 --- Detaches a previously attached receive handler.
 ---
----@param handler Datagram.ReceiveFn | Hook | Event The exact handler reference.
+---@param handler net.Datagram.ReceiveFn | Hook | Event The exact handler reference.
 ---@return boolean removed `true` if the handler was attached.
-function __Datagram:detach(handler) end
+function Datagram:detach(handler) end
 
 --- [SHARED]
 ---
 --- Removes every receive handler.
 ---
-function __Datagram:clear() end
+function Datagram:clear() end
 
 --- [SHARED]
 ---
@@ -118,47 +118,47 @@ function __Datagram:clear() end
 ---
 ---@return string name The name.
 ---@nodiscard
-function __Datagram:getName() end
+function Datagram:getName() end
 
 --- [SHARED]
 ---
 --- Returns the message type of the datagram.
 ---
----@return protobuf.Type message_type The message type.
+---@return codec.protobuf.Type message_type The message type.
 ---@nodiscard
-function __Datagram:getType() end
+function Datagram:getType() end
 
 ---@param name string The name of the datagram.
----@return Datagram | nil object The existing datagram with this name.
+---@return net.Datagram | nil object The existing datagram with this name.
 ---@protected
-function Datagram:__new(name) end
+function net.Datagram:__new(name) end
 
 ---@return string
 ---@protected
-function __Datagram:__represent() end
+function Datagram:__represent() end
 
 ---@param name string The name of the datagram, must be the same on the server and the client.
 ---@param type_name string The full name of the message type, e.g. `my_pkg.Position`, must be the same on the server and the client.
 ---@param can_receive boolean? `true` if the server accepts records from the clients, `false` by default, ignored on the client.
 ---@protected
-function __Datagram:__init(name, type_name, can_receive) end
+function Datagram:__init(name, type_name, can_receive) end
 
 --- How much one receiver can be sent.
 ---
----@class Datagram.Pace
+---@class net.Datagram.Pace
 ---@field credit number The bytes that can be sent, negative after a record larger than it.
 ---@field time number The uptime of the last refill.
 ---@field rotation integer Where the next message that can't hold everything starts.
 
 --- The players that get the same message.
 ---
----@class Datagram.Group
+---@class net.Datagram.Group
 ---@field budget integer
 ---@field rotation integer
 ---@field players garrysmod.Player[]
----@field paces Datagram.Pace[]
+---@field paces net.Datagram.Pace[]
 
----@class Datagram.Bucket
+---@class net.Datagram.Bucket
 ---@field messages number
 ---@field records number
 ---@field time number

@@ -9,17 +9,17 @@
 --- print( unicode.escape( "A", "es6" ) ) -- \u{41}
 --- print( unicode.isValid( 0x41 ) ) -- true
 --- ```
----@class unicode
+---@class codec.unicode
 ---@field MAX integer The largest valid unicode code point, `U+10FFFF`.
 ---@field REPLACEMENT integer The replacement character code point, `U+FFFD`.
 ---@field BOM integer The byte order mark code point, `U+FEFF`.
-unicode = {}
+codec.unicode = {}
 
-unicode.MAX = 0x10FFFF
+codec.unicode.MAX = 0x10FFFF
 
-unicode.REPLACEMENT = 0xFFFD
+codec.unicode.REPLACEMENT = 0xFFFD
 
-unicode.BOM = 0xFEFF
+codec.unicode.BOM = 0xFEFF
 
 --- [SHARED AND MENU]
 ---
@@ -30,7 +30,7 @@ unicode.BOM = 0xFEFF
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_valid `true` if the code point is a unicode scalar value, `false` otherwise.
 ---@nodiscard
-function unicode.isValid(utf8_codepoint) end
+function codec.unicode.isValid(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -39,7 +39,7 @@ function unicode.isValid(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_surrogate `true` if the code point is a surrogate, `false` otherwise.
 ---@nodiscard
-function unicode.isSurrogate(utf8_codepoint) end
+function codec.unicode.isSurrogate(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -48,7 +48,7 @@ function unicode.isSurrogate(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_high_surrogate `true` if the code point is a high surrogate, `false` otherwise.
 ---@nodiscard
-function unicode.isHighSurrogate(utf8_codepoint) end
+function codec.unicode.isHighSurrogate(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -57,7 +57,7 @@ function unicode.isHighSurrogate(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_low_surrogate `true` if the code point is a low surrogate, `false` otherwise.
 ---@nodiscard
-function unicode.isLowSurrogate(utf8_codepoint) end
+function codec.unicode.isLowSurrogate(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -66,7 +66,7 @@ function unicode.isLowSurrogate(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_noncharacter `true` if the code point is a noncharacter, `false` otherwise.
 ---@nodiscard
-function unicode.isNoncharacter(utf8_codepoint) end
+function codec.unicode.isNoncharacter(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -75,7 +75,7 @@ function unicode.isNoncharacter(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point to check.
 ---@return boolean is_private_use `true` if the code point is a private use code point, `false` otherwise.
 ---@nodiscard
-function unicode.isPrivateUse(utf8_codepoint) end
+function codec.unicode.isPrivateUse(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -84,7 +84,7 @@ function unicode.isPrivateUse(utf8_codepoint) end
 ---@param utf8_codepoint integer The code point.
 ---@return integer plane The plane number.
 ---@nodiscard
-function unicode.plane(utf8_codepoint) end
+function codec.unicode.plane(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -94,7 +94,7 @@ function unicode.plane(utf8_codepoint) end
 ---@return integer high_surrogate The high (leading) surrogate.
 ---@return integer low_surrogate The low (trailing) surrogate.
 ---@nodiscard
-function unicode.toSurrogates(utf8_codepoint) end
+function codec.unicode.toSurrogates(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -104,7 +104,7 @@ function unicode.toSurrogates(utf8_codepoint) end
 ---@param low_surrogate integer The low (trailing) surrogate, `U+DC00` - `U+DFFF`.
 ---@return integer utf8_codepoint The code point in range `U+10000` - `U+10FFFF`.
 ---@nodiscard
-function unicode.fromSurrogates(high_surrogate, low_surrogate) end
+function codec.unicode.fromSurrogates(high_surrogate, low_surrogate) end
 
 --- [SHARED AND MENU]
 ---
@@ -113,7 +113,7 @@ function unicode.fromSurrogates(high_surrogate, low_surrogate) end
 ---@param utf8_codepoint integer The unicode code point to represent.
 ---@return string utf8_tag The string representation of the code point, in the format `U+XXXX` - `U+XXXXXX`.
 ---@nodiscard
-function unicode.tag(utf8_codepoint) end
+function codec.unicode.tag(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -122,9 +122,9 @@ function unicode.tag(utf8_codepoint) end
 ---@param utf8_tag string The string representation of a unicode code point, in the format `U+XXXX` - `U+XXXXXX`.
 ---@return integer | nil utf8_codepoint The unicode code point represented by the string, or `nil` if the string is not a valid tag.
 ---@nodiscard
-function unicode.untag(utf8_tag) end
+function codec.unicode.untag(utf8_tag) end
 
----@alias unicode.EscapeStyle
+---@alias codec.unicode.EscapeStyle
 ---| "json" # `\uXXXX`, supplementary code points are written as surrogate pairs `\uXXXX\uXXXX` (JSON, JavaScript, Java, C#).
 ---| "es6" # `\u{X}` for every code point (JavaScript ES6+, Lua 5.3+, Rust, Swift).
 ---| "python" # `\uXXXX`, supplementary code points are written as `\UXXXXXXXX` (Python, C, C++).
@@ -135,14 +135,14 @@ function unicode.untag(utf8_tag) end
 --- suitable for serialization, logging, or safe ASCII output.
 ---
 ---@param utf8_str string The input string containing unicode characters.
----@param style unicode.EscapeStyle? The escape sequence style, `"json"` by default.
+---@param style codec.unicode.EscapeStyle? The escape sequence style, `"json"` by default.
 ---@param keep_ascii boolean? If `true`, printable ASCII characters (except `\`) are left as is.
 ---@param start_position integer? The position to start from in bytes.
 ---@param end_position integer? The position to end at in bytes.
 ---@param lax boolean? Whether to lax the UTF-8 validity check, invalid sequences are escaped as `U+FFFD`.
 ---@return string escaped_str A string where each character is replaced with its unicode escape sequence.
 ---@nodiscard
-function unicode.escape(utf8_str, style, keep_ascii, start_position, end_position, lax) end
+function codec.unicode.escape(utf8_str, style, keep_ascii, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -157,7 +157,7 @@ function unicode.escape(utf8_str, style, keep_ascii, start_position, end_positio
 ---@param lax boolean? If `true`, lone surrogates and code points above `U+10FFFF` are replaced with `U+FFFD` instead of raising an error.
 ---@return string utf8_str A string with the escape sequences converted to real unicode characters.
 ---@nodiscard
-function unicode.unescape(escaped_str, lax) end
+function codec.unicode.unescape(escaped_str, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -176,7 +176,7 @@ function unicode.unescape(escaped_str, lax) end
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string lowercase_utf8_str The string with the given range converted to lowercase; identical to the input if nothing in range needed conversion.
 ---@nodiscard
-function unicode.lower(utf8_string, start_position, end_position, lax) end
+function codec.unicode.lower(utf8_string, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -195,7 +195,7 @@ function unicode.lower(utf8_string, start_position, end_position, lax) end
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string uppercase_utf8_str The string with the given range converted to uppercase; identical to the input if nothing in range needed conversion.
 ---@nodiscard
-function unicode.upper(utf8_string, start_position, end_position, lax) end
+function codec.unicode.upper(utf8_string, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -212,7 +212,7 @@ function unicode.upper(utf8_string, start_position, end_position, lax) end
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string capitalized_utf8_str The capitalized UTF-8 string.
 ---@nodiscard
-function unicode.capitalize(utf8_string, start_position, end_position, lax) end
+function codec.unicode.capitalize(utf8_string, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -230,7 +230,7 @@ function unicode.capitalize(utf8_string, start_position, end_position, lax) end
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string title_utf8_str The title-cased UTF-8 string.
 ---@nodiscard
-function unicode.title(utf8_string, start_position, end_position, lax) end
+function codec.unicode.title(utf8_string, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -245,7 +245,7 @@ function unicode.title(utf8_string, start_position, end_position, lax) end
 ---@param utf8_codepoint integer The code point.
 ---@return integer width The width of the code point in columns, `0`, `1` or `2`.
 ---@nodiscard
-function unicode.width(utf8_codepoint) end
+function codec.unicode.width(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -263,7 +263,7 @@ function unicode.width(utf8_codepoint) end
 ---@param lax boolean? Whether to lax the UTF-8 validity check, invalid sequences count as `U+FFFD`.
 ---@return integer width The width of the string in columns.
 ---@nodiscard
-function unicode.displayWidth(utf8_string, start_position, end_position, lax) end
+function codec.unicode.displayWidth(utf8_string, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -285,7 +285,7 @@ function unicode.displayWidth(utf8_string, start_position, end_position, lax) en
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string wrapped_string The string with newlines inserted so no line is wider than `max_width` columns.
 ---@nodiscard
-function unicode.wrap(utf8_string, max_width, start_position, end_position, lax) end
+function codec.unicode.wrap(utf8_string, max_width, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -308,7 +308,7 @@ function unicode.wrap(utf8_string, max_width, start_position, end_position, lax)
 ---@param lax boolean? Whether to lax the UTF-8 validity check.
 ---@return string result The padded string, or `utf8_string` unchanged if no padding was needed or requested.
 ---@nodiscard
-function unicode.pad(utf8_string, desired_width, left, right, padding, lax) end
+function codec.unicode.pad(utf8_string, desired_width, left, right, padding, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -321,7 +321,7 @@ function unicode.pad(utf8_string, desired_width, left, right, padding, lax) end
 ---@return integer | nil first_codepoint The first code point of the block.
 ---@return integer | nil last_codepoint The last code point of the block.
 ---@nodiscard
-function unicode.block(utf8_codepoint) end
+function codec.unicode.block(utf8_codepoint) end
 
 --- [SHARED AND MENU]
 ---
@@ -335,4 +335,4 @@ function unicode.block(utf8_codepoint) end
 ---
 ---@return fun(): string, integer, integer iterator The iterator function, returns the name, the first and the last code point of each block.
 ---@nodiscard
-function unicode.blocks() end
+function codec.unicode.blocks() end

@@ -37,6 +37,7 @@ local __Angle3 = {}
 --- ```
 ---
 ---@class Angle3Class : Angle3, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Angle3`.
 ---@field __base Angle3
 ---@field zero Angle3 The shared zero angle `( 0, 0, 0 )`, **must not be modified**.
 ---@overload fun( pitch: number?, yaw: number?, roll: number? ): Angle3
@@ -45,7 +46,7 @@ Angle3 = {}
 ---@param value any
 ---@return boolean is_angle3
 ---@nodiscard
-function isAngle3(value) end
+function Angle3.is(value) end
 
 ---@param pitch number?
 ---@param yaw number?

@@ -18,7 +18,7 @@
 --- local nonce = string.rep( "n", 12 )
 --- local boxed = crypto.chacha20.encrypt( "hi", key, nonce )
 ---
---- print( base16.encode( boxed ) ) -- EEB1
+--- print( codec.base16.encode( boxed ) ) -- EEB1
 --- print( crypto.chacha20.encrypt( boxed, key, nonce ) ) -- hi
 --- ```
 ---

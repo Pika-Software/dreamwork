@@ -15,47 +15,47 @@
 --- print( Zip( data ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class Zip : Object
----@field __class ZipClass
+---@class compress.Zip : Object
+---@field __class compress.ZipClass
 ---@field comment string The comment of the archive.
----@field files Zip.File[] The files of the archive.
+---@field files compress.Zip.File[] The files of the archive.
 ---@field file_count integer The number of files.
 ---@field file_indexes table<string, integer> The indexes of files in `files` by their paths.
 ---@field data string | nil The parsed archive data, the content of not yet read files.
-local __Zip = {}
+local Zip = {}
 
 --- [SHARED AND MENU]
 ---
 --- The class used to create new `Zip` objects.
 ---
 --- ```lua
---- local zip = Zip()
+--- local zip = compress.Zip()
 --- zip:addFile( "docs/readme.txt", "hello" )
---- print( Zip( zip:compile() ):readFile( "docs/readme.txt" ) ) -- hello
+--- print( compress.Zip( zip:compile() ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class ZipClass : Zip, Class
----@field __base Zip
----@overload fun( data: string? ): Zip
-Zip = {}
+---@class compress.ZipClass : compress.Zip, Class
+---@field __base compress.Zip
+---@overload fun( data: string? ): compress.Zip
+compress.Zip = {}
 
 --- `PK\3\4` as little endian uint32.
 ---
 ---@type integer
-Zip.Signature = nil
+compress.Zip.Signature = nil
 
 ---@return string
 ---@nodiscard
 ---@protected
-function __Zip:__represent() end
+function Zip:__represent() end
 
----@return fun( zip: Zip, index: ( integer | nil ) ): ( integer | nil ), ( Zip.File | nil )
+---@return fun( zip: compress.Zip, index: ( integer | nil ) ): ( integer | nil ), ( compress.Zip.File | nil )
 ---@protected
-function __Zip:__pairs() end
+function Zip:__pairs() end
 
 ---@param data string?
 ---@protected
-function __Zip:__init(data) end
+function Zip:__init(data) end
 
 --- [SHARED AND MENU]
 ---
@@ -66,7 +66,7 @@ function __Zip:__init(data) end
 --- Multi-disk archives are not supported.
 ---
 ---@param data string The `.zip` data.
-function __Zip:parse(data) end
+function Zip:parse(data) end
 
 --- [SHARED AND MENU]
 ---
@@ -76,16 +76,16 @@ function __Zip:parse(data) end
 ---
 ---@return string data The `.zip` data.
 ---@nodiscard
-function __Zip:compile() end
+function Zip:compile() end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the file of the archive.
 ---
 ---@param file_path string The path of the file inside of the archive.
----@return Zip.File | nil file The file, `nil` if there is no such file.
+---@return compress.Zip.File | nil file The file, `nil` if there is no such file.
 ---@nodiscard
-function __Zip:getFile(file_path) end
+function Zip:getFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -96,7 +96,7 @@ function __Zip:getFile(file_path) end
 ---@param file_path string The path of the file inside of the archive.
 ---@return string | nil content The file content, `nil` if there is no such file.
 ---@nodiscard
-function __Zip:readFile(file_path) end
+function Zip:readFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -111,10 +111,10 @@ function __Zip:readFile(file_path) end
 ---@param file_path string The path of the file inside of the archive, e.g. `docs/readme.txt`.
 ---@param content string The file content.
 ---@param level integer? The compression level ( 0 - 9 ), `0` stores the content without compression, `6` by default for deflate, `5` for LZMA.
----@param method Zip.Method? The compression method, `0` (stored), `8` (deflate) or `14` (LZMA), `8` by default.
----@return Zip.File file The added file.
+---@param method compress.Zip.Method? The compression method, `0` (stored), `8` (deflate) or `14` (LZMA), `8` by default.
+---@return compress.Zip.File file The added file.
 ---@async
-function __Zip:addFile(file_path, content, level, method) end
+function Zip:addFile(file_path, content, level, method) end
 
 --- [SHARED AND MENU]
 ---
@@ -123,8 +123,8 @@ function __Zip:addFile(file_path, content, level, method) end
 --- Directories don't have to be added for their files, but some tools show empty directories only this way.
 ---
 ---@param directory_path string The path of the directory inside of the archive, `/` is appended if missing.
----@return Zip.File file The added directory entry.
-function __Zip:addDirectory(directory_path) end
+---@return compress.Zip.File file The added directory entry.
+function Zip:addDirectory(directory_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -132,7 +132,7 @@ function __Zip:addDirectory(directory_path) end
 ---
 ---@param file_path string The path of the file inside of the archive.
 ---@return boolean removed `true` if the file was removed, `false` if there is no such file.
-function __Zip:removeFile(file_path) end
+function Zip:removeFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -143,4 +143,4 @@ function __Zip:removeFile(file_path) end
 ---@return boolean is_valid `true` if all files are fine.
 ---@return string | nil file_path The path of the first damaged file.
 ---@nodiscard
-function __Zip:verify() end
+function Zip:verify() end

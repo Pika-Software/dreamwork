@@ -14,11 +14,11 @@
 --- print( lzma.decompress( packed ) ) -- hello
 --- ```
 ---
----@class lzma
+---@class compress.lzma
 ---@field PROPS_SIZE integer The size of the lzma properties in bytes.
-lzma = {}
+compress.lzma = {}
 
-lzma.PROPS_SIZE = 5
+compress.lzma.PROPS_SIZE = 5
 
 --- [SHARED AND MENU]
 ---
@@ -31,7 +31,7 @@ lzma.PROPS_SIZE = 5
 ---@param str string The lzma data.
 ---@return integer size The decompressed size in bytes.
 ---@nodiscard
-function lzma.size(str) end
+function compress.lzma.size(str) end
 
 --- [SHARED AND MENU]
 ---
@@ -46,7 +46,7 @@ function lzma.size(str) end
 ---@return boolean is_valid `true` if the header is valid, `false` otherwise.
 ---@return nil | string err_msg The reason why the header is invalid.
 ---@nodiscard
-function lzma.validate(compressed_data) end
+function compress.lzma.validate(compressed_data) end
 
 --- [SHARED AND MENU]
 ---
@@ -63,7 +63,7 @@ function lzma.validate(compressed_data) end
 ---@return string compressed_data The compressed data.
 ---@nodiscard
 ---@async
-function lzma.compress(data, level, dictionary_size) end
+function compress.lzma.compress(data, level, dictionary_size) end
 
 --- [SHARED AND MENU]
 ---
@@ -84,4 +84,4 @@ function lzma.compress(data, level, dictionary_size) end
 ---@return string decompressed_data The decompressed string.
 ---@nodiscard
 ---@async
-function lzma.decompress(compressed_data, ratio) end
+function compress.lzma.decompress(compressed_data, ratio) end

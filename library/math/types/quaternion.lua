@@ -45,6 +45,7 @@ local __Quaternion = {}
 --- ```
 ---
 ---@class QuaternionClass : Quaternion, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Quaternion`.
 ---@field __base Quaternion
 ---@overload fun( r: number?, i: number?, j: number?, k: number? ): Quaternion
 Quaternion = {}
@@ -52,7 +53,7 @@ Quaternion = {}
 ---@param value any
 ---@return boolean is_quaternion
 ---@nodiscard
-function isQuaternion(value) end
+function Quaternion.is(value) end
 
 ---@param r number?
 ---@param i number?

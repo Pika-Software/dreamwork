@@ -36,6 +36,7 @@ local __BigFixed = {}
 --- ```
 ---
 ---@class BigFixedClass : BigFixed, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `BigFixed`.
 ---@field __base BigFixed
 ---@field DEFAULT_SCALE integer
 ---@overload fun( value: ( BigFixed | BigInteger | string | number | nil ), scale: ( integer | nil ) ): BigFixed
@@ -51,7 +52,7 @@ BigFixed.DEFAULT_SCALE = 18
 ---@param value any The value to check.
 ---@return boolean is_bigfixed `true` if the value is a `BigFixed`, `false` otherwise.
 ---@nodiscard
-function isBigFixed(value) end
+function BigFixed.is(value) end
 
 function __BigFixed:setScale(scale) end
 

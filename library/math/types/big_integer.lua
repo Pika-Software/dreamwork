@@ -47,6 +47,7 @@ local __BigInteger = {}
 --- ```
 ---
 ---@class BigIntegerClass : BigInteger, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `BigInteger`.
 ---@field __base BigInteger
 ---@overload fun( value: ( BigInteger | string | integer | nil ), base: ( integer | nil ) ): BigInteger
 BigInteger = {}
@@ -58,7 +59,7 @@ BigInteger = {}
 ---@param value any The value to check.
 ---@return boolean is_bigint `true` if the value is a `BigInteger`, `false` otherwise.
 ---@nodiscard
-function isBigInteger(value) end
+function BigInteger.is(value) end
 
 --- [SHARED AND MENU]
 ---
@@ -141,8 +142,6 @@ function __BigInteger:__init(value, base) end
 ---@return BigInteger obj
 ---@nodiscard
 function toBigInteger(value, base) end
-
-toBigInt = toBigInteger
 
 --- [SHARED AND MENU]
 ---

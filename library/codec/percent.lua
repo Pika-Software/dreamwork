@@ -16,8 +16,8 @@
 --- print( percent.encode( "a b" ) ) -- a+b
 --- print( percent.decode( "a+b" ) ) -- a b
 --- ```
----@class percent
-percent = {}
+---@class codec.percent
+codec.percent = {}
 
 --- [SHARED AND MENU]
 ---
@@ -27,7 +27,7 @@ percent = {}
 ---@param base table? The base table, optional.
 ---@return table<integer, boolean> whitelist The character whitelist.
 ---@nodiscard
-function percent.whitelist(pattern_str, base) end
+function codec.percent.whitelist(pattern_str, base) end
 
 --- [SHARED AND MENU]
 ---
@@ -46,7 +46,7 @@ function percent.whitelist(pattern_str, base) end
 ---@param ignore_spaces boolean? If `true`, spaces are encoded as `"%20"` instead of `"+"`, optional.
 ---@return string percent_str The encoded string.
 ---@nodiscard
-function percent.encode(raw_str, whitelist, ignore_spaces) end
+function codec.percent.encode(raw_str, whitelist, ignore_spaces) end
 
 --- [SHARED AND MENU]
 ---
@@ -63,7 +63,7 @@ function percent.encode(raw_str, whitelist, ignore_spaces) end
 ---@param ignore_spaces boolean? If `true`, `"+"` is kept as is instead of being decoded as a space, optional.
 ---@return string raw_str The decoded string.
 ---@nodiscard
-function percent.decode(percent_str, ignore_spaces) end
+function codec.percent.decode(percent_str, ignore_spaces) end
 
 --- [SHARED AND MENU]
 ---
@@ -78,4 +78,4 @@ function percent.decode(percent_str, ignore_spaces) end
 ---@return boolean is_valid `true` if the percent string is valid, otherwise `false`.
 ---@return nil | string err_msg The error message.
 ---@nodiscard
-function percent.validate(percent_str, whitelist, ignore_spaces) end
+function codec.percent.validate(percent_str, whitelist, ignore_spaces) end

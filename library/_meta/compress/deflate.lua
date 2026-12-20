@@ -12,7 +12,7 @@
 --- * `"rle"` - only matches of the previous byte, fast and close to PNG-style run-length encoding.
 --- * `"fixed"` - only fixed Huffman blocks, smaller and faster for very short data.
 ---
----@class deflate.Options
+---@class compress.deflate.Options
 ---@field level? integer The compression level ( 0 - 9 ), `0` stores the data without compression, `1` is the fastest, `9` gives the smallest output, `6` by default.
 ---@field strategy? "default" | "filtered" | "huffman_only" | "rle" | "fixed" The compression strategy, `"default"` by default.
 ---@field dictionary? string The preset dictionary, data that is likely to appear in the input, the last 32768 bytes of it are used, the same dictionary is required to decompress.

@@ -92,7 +92,7 @@ function DoH:getStats() end
 --- The default type is `A`.
 ---
 --- An existing name without such records returns an empty list.
---- A missing name fails with a `DNSError` with rcode `3`; HTTP failures, other response codes
+--- A missing name fails with a `dns.Error` with rcode `3`; HTTP failures, other response codes
 --- and malformed responses fail with the error of the last endpoint tried.
 ---
 --- Negative answers are cached for up to `dreamwork_dns_negative_ttl` seconds, 5 minutes by default.

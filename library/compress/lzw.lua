@@ -9,18 +9,18 @@
 --- print( lzw.decompress( packed ) ) -- hello
 --- ```
 ---
----@class lzw
-lzw = {}
+---@class compress.lzw
+compress.lzw = {}
 
 --- [SHARED AND MENU]
 ---
 --- Compresses a string using variable-width LZW, the format is set by the options.
 ---
 ---@param raw_data string The string to compress.
----@param options lzw.Options? The format options.
+---@param options compress.lzw.Options? The format options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
-function lzw.compress(raw_data, options) end
+function compress.lzw.compress(raw_data, options) end
 
 --- [SHARED AND MENU]
 ---
@@ -30,7 +30,7 @@ function lzw.compress(raw_data, options) end
 --- so formats with codes narrower than a character should use one.
 ---
 ---@param compressed_data string The string to decompress.
----@param options lzw.Options? The format options.
+---@param options compress.lzw.Options? The format options.
 ---@return string decompressed_data The decompressed string.
 ---@nodiscard
-function lzw.decompress(compressed_data, options) end
+function compress.lzw.decompress(compressed_data, options) end

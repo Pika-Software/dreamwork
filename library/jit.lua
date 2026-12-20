@@ -4,17 +4,14 @@
 ---
 --- The LuaJIT FFI library, allows calling external C functions and using C data structures from pure Lua code.
 ---
---- Available only if the server/client has access to it (e.g. via [HolyLib](https://holylib.raphaelit7.com/jit.getffi)), otherwise `ffi` is `nil`.
+--- Available only if the server/client has access to it (e.g. via [HolyLib](https://holylib.raphaelit7.com/jit.getffi)), otherwise `jit.ffi` is `nil`.
 ---
 --- Some builds (e.g. HolyLib's LuaJIT) sandbox it: `string`, `copy`, `fill` and `load` are removed
---- and `ffi.C` symbol lookups throw, see `ffi.SANDBOXED`.
+--- and `ffi.C` symbol lookups throw, see `jit.ffi.sandboxed`.
 --- `string`, `copy` and `fill` are rebuilt on top of `string.buffer` when it is available.
 ---
----@class ffilib
----@field SANDBOXED boolean `true` if the FFI is sandboxed: `C` and `load` are unavailable, `string`, `copy` and `fill` are emulated (or `nil` without `string.buffer`).
-
----@type ffilib | nil
-ffi = nil
+---@class jit.ffi : ffilib
+---@field sandboxed boolean `true` if the FFI is sandboxed: `C` and `load` are unavailable, `string`, `copy` and `fill` are emulated (or `nil` without `string.buffer`).
 
 --- [SHARED AND MENU]
 ---
@@ -29,6 +26,7 @@ ffi = nil
 ---@field version_number integer | 0 The version of the JIT compiler as a number, e.g. `20100` for `2.1.0`, `0` if not available.
 ---@field version_byte integer | 0 The major version of the JIT compiler: `1` for LuaJIT 2.0, `2` for LuaJIT 2.1+, `0` if unknown.
 ---@field edge boolean `true` if the JIT compiler is an edge version (LuaJIT 2.1+), `false` otherwise.
+---@field ffi jit.ffi | nil The LuaJIT FFI library, `nil` if it is not available.
 --- [SHARED AND MENU]
 ---
 --- Sets the JIT compiler optimization flags and parameters.
@@ -159,4 +157,4 @@ function debug.getmetatable(object) end
 function getmetatable(object) end
 
 ---@type table
-ffi = nil
+jit.ffi = nil

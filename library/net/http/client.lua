@@ -23,7 +23,7 @@ http.client = {}
 ---@see http.Response for the response structure.
 ---
 ---@param options http.Request The request options.
----@return Task<http.Response> future Resolves with the response, fails with `HTTPError`.
+---@return Task<http.Response> future Resolves with the response, fails with `http.Error`.
 ---@nodiscard
 function http.client.request(options) end
 

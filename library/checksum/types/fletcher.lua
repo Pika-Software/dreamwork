@@ -5,35 +5,35 @@
 --- The Fletcher-16 checksum calculation object.
 ---
 --- ```lua
---- print( Fletcher16():update( "hi" ):digest() ) -- 15057
+--- print( checksum.Fletcher16():update( "hi" ):digest() ) -- 15057
 --- ```
 ---
----@class Fletcher16 : Object
----@field __class Fletcher16Class
+---@class checksum.Fletcher16 : Object
+---@field __class checksum.Fletcher16Class
 ---@field DigestSize integer The size of the checksum in bytes.
 ---@field protected a integer The first part of the checksum.
 ---@field protected b integer The second part of the checksum.
-local __Fletcher16 = {}
+local Fletcher16 = {}
 
-__Fletcher16.DigestSize = 2
+Fletcher16.DigestSize = 2
 
 ---@protected
-function __Fletcher16:__init() end
+function Fletcher16:__init() end
 
 --- [SHARED AND MENU]
 ---
 --- Resets checksum to the initial value.
 ---
----@return Fletcher16 self
-function __Fletcher16:reset() end
+---@return checksum.Fletcher16 self
+function Fletcher16:reset() end
 
 --- [SHARED AND MENU]
 ---
 --- Updates checksum with the specified string.
 ---
 ---@param raw_str string The string is used to update checksum.
----@return Fletcher16 self
-function __Fletcher16:update(raw_str) end
+---@return checksum.Fletcher16 self
+function Fletcher16:update(raw_str) end
 
 --- [SHARED AND MENU]
 ---
@@ -41,7 +41,7 @@ function __Fletcher16:update(raw_str) end
 ---
 ---@return integer checksum The final checksum value, which is greater or equal to 0, and less than 2^16 (0x10000).
 ---@nodiscard
-function __Fletcher16:digest() end
+function Fletcher16:digest() end
 
 --- [SHARED AND MENU]
 ---
@@ -52,13 +52,13 @@ function __Fletcher16:digest() end
 --- [Fletcher Online](https://www.convertcase.com/hashing/fletcher-checksum)
 ---
 --- ```lua
---- print( Fletcher16.digest( "hi" ) ) -- 15057
+--- print( checksum.Fletcher16.digest( "hi" ) ) -- 15057
 --- ```
 ---
----@class Fletcher16Class : Fletcher16, Class
----@field __base Fletcher16
----@overload fun(): Fletcher16
-Fletcher16 = {}
+---@class checksum.Fletcher16Class : checksum.Fletcher16, Class
+---@field __base checksum.Fletcher16
+---@overload fun(): checksum.Fletcher16
+checksum.Fletcher16 = {}
 
 --- [SHARED AND MENU]
 ---
@@ -67,33 +67,33 @@ Fletcher16 = {}
 ---@param raw_str string The string is used to calculate checksum.
 ---@return integer checksum The checksum value, which is greater or equal to 0, and less than 2^16 (0x10000).
 ---@nodiscard
-function Fletcher16.digest(raw_str) end
+function checksum.Fletcher16.digest(raw_str) end
 
 --- [SHARED AND MENU]
 ---
 --- The Fletcher-32 checksum calculation object.
 ---
 --- ```lua
---- print( Fletcher32():update( "hi" ):digest() ) -- 1768450408
+--- print( checksum.Fletcher32():update( "hi" ):digest() ) -- 1768450408
 --- ```
 ---
----@class Fletcher32 : Fletcher16
----@field __parent Fletcher16
----@field __class Fletcher32Class
+---@class checksum.Fletcher32 : checksum.Fletcher16
+---@field __parent checksum.Fletcher16
+---@field __class checksum.Fletcher32Class
 ---@field protected pending integer | nil The trailing byte of an odd-length update, waiting for its pair.
-local __Fletcher32 = {}
+local Fletcher32 = {}
 
-__Fletcher32.DigestSize = 4
+Fletcher32.DigestSize = 4
 
 ---@protected
-function __Fletcher32:__init() end
+function Fletcher32:__init() end
 
 --- [SHARED AND MENU]
 ---
 --- Resets checksum to the initial value.
 ---
----@return Fletcher32 self
-function __Fletcher32:reset() end
+---@return checksum.Fletcher32 self
+function Fletcher32:reset() end
 
 --- [SHARED AND MENU]
 ---
@@ -102,8 +102,8 @@ function __Fletcher32:reset() end
 --- The data is processed as little-endian 16-bit words.
 ---
 ---@param raw_str string The string is used to update checksum.
----@return Fletcher32 self
-function __Fletcher32:update(raw_str) end
+---@return checksum.Fletcher32 self
+function Fletcher32:update(raw_str) end
 
 --- [SHARED AND MENU]
 ---
@@ -113,7 +113,7 @@ function __Fletcher32:update(raw_str) end
 ---
 ---@return integer checksum The final checksum value, which is greater or equal to 0, and less than 2^32 (0x100000000).
 ---@nodiscard
-function __Fletcher32:digest() end
+function Fletcher32:digest() end
 
 --- [SHARED AND MENU]
 ---
@@ -124,14 +124,14 @@ function __Fletcher32:digest() end
 --- [Fletcher Online](https://www.convertcase.com/hashing/fletcher-checksum)
 ---
 --- ```lua
---- print( Fletcher32.digest( "hi" ) ) -- 1768450408
+--- print( checksum.Fletcher32.digest( "hi" ) ) -- 1768450408
 --- ```
 ---
----@class Fletcher32Class : Fletcher32, Fletcher16Class
----@field __parent Fletcher16Class
----@field __base Fletcher32
----@overload fun(): Fletcher32
-Fletcher32 = {}
+---@class checksum.Fletcher32Class : checksum.Fletcher32, checksum.Fletcher16Class
+---@field __parent checksum.Fletcher16Class
+---@field __base checksum.Fletcher32
+---@overload fun(): checksum.Fletcher32
+checksum.Fletcher32 = {}
 
 --- [SHARED AND MENU]
 ---
@@ -140,4 +140,4 @@ Fletcher32 = {}
 ---@param raw_str string The string is used to calculate checksum.
 ---@return integer checksum The checksum value, which is greater or equal to 0, and less than 2^32 (0x100000000).
 ---@nodiscard
-function Fletcher32.digest(raw_str) end
+function checksum.Fletcher32.digest(raw_str) end

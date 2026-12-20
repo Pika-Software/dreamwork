@@ -39,6 +39,7 @@ local __Matrix3 = {}
 --- ```
 ---
 ---@class Matrix3Class : Matrix3, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Matrix3`.
 ---@field __base Matrix3
 ---@overload fun( ...: number? ): Matrix3
 Matrix3 = {}
@@ -46,7 +47,7 @@ Matrix3 = {}
 ---@param value any
 ---@return boolean is_matrix3
 ---@nodiscard
-function isMatrix3(value) end
+function Matrix3.is(value) end
 
 ---@param m11 number?
 ---@param m12 number?

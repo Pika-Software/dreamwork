@@ -21,8 +21,8 @@
 --- ```lua
 --- print( punycode.encode( "münchen.de" ) ) -- xn--mnchen-3ya.de
 --- ```
----@class punycode
-punycode = {}
+---@class codec.punycode
+codec.punycode = {}
 
 --- [SHARED AND MENU]
 ---
@@ -46,7 +46,7 @@ punycode = {}
 ---@return string | nil punycode_str The Punycode string, `nil` if an error occurred.
 ---@return nil | string err_msg The error message, `nil` if no error occurred.
 ---@nodiscard
-function punycode.pack(codepoints, codepoint_count, ignore_prefix, lax) end
+function codec.punycode.pack(codepoints, codepoint_count, ignore_prefix, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -72,7 +72,7 @@ function punycode.pack(codepoints, codepoint_count, ignore_prefix, lax) end
 ---@return integer | nil codepoint_count The number of decoded code points, `nil` if an error occurred.
 ---@return nil | string err_msg The error message, `nil` if no error occurred.
 ---@nodiscard
-function punycode.unpack(punycode_str, ignore_prefix, lax) end
+function codec.punycode.unpack(punycode_str, ignore_prefix, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -97,7 +97,7 @@ function punycode.unpack(punycode_str, ignore_prefix, lax) end
 ---@return string | nil punycode_str The encoded domain name, `nil` if an error occurred.
 ---@return nil | string err_msg The error message, `nil` if no error occurred.
 ---@nodiscard
-function punycode.encode(str, ignore_prefix, start_position, end_position, lax) end
+function codec.punycode.encode(str, ignore_prefix, start_position, end_position, lax) end
 
 --- [SHARED AND MENU]
 ---
@@ -122,4 +122,4 @@ function punycode.encode(str, ignore_prefix, start_position, end_position, lax) 
 ---@return string | nil str The decoded UTF-8 domain name, `nil` if an error occurred.
 ---@return nil | string err_msg The error message, `nil` if no error occurred.
 ---@nodiscard
-function punycode.decode(punycode_str, ignore_prefix, start_position, end_position, lax) end
+function codec.punycode.decode(punycode_str, ignore_prefix, start_position, end_position, lax) end

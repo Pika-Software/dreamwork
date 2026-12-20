@@ -38,7 +38,7 @@
 ---@class futures
 futures = {}
 
----@class dreamwork.Future
+---@class dreamwork.futures
 ---@field RESULT_YIELD Symbol
 ---@field RESULT_ERROR Symbol
 ---@field RESULT_END Symbol

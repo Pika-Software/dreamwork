@@ -5,28 +5,28 @@
 --- DEFLATE is a lossless compression format that combines LZ77 and Huffman coding, it is used by zlib, gzip, PNG and ZIP.
 ---
 --- Produces and consumes raw [DEFLATE](https://www.rfc-editor.org/rfc/rfc1951) streams (no header, no checksum)
---- compatible with zlib's `deflate` / `inflate` with negative window bits, see `zlib` for the zlib format.
+--- compatible with zlib's `deflate` / `inflate` with negative window bits, see `compress.zlib` for the zlib format.
 ---
 --- ```lua
 --- local packed = deflate.compress( "hello" )
 --- print( deflate.decompress( packed ) ) -- hello
 --- ```
 ---
----@class deflate
-deflate = {}
+---@class compress.deflate
+compress.deflate = {}
 
----@alias deflate.Bytes ffi.cdata* | integer[]
+---@alias compress.deflate.Bytes ffi.cdata* | integer[]
 
----@class deflate.Writer
----@field bytes deflate.Bytes
+---@class compress.deflate.Writer
+---@field bytes compress.deflate.Bytes
 ---@field length integer
 ---@field capacity integer
 ---@field bit_buffer integer
 ---@field bit_count integer
 
----@alias deflate.Input string | ffi.cdata*
+---@alias compress.deflate.Input string | ffi.cdata*
 
----@class deflate.State : deflate.Writer
+---@class compress.deflate.State : compress.deflate.Writer
 ---@field position integer The index of the next byte to compress.
 ---@field block_first integer The index of the first byte of the unfinished block, `< 1` if it is not kept anymore.
 ---@field item_count integer The number of items of the unfinished block in `items`.
@@ -43,12 +43,12 @@ deflate = {}
 --- Compresses a string into a raw DEFLATE stream.
 ---
 ---@param raw_data string The string to compress.
----@param options deflate.Options? The compression options.
+---@param options compress.deflate.Options? The compression options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
-function deflate.compress(raw_data, options) end
+function compress.deflate.compress(raw_data, options) end
 
----@class deflate.Stream : deflate.State
+---@class compress.deflate.Stream : compress.deflate.State
 ---@field level integer
 ---@field dictionary string | nil
 ---@field data string The kept bytes: up to 65535 bytes before `position` and the bytes that are not compressed yet.
@@ -63,16 +63,16 @@ function deflate.compress(raw_data, options) end
 --- The DEFLATE stream compressor object.
 ---
 --- ```lua
---- local compressor = deflate.Compressor()
+--- local compressor = compress.deflate.Compressor()
 --- local packed = compressor:update( "hello" ):flush()
---- print( deflate.decompress( packed ) ) -- hello
+--- print( compress.deflate.decompress( packed ) ) -- hello
 --- ```
 ---
----@class deflate.Compressor : Object, deflate.Stream
----@field __class deflate.CompressorClass
+---@class compress.deflate.Compressor : Object, compress.deflate.Stream
+---@field __class compress.deflate.CompressorClass
 local Compressor = {}
 
----@param options deflate.Options? The compression options.
+---@param options compress.deflate.Options? The compression options.
 ---@protected
 function Compressor:__init(options) end
 
@@ -80,7 +80,7 @@ function Compressor:__init(options) end
 ---
 --- Drops all input and output, the next update starts a new stream with the same options.
 ---
----@return deflate.Compressor self
+---@return compress.deflate.Compressor self
 function Compressor:reset() end
 
 --- [SHARED AND MENU]
@@ -95,7 +95,7 @@ function Compressor:reset() end
 --- then the unfinished block is written early, which costs a few bytes.
 ---
 ---@param raw_data string The string to add.
----@return deflate.Compressor self
+---@return compress.deflate.Compressor self
 function Compressor:update(raw_data) end
 
 --- [SHARED AND MENU]
@@ -116,20 +116,20 @@ function Compressor:flush() end
 --- the same as `deflate.compress` of all of them together.
 ---
 --- ```lua
---- local compressor = deflate.Compressor( { level = 9 } )
+--- local compressor = compress.deflate.Compressor( { level = 9 } )
 --- compressor:update( "hello, " ):update( "world" )
 --- local compressed_data = compressor:flush()
 --- ```
 ---
----@class deflate.CompressorClass : deflate.Compressor, Class
----@field __base deflate.Compressor
----@overload fun( options: deflate.Options? ): deflate.Compressor
+---@class compress.deflate.CompressorClass : compress.deflate.Compressor, Class
+---@field __base compress.deflate.Compressor
+---@overload fun( options: compress.deflate.Options? ): compress.deflate.Compressor
 local CompressorClass = {}
 
-deflate.Compressor = CompressorClass
+compress.deflate.Compressor = CompressorClass
 
----@class deflate.InflateState
----@field bytes deflate.Bytes The output, starting with the dictionary.
+---@class compress.deflate.InflateState
+---@field bytes compress.deflate.Bytes The output, starting with the dictionary.
 ---@field length integer
 ---@field capacity integer
 ---@field bit_buffer integer
@@ -157,9 +157,9 @@ deflate.Compressor = CompressorClass
 ---@return string decompressed_data The decompressed string.
 ---@return integer end_position The position of the first byte after the stream.
 ---@nodiscard
-function deflate.decompress(compressed_data, dictionary, start_position) end
+function compress.deflate.decompress(compressed_data, dictionary, start_position) end
 
----@class deflate.InflateStream : deflate.InflateState
+---@class compress.deflate.InflateStream : compress.deflate.InflateState
 ---@field dictionary string | nil
 ---@field dictionary_length integer
 ---@field data string The input that is not decoded yet, after the last block it is the data after the stream.
@@ -172,14 +172,14 @@ function deflate.decompress(compressed_data, dictionary, start_position) end
 --- The DEFLATE stream decompressor object.
 ---
 --- ```lua
---- local packed = deflate.compress( "hello" )
---- local decompressor = deflate.Decompressor()
+--- local packed = compress.deflate.compress( "hello" )
+--- local decompressor = compress.deflate.Decompressor()
 --- local text = decompressor:update( packed ):flush()
 --- print( text ) -- hello
 --- ```
 ---
----@class deflate.Decompressor : Object, deflate.InflateStream
----@field __class deflate.DecompressorClass
+---@class compress.deflate.Decompressor : Object, compress.deflate.InflateStream
+---@field __class compress.deflate.DecompressorClass
 local Decompressor = {}
 
 ---@param dictionary string? The preset dictionary the data was compressed with.
@@ -190,7 +190,7 @@ function Decompressor:__init(dictionary) end
 ---
 --- Drops all input and output, the next update starts a new stream with the same dictionary.
 ---
----@return deflate.Decompressor self
+---@return compress.deflate.Decompressor self
 function Decompressor:reset() end
 
 --- [SHARED AND MENU]
@@ -202,7 +202,7 @@ function Decompressor:reset() end
 --- Throws an error on malformed data; call via `pcall()` when processing untrusted input.
 ---
 ---@param compressed_data string The next part of the DEFLATE stream.
----@return deflate.Decompressor self
+---@return compress.deflate.Decompressor self
 function Decompressor:update(compressed_data) end
 
 --- [SHARED AND MENU]
@@ -225,14 +225,14 @@ function Decompressor:flush() end
 --- Decompresses a raw DEFLATE stream added by `update` parts, the same as `deflate.decompress` of all of them together.
 ---
 --- ```lua
---- local decompressor = deflate.Decompressor()
+--- local decompressor = compress.deflate.Decompressor()
 --- decompressor:update( part1 ):update( part2 )
 --- local decompressed_data = decompressor:flush()
 --- ```
 ---
----@class deflate.DecompressorClass : deflate.Decompressor, Class
----@field __base deflate.Decompressor
----@overload fun( dictionary: string? ): deflate.Decompressor
+---@class compress.deflate.DecompressorClass : compress.deflate.Decompressor, Class
+---@field __base compress.deflate.Decompressor
+---@overload fun( dictionary: string? ): compress.deflate.Decompressor
 local DecompressorClass = {}
 
-deflate.Decompressor = DecompressorClass
+compress.deflate.Decompressor = DecompressorClass

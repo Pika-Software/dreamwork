@@ -28,20 +28,21 @@ fluent = {}
 ---
 --- An error raised while formatting Fluent messages, e.g. a missing variable or message.
 ---
----@class FluentError : Error
----@field __class FluentErrorClass
+---@class fluent.Error : Error
 ---@field __parent Error
-local __FluentError = {}
+local FluentError = {}
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `FluentError` instances.
+--- The class used to create new `fluent.Error` instances.
 ---
----@class FluentErrorClass : FluentError, ErrorClass
----@field __base FluentError
+---@class fluent.ErrorClass : fluent.Error, ErrorClass
+---@field __base fluent.Error
 ---@field __parent ErrorClass
----@overload fun( message: string ): FluentError
-FluentError = {}
+---@overload fun( message: string ): fluent.Error
+local FluentErrorClass = {}
+
+fluent.Error = FluentErrorClass
 
 --- [SHARED AND MENU]
 ---
@@ -212,8 +213,7 @@ fluent.None = FluentNoneClass
 ---
 ---@class FluentNumber : FluentType
 ---@field __class FluentNumberClass
----@field value number The number.
----@field options fluent.NumberOptions | nil The formatting options, must not be changed since they can be shared.
+---@field value number The number. | nil The formatting options, must not be changed since they can be shared.
 local FluentNumber = {}
 
 ---@param value number
@@ -253,8 +253,7 @@ fluent.Number = FluentNumberClass
 ---
 ---@class FluentDateTime : FluentType
 ---@field __class FluentDateTimeClass
----@field value number The Unix timestamp in seconds.
----@field options fluent.DateTimeOptions | nil The formatting options, must not be changed since they can be shared.
+---@field value number The Unix timestamp in seconds. | nil The formatting options, must not be changed since they can be shared.
 local FluentDateTime = {}
 
 ---@param value number
@@ -308,8 +307,7 @@ fluent.builtins = nil
 --- and invalid entries are skipped, their errors are collected in `errors`.
 ---
 ---@class FluentResource : Object
----@field __class FluentResourceClass
----@field body fluent.Message[] The messages and terms in the source order.
+---@field __class FluentResourceClass[] The messages and terms in the source order.
 ---@field errors string[] The syntax errors of skipped entries, e.g. `line 4: Expected default variant in 'emails'`.
 local FluentResource = {}
 
@@ -361,8 +359,7 @@ fluent.Resource = FluentResourceClass
 ---
 ---@class FluentBundle : Object
 ---@field __class FluentBundleClass
----@field locales string[] The locale tags, the first one is used for formatting.
----@field locale fluent.Locale The formatting data of the first locale.
+---@field locales string[] The locale tags, the first one is used for formatting. The formatting data of the first locale.
 ---@field messages table<string, fluent.Message> The messages by their identifiers.
 ---@field terms table<string, fluent.Message> The terms by their identifiers, with `-`.
 ---@field functions table<string, fluent.Function> The functions available to messages.

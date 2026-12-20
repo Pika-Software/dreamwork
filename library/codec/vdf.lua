@@ -8,8 +8,8 @@
 --- local text = vdf.serialize( { name = "crate" } )
 --- print( vdf.deserialize( text ).name ) -- crate
 --- ```
----@class vdf
-vdf = {}
+---@class codec.vdf
+codec.vdf = {}
 
 --- [SHARED AND MENU]
 ---
@@ -26,7 +26,7 @@ vdf = {}
 ---@param root_key string? The root key name, defaults to `TableToKeyValues`.
 ---@return string key_values The KeyValues string.
 ---@nodiscard
-function vdf.serialize(tbl, root_key) end
+function codec.vdf.serialize(tbl, root_key) end
 
 --- [SHARED AND MENU]
 ---
@@ -46,4 +46,4 @@ function vdf.serialize(tbl, root_key) end
 ---@param preserve_key_case boolean? Whether to preserve key case or not (always lowercase).
 ---@return table result The converted table.
 ---@nodiscard
-function vdf.deserialize(key_values, uses_escape_sequences, preserve_key_case) end
+function codec.vdf.deserialize(key_values, uses_escape_sequences, preserve_key_case) end

@@ -55,10 +55,10 @@ BinaryWriter.__base = {}
 --- `__toProto( self ): any` returns the value to encode in place of the object,
 --- `__fromProto( self, value )` fills a new object from the decoded value.
 ---
----@class protobuf
-protobuf = {}
+---@class codec.protobuf
+codec.protobuf = {}
 
----@class protobuf.ScalarCodec
+---@class codec.protobuf.ScalarCodec
 ---@field wire integer The wire type.
 ---@field write fun( value: any )
 ---@field read fun(): any
@@ -69,13 +69,13 @@ protobuf = {}
 ---
 --- The enum type of a `.proto` file, found with `protobuf.Enum.find`.
 ---
----@class protobuf.Enum : Object
----@field __class protobuf.EnumClass
+---@class codec.protobuf.Enum : Object
+---@field __class codec.protobuf.EnumClass
 ---@field name string The full name, e.g. `my_pkg.Color`. **Read-only.**
 ---@field file string The name of the file that declares it. **Read-only.**
 ---@field values table<string, integer> The numbers of the values by their names. **Read-only.**
 ---@field names table<integer, string> The names of the values by their numbers, the first name for aliases. **Read-only.**
----@field package codec protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
+---@field package codec codec.protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
 local Enum = {}
 
 ---@return string
@@ -86,11 +86,11 @@ function Enum:__tostring() end
 ---
 --- The class of `protobuf.Enum` objects, they are created by `protobuf.parse` and `protobuf.load` only.
 ---
----@class protobuf.EnumClass : protobuf.Enum, Class
----@field __base protobuf.Enum
+---@class codec.protobuf.EnumClass : codec.protobuf.Enum, Class
+---@field __base codec.protobuf.Enum
 local EnumClass = {}
 
-protobuf.Enum = EnumClass
+codec.protobuf.Enum = EnumClass
 
 --- [SHARED AND MENU]
 ---
@@ -103,22 +103,22 @@ protobuf.Enum = EnumClass
 --- local item = Item:decode( data )
 --- ```
 ---
----@class protobuf.Type : Object
----@field __class protobuf.TypeClass
+---@class codec.protobuf.Type : Object
+---@field __class codec.protobuf.TypeClass
 ---@field name string The full name, e.g. `my_pkg.Item`. **Read-only.**
 ---@field file string The name of the file that declares it. **Read-only.**
----@field descriptor protobuf.MessageDescriptor The parsed declaration. **Read-only.**
+---@field descriptor codec.protobuf.MessageDescriptor The parsed declaration. **Read-only.**
 ---@field class Class | nil The class bound with `Type:bind`, decoded messages are its objects. **Read-only.**
----@field package scope protobuf.Scope
+---@field package scope codec.protobuf.Scope
 ---@field package compiled boolean
----@field package fields protobuf.Field[]
+---@field package fields codec.protobuf.Field[]
 ---@field package field_count integer
----@field package by_number table<integer, protobuf.Field>
----@field package by_name table<string, protobuf.Field>
+---@field package by_number table<integer, codec.protobuf.Field>
+---@field package by_name table<string, codec.protobuf.Field>
 ---@field package syntax "proto2" | "proto3"
 ---@field package special "nullable" | "unwrap" | "value" | nil
 ---@field package unwrap_name string | nil
----@field package unwrap_field protobuf.Field | nil
+---@field package unwrap_field codec.protobuf.Field | nil
 ---@field package create ( fun(): any ) | nil
 ---@field package from_proto ( fun( obj: any, value: any ) ) | nil
 ---@field package new_message ( fun(): table ) | nil Creates a message table with the initial values, set by `compile_type`.
@@ -135,13 +135,13 @@ function Type:__tostring() end
 --- The class of `protobuf.Type` objects, they are created by `protobuf.parse`, `protobuf.load`,
 --- `protobuf.nullable`, `protobuf.list` and `protobuf.tree` only.
 ---
----@class protobuf.TypeClass : protobuf.Type, Class
----@field __base protobuf.Type
+---@class codec.protobuf.TypeClass : codec.protobuf.Type, Class
+---@field __base codec.protobuf.Type
 local TypeClass = {}
 
-protobuf.Type = TypeClass
+codec.protobuf.Type = TypeClass
 
----@class protobuf.Field
+---@class codec.protobuf.Field
 ---@field name string
 ---@field number integer
 ---@field wire integer The wire type of one value.
@@ -151,7 +151,7 @@ protobuf.Type = TypeClass
 ---@field read_packed ( fun( target: table ) ) | nil Reads packed values into the target.
 ---@field reset_value any
 ---@field reset_kind integer `RESET_*`
----@field type protobuf.Type | protobuf.Enum | string The resolved type, the entry type for `map` fields.
+---@field type codec.protobuf.Type | codec.protobuf.Enum | string The resolved type, the entry type for `map` fields.
 ---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
 ---@field is_map boolean | nil `true` for `map` fields.
 ---@field is_nullable boolean | nil `true` for message fields of nullable types (`nil` is a value).
@@ -168,15 +168,15 @@ protobuf.Type = TypeClass
 ---
 --- The `.proto` file registered with `protobuf.parse` or `protobuf.load`.
 ---
----@class protobuf.File
+---@class codec.protobuf.File
 ---@field name string The file name, imports refer to it by this name.
 ---@field ["package"] string The protobuf package, `""` if the file has none.
----@field types table<string, protobuf.Type | protobuf.Enum> The declared messages and enums by their full names, nested ones included.
----@field descriptor protobuf.FileDescriptor The parsed file.
+---@field types table<string, codec.protobuf.Type | codec.protobuf.Enum> The declared messages and enums by their full names, nested ones included.
+---@field descriptor codec.protobuf.FileDescriptor The parsed file.
 
----@class protobuf.Scope
----@field files table<string, protobuf.File>
----@field types table<string, protobuf.Type | protobuf.Enum>
+---@class codec.protobuf.Scope
+---@field files table<string, codec.protobuf.File>
+---@field types table<string, codec.protobuf.Type | codec.protobuf.Enum>
 ---@field owner dreamwork.sandbox.Owner | nil
 
 --- [SHARED AND MENU]
@@ -205,8 +205,8 @@ protobuf.Type = TypeClass
 ---
 ---@param source string The text of the `.proto` file.
 ---@param file_name string? The name of the file, imports refer to it by this name, `"<string>"` by default.
----@return protobuf.File file The registered file.
-function protobuf.parse(source, file_name) end
+---@return codec.protobuf.File file The registered file.
+function codec.protobuf.parse(source, file_name) end
 
 --- [SHARED AND MENU]
 ---
@@ -225,8 +225,8 @@ function protobuf.parse(source, file_name) end
 --- ```
 ---
 ---@param file_path string The path of the file relative to the root of the package, or an absolute path outside of packages.
----@return protobuf.File file The registered file.
-function protobuf.load(file_path) end
+---@return codec.protobuf.File file The registered file.
+function codec.protobuf.load(file_path) end
 
 --- Returns the message type by its full name as the owner sees it, `nil` for enums.
 ---
@@ -234,7 +234,7 @@ function protobuf.load(file_path) end
 ---
 ---@param owner dreamwork.sandbox.Owner | nil
 ---@param name string
----@return protobuf.Type | nil message_type
+---@return codec.protobuf.Type | nil message_type
 function dreamwork.protobuf_findType(owner, name) end
 
 --- [SHARED AND MENU]
@@ -249,9 +249,9 @@ function dreamwork.protobuf_findType(owner, name) end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Item`, a leading `.` is allowed.
----@return protobuf.Type | protobuf.Enum | nil object The type, `nil` if it was not found.
+---@return codec.protobuf.Type | codec.protobuf.Enum | nil object The type, `nil` if it was not found.
 ---@nodiscard
-function protobuf.find(name) end
+function codec.protobuf.find(name) end
 
 --- [SHARED AND MENU]
 ---
@@ -263,7 +263,7 @@ function protobuf.find(name) end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Item`, a leading `.` is allowed.
----@return protobuf.Type | nil message_type The message type, `nil` if it was not found or the name is an enum.
+---@return codec.protobuf.Type | nil message_type The message type, `nil` if it was not found or the name is an enum.
 ---@nodiscard
 function TypeClass.find(name) end
 
@@ -278,7 +278,7 @@ function TypeClass.find(name) end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Rarity`, a leading `.` is allowed.
----@return protobuf.Enum | nil enum The enum, `nil` if it was not found or the name is a message type.
+---@return codec.protobuf.Enum | nil enum The enum, `nil` if it was not found or the name is a message type.
 ---@nodiscard
 function EnumClass.find(name) end
 
@@ -331,7 +331,7 @@ function Type:decode(str, target) end
 ---
 ---@param cls any The class.
 ---@param create ( fun(): any )? Creates a new object of the class, `class.new( cls.__base )` (without `__init`) by default.
----@return protobuf.Type self The same type.
+---@return codec.protobuf.Type self The same type.
 function Type:bind(cls, create) end
 
 --- [SHARED AND MENU]
@@ -348,14 +348,14 @@ function Type:bind(cls, create) end
 ---@param name string The full name of the message type, e.g. `my_pkg.Item`, a leading `.` is allowed.
 ---@param cls any The class.
 ---@param create ( fun(): any )? Creates a new object of the class, `class.new( cls.__base )` (without `__init`) by default.
----@return protobuf.Type message_type The message type.
+---@return codec.protobuf.Type message_type The message type.
 function TypeClass.bind(name, cls, create) end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the descriptors of the fields in declaration order.
 ---
----@return protobuf.FieldDescriptor[] fields The field descriptors.
+---@return codec.protobuf.FieldDescriptor[] fields The field descriptors.
 ---@nodiscard
 function Type:getFields() end
 
@@ -369,7 +369,7 @@ function Type:getFields() end
 --- ```
 ---
 ---@param name string The name of the field.
----@return protobuf.Type | protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
+---@return codec.protobuf.Type | codec.protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
 ---@return "single" | "repeated" | "map" | nil kind The kind of the field.
 ---@nodiscard
 function Type:getFieldType(name) end
@@ -381,10 +381,10 @@ function Type:getFieldType(name) end
 ---
 --- Its Lua value is the value itself, `nil` is written as `null`, so it keeps `nil` in `repeated` fields.
 ---
----@param element protobuf.Type | protobuf.Enum | Class | string The type of the value, a bound class or a type name.
----@return protobuf.Type nullable_type The message type.
+---@param element codec.protobuf.Type | codec.protobuf.Enum | Class | string The type of the value, a bound class or a type name.
+---@return codec.protobuf.Type nullable_type The message type.
 ---@nodiscard
-function protobuf.nullable(element) end
+function codec.protobuf.nullable(element) end
 
 --- [SHARED AND MENU]
 ---
@@ -398,10 +398,10 @@ function protobuf.nullable(element) end
 --- local queue = reader:readProto( Queue, protobuf.list( Vector3 ) )
 --- ```
 ---
----@param element protobuf.Type | protobuf.Enum | Class | string The type of the values, a bound class or a type name.
----@return protobuf.Type list_type The message type.
+---@param element codec.protobuf.Type | codec.protobuf.Enum | Class | string The type of the values, a bound class or a type name.
+---@return codec.protobuf.Type list_type The message type.
 ---@nodiscard
-function protobuf.list(element) end
+function codec.protobuf.list(element) end
 
 --- [SHARED AND MENU]
 ---
@@ -415,10 +415,10 @@ function protobuf.list(element) end
 --- local root = reader:readProto( Node, protobuf.tree( Vector3 ) )
 --- ```
 ---
----@param element protobuf.Type | protobuf.Enum | Class | string The type of the values, a bound class or a type name.
----@return protobuf.Type tree_type The message type.
+---@param element codec.protobuf.Type | codec.protobuf.Enum | Class | string The type of the values, a bound class or a type name.
+---@return codec.protobuf.Type tree_type The message type.
 ---@nodiscard
-function protobuf.tree(element) end
+function codec.protobuf.tree(element) end
 
 --- [SHARED AND MENU]
 ---
@@ -431,7 +431,7 @@ function protobuf.tree(element) end
 --- ```
 ---
 ---@param value any The object of a bound class, or any value with `proto_type`.
----@param proto_type protobuf.Type? The message type, the type of the object (`__proto`) by default.
+---@param proto_type codec.protobuf.Type? The message type, the type of the object (`__proto`) by default.
 ---@return integer byte_count The number of bytes written.
 function BinaryWriter.__base:writeProto(value, proto_type) end
 
@@ -448,7 +448,7 @@ function BinaryWriter.__base:writeProto(value, proto_type) end
 --- ```
 ---
 ---@param target any The class, the object or the message type.
----@param proto_type protobuf.Type? The message type, the type of the class or object (`__proto`) by default.
+---@param proto_type codec.protobuf.Type? The message type, the type of the class or object (`__proto`) by default.
 ---@return any message The decoded message.
 function BinaryReader.__base:readProto(target, proto_type) end
 

@@ -1,7 +1,7 @@
 ---@meta _
 
 
----@alias Material.Shader.name string
+---@alias gfx.Material.Shader.name string
 ---| "accumbuff5sample"
 ---| "Aftershock_dx9"
 ---| "Bik"
@@ -139,17 +139,17 @@
 --- Keys are `$`-prefixed parameter names ( which apply depends on the shader ) and the `Proxies` table,
 --- see `garrysmod.Material.KeyValues` for the common ones.
 ---
---- Values can be numbers, strings, booleans ( `1` / `0` ), `Texture` ( or texture names ),
+--- Values can be numbers, strings, booleans ( `1` / `0` ), `gfx.Texture` ( or texture names ),
 --- `Vector3` and `Vector4`; `Material:getParameters` also returns `VMatrix`.
 ---
----@class Material.Parameters
----@field ["$basetexture"] ( Texture | string | nil ) The base ( albedo ) texture.
----@field ["$bumpmap"] ( Texture | string | nil ) The normal map.
----@field ["$envmap"] ( Texture | string | nil ) The environment map, `"env_cubemap"` for the cubemap of the map.
----@field ["$detail"] ( Texture | string | nil ) The detail texture.
----@field ["$texture1"] ( Texture | string | nil ) The second texture of `screenspace_general`.
----@field ["$texture2"] ( Texture | string | nil ) The third texture of `screenspace_general`.
----@field ["$texture3"] ( Texture | string | nil ) The fourth texture of `screenspace_general`.
+---@class gfx.Material.Parameters
+---@field ["$basetexture"] ( gfx.Texture | string | nil ) The base ( albedo ) texture.
+---@field ["$bumpmap"] ( gfx.Texture | string | nil ) The normal map.
+---@field ["$envmap"] ( gfx.Texture | string | nil ) The environment map, `"env_cubemap"` for the cubemap of the map.
+---@field ["$detail"] ( gfx.Texture | string | nil ) The detail texture.
+---@field ["$texture1"] ( gfx.Texture | string | nil ) The second texture of `screenspace_general`.
+---@field ["$texture2"] ( gfx.Texture | string | nil ) The third texture of `screenspace_general`.
+---@field ["$texture3"] ( gfx.Texture | string | nil ) The fourth texture of `screenspace_general`.
 ---@field ["$pixshader"] ( string | nil ) The pixel shader `.vcs` name of `screenspace_general`.
 ---@field ["$vertexshader"] ( string | nil ) The vertex shader `.vcs` name of `screenspace_general`.
 ---@field ["$color"] ( Vector3 | string | nil ) The color tint, `0` - `1` channels.
@@ -183,14 +183,14 @@
 ---
 --- Render target options of `Texture( name, width, height, options )`, see [GetRenderTargetEx](https://wiki.facepunch.com/gmod/Global.GetRenderTargetEx).
 ---
----@class Texture.RenderTargetOptions
----@field size_mode Texture.SizeMode | nil How the size is chosen, `8` ( literal ) by default.
----@field depth_mode Texture.DepthMode | nil The depth buffer, `0` ( shared ) by default.
+---@class gfx.Texture.RenderTargetOptions
+---@field size_mode gfx.Texture.SizeMode | nil How the size is chosen, `8` ( literal ) by default.
+---@field depth_mode gfx.Texture.DepthMode | nil The depth buffer, `0` ( shared ) by default.
 ---@field texture_flags integer | nil The texture flags, see [TEXTUREFLAGS](https://wiki.facepunch.com/gmod/Enums/TEXTUREFLAGS), `0` by default.
 ---@field render_target_flags integer | nil The render target flags: `1` HDR, `2` automatic mipmaps ( render targets have no mipmaps in practice ), `4` unfilterable formats allowed, `0` by default.
----@field format Texture.Format | nil The pixel format, `0` ( RGBA8888 ) by default.
+---@field format gfx.Texture.Format | nil The pixel format, `0` ( RGBA8888 ) by default.
 
----@alias Texture.SizeMode integer
+---@alias gfx.Texture.SizeMode integer
 ---| 0 # RT_SIZE_NO_CHANGE: the size is kept as it is.
 ---| 1 # RT_SIZE_DEFAULT: the size is the nearest power of two.
 ---| 2 # RT_SIZE_PICMIP: the size is reduced by the texture quality setting.
@@ -202,13 +202,13 @@
 ---| 8 # RT_SIZE_LITERAL: the given size.
 ---| 9 # RT_SIZE_LITERAL_PICMIP: the given size, reduced by the texture quality setting.
 
----@alias Texture.DepthMode integer
+---@alias gfx.Texture.DepthMode integer
 ---| 0 # MATERIAL_RT_DEPTH_SHARED: the depth buffer of the frame buffer, becomes separate with MSAA enabled.
 ---| 1 # MATERIAL_RT_DEPTH_SEPARATE: an own depth buffer.
 ---| 2 # MATERIAL_RT_DEPTH_NONE: no depth buffer.
 ---| 3 # MATERIAL_RT_DEPTH_ONLY: only a depth buffer.
 
----@alias Texture.Format integer
+---@alias gfx.Texture.Format integer
 ---| -1 # IMAGE_FORMAT_DEFAULT
 ---| 0 # IMAGE_FORMAT_RGBA8888
 ---| 1 # IMAGE_FORMAT_ABGR8888
@@ -224,16 +224,16 @@
 
 --- [CLIENT]
 ---
---- The callbacks of a `MaterialProxy`.
+--- The callbacks of a `gfx.MaterialProxy`.
 ---
----@class MaterialProxy.Options
----@field bind fun( state: table, material: Material, entity: garrysmod.Entity ) Called every time a material with the proxy is drawn.
----@field init ( fun( state: table, material: Material, values: table<string, any> ) | nil ) Called once per material, with the settings of the proxy in the `.vmt` file.
+---@class gfx.MaterialProxy.Options
+---@field bind fun( state: table, material: gfx.Material, entity: garrysmod.Entity ) Called every time a material with the proxy is drawn.
+---@field init ( fun( state: table, material: gfx.Material, values: table<string, any> ) | nil ) Called once per material, with the settings of the proxy in the `.vmt` file.
 
 --- [CLIENT]
 ---
---- An active instance of a `MaterialProxy` for one material.
+--- An active instance of a `gfx.MaterialProxy` for one material.
 ---
----@class MaterialProxy.Instance : garrysmod.MatProxyInstance
+---@class gfx.MaterialProxy.Instance : garrysmod.MatProxyInstance
 ---@field state table The state table of the material, passed to `init` and `bind`.
----@field material Material The material of the instance, `Material` is the engine one.
+---@field material gfx.Material The material of the instance, `Material` is the engine one.

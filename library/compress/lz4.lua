@@ -12,8 +12,8 @@
 --- print( lz4.decompress( packed ) ) -- hello
 --- ```
 ---
----@class lz4
-lz4 = {}
+---@class compress.lz4
+compress.lz4 = {}
 
 --- [SHARED AND MENU]
 ---
@@ -26,7 +26,7 @@ lz4 = {}
 ---@param acceleration integer? A positive integer, defaults to `1`. Higher values may increase the compression speed, especially on incompressible data, at the cost of compression efficiency.
 ---@return string compressed The compressed data as a string.
 ---@nodiscard
-function lz4.compress(data, acceleration) end
+function compress.lz4.compress(data, acceleration) end
 
 --- [SHARED AND MENU]
 ---
@@ -42,4 +42,4 @@ function lz4.compress(data, acceleration) end
 ---@param data string The LZ4 block to decompress.
 ---@return string decompressed The decompressed string.
 ---@nodiscard
-function lz4.decompress(data) end
+function compress.lz4.decompress(data) end

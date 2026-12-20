@@ -118,7 +118,7 @@ function menu.options.isCustomLoadingScreenAllowed() end
 ---@nodiscard
 function menu.options.getScreenResolution() end
 
-menu.options.getFullscreen = window.isFullscreen
+menu.options.getFullscreen = gfx.window.isFullscreen
 
 --- [CLIENT AND MENU]
 ---

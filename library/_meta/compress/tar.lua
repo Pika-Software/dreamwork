@@ -5,16 +5,18 @@
 ---
 --- The type of the tar entry.
 ---
---- * `"0"` - regular file
---- * `"1"` - hard link to `link`
---- * `"2"` - symbolic link to `link`
---- * `"3"` - character device
---- * `"4"` - block device
---- * `"5"` - directory
---- * `"6"` - FIFO
---- * `"7"` - contiguous file
+--- * `"file"` - regular file
+--- * `"hardlink"` - hard link to `link`
+--- * `"symlink"` - symbolic link to `link`
+--- * `"character"` - character device
+--- * `"block"` - block device
+--- * `"directory"` - directory
+--- * `"fifo"` - FIFO
+--- * `"contiguous"` - contiguous file
 ---
----@alias Tar.FileType "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | string
+--- Other typeflags (e.g. GNU `"S"` sparse file) are kept as their single character.
+---
+---@alias compress.Tar.FileType "file" | "hardlink" | "symlink" | "character" | "block" | "directory" | "fifo" | "contiguous" | string
 
 --- [SHARED AND MENU]
 ---
@@ -23,9 +25,9 @@
 --- `content` is `nil` for entries of a parsed archive until it is read with `Tar:readFile`,
 --- the data stays in the archive string at `offset`.
 ---
----@class Tar.File
+---@class compress.Tar.File
 ---@field path string The path of the entry inside of the archive, e.g. `docs/readme.txt`, directories end with `/`.
----@field type Tar.FileType The type of the entry.
+---@field type compress.Tar.FileType The type of the entry.
 ---@field size integer The size of the content in bytes.
 ---@field mode integer The permission bits, e.g. `420` (`0644`).
 ---@field uid integer The user ID of the owner.

@@ -17,42 +17,42 @@
 --- print( Tar( data ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class Tar : Object
----@field __class TarClass
----@field files Tar.File[] The entries of the archive.
+---@class compress.Tar : Object
+---@field __class compress.TarClass
+---@field files compress.Tar.File[] The entries of the archive.
 ---@field file_count integer The number of entries.
 ---@field file_indexes table<string, integer> The indexes of entries in `files` by their paths.
 ---@field gzipped boolean `true` if the parsed archive was gzip compressed.
 ---@field data string | nil The parsed archive data, the content of not yet read entries.
-local __Tar = {}
+local Tar = {}
 
 --- [SHARED AND MENU]
 ---
 --- The class used to create new `Tar` objects.
 ---
 --- ```lua
---- local tar = Tar()
+--- local tar = compress.Tar()
 --- tar:addFile( "docs/readme.txt", "hello" )
---- print( Tar( tar:compile() ):readFile( "docs/readme.txt" ) ) -- hello
+--- print( compress.Tar( tar:compile() ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class TarClass : Tar, Class
----@field __base Tar
----@overload fun( data: string? ): Tar
-Tar = {}
+---@class compress.TarClass : compress.Tar, Class
+---@field __base compress.Tar
+---@overload fun( data: string? ): compress.Tar
+compress.Tar = {}
 
 ---@return string
 ---@nodiscard
 ---@protected
-function __Tar:__represent() end
+function Tar:__represent() end
 
----@return fun( tar: Tar, index: ( integer | nil ) ): ( integer | nil ), ( Tar.File | nil )
+---@return fun( tar: compress.Tar, index: ( integer | nil ) ): ( integer | nil ), ( compress.Tar.File | nil )
 ---@protected
-function __Tar:__pairs() end
+function Tar:__pairs() end
 
 ---@param data string?
 ---@protected
-function __Tar:__init(data) end
+function Tar:__init(data) end
 
 --- [SHARED AND MENU]
 ---
@@ -61,7 +61,7 @@ function __Tar:__init(data) end
 --- File contents are not copied, they are read from the data on demand by `readFile`.
 ---
 ---@param data string The `.tar` or `.tar.gz` data.
-function __Tar:parse(data) end
+function Tar:parse(data) end
 
 --- [SHARED AND MENU]
 ---
@@ -71,16 +71,16 @@ function __Tar:parse(data) end
 ---
 ---@return string data The `.tar` data.
 ---@nodiscard
-function __Tar:compile() end
+function Tar:compile() end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the entry of the archive.
 ---
 ---@param file_path string The path of the entry inside of the archive.
----@return Tar.File | nil file The entry, `nil` if there is no such entry.
+---@return compress.Tar.File | nil file The entry, `nil` if there is no such entry.
 ---@nodiscard
-function __Tar:getFile(file_path) end
+function Tar:getFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -89,7 +89,7 @@ function __Tar:getFile(file_path) end
 ---@param file_path string The path of the entry inside of the archive.
 ---@return string | nil content The content, `nil` if there is no such entry.
 ---@nodiscard
-function __Tar:readFile(file_path) end
+function Tar:readFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -98,8 +98,8 @@ function __Tar:readFile(file_path) end
 ---@param file_path string The path of the file inside of the archive, e.g. `docs/readme.txt`.
 ---@param content string The file content.
 ---@param mode integer? The permission bits, `420` (`0644`) by default.
----@return Tar.File file The added file.
-function __Tar:addFile(file_path, content, mode) end
+---@return compress.Tar.File file The added file.
+function Tar:addFile(file_path, content, mode) end
 
 --- [SHARED AND MENU]
 ---
@@ -107,8 +107,8 @@ function __Tar:addFile(file_path, content, mode) end
 ---
 ---@param directory_path string The path of the directory inside of the archive, `/` is appended if missing.
 ---@param mode integer? The permission bits, `493` (`0755`) by default.
----@return Tar.File file The added directory.
-function __Tar:addDirectory(directory_path, mode) end
+---@return compress.Tar.File file The added directory.
+function Tar:addDirectory(directory_path, mode) end
 
 --- [SHARED AND MENU]
 ---
@@ -116,8 +116,8 @@ function __Tar:addDirectory(directory_path, mode) end
 ---
 ---@param link_path string The path of the link inside of the archive.
 ---@param target string The path the link points to.
----@return Tar.File file The added link.
-function __Tar:addSymlink(link_path, target) end
+---@return compress.Tar.File file The added link.
+function Tar:addSymlink(link_path, target) end
 
 --- [SHARED AND MENU]
 ---
@@ -125,4 +125,4 @@ function __Tar:addSymlink(link_path, target) end
 ---
 ---@param file_path string The path of the entry inside of the archive.
 ---@return boolean removed `true` if the entry was removed, `false` if there is no such entry.
-function __Tar:removeFile(file_path) end
+function Tar:removeFile(file_path) end

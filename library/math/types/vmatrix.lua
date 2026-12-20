@@ -49,6 +49,7 @@ local __VMatrix = {}
 --- ```
 ---
 ---@class VMatrixClass : VMatrix, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `VMatrix`.
 ---@field __base VMatrix
 ---@overload fun( ...: number? ): VMatrix
 VMatrix = {}
@@ -56,7 +57,7 @@ VMatrix = {}
 ---@param value any
 ---@return boolean is_vmatrix
 ---@nodiscard
-function isVMatrix(value) end
+function VMatrix.is(value) end
 
 ---@param m11 number?
 ---@param m12 number?

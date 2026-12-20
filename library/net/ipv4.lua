@@ -141,17 +141,6 @@ function ipv4.cidr(ip_address, prefix_length) end
 
 --- [SHARED AND MENU]
 ---
---- Returns the network address and broadcast address for a given IPv4 address and CIDR prefix length.
----
----@param ip_address IPv4 The IP address.
----@param prefix_length integer The CIDR prefix length. <0-32>
----@return IPv4 network_address The network (first) address.
----@return IPv4 broadcast_address The broadcast (last) address.
----@nodiscard
-function ipv4.cdir(ip_address, prefix_length) end
-
---- [SHARED AND MENU]
----
 --- Returns the wildcard (inverted subnet mask) address of a network, e.g. `0.0.0.255` for a `/24` network.
 ---
 ---@param network_address IPv4 The network address.

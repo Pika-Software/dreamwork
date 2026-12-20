@@ -9,21 +9,14 @@
 --- ```
 ---
 ---@class game
+---@field version integer The version number of Garry's Mod, e.g. `201211` = `01.01.2012`.
+---@field branch "x86-64" | "dev" | "prerelease" | "unknown" | string The branch Garry's Mod is running on, `"unknown"` on the main branch.
 ---@field frame_time number The time it takes to run one frame in seconds.
 ---@field frames_per_second number The number of frames per second.
 ---@field tick_time number The measured time between ticks in seconds, averaged over half a second, the menu imitates a tick every frame.
 ---@field ticks_per_second number The measured number of ticks per second, averaged over half a second, the menu imitates a tick every frame.
 ---@field tick_count integer The id of the last processed tick, the menu counts imitated ticks.
 ---@field frame_count integer The number of the current frame, updated every frame, matches `FrameNumber` where it exists.
----@field PixelShaders1 boolean `true` if the current settings and the system allow the usage of pixel shaders 1.4, `false` otherwise.
----@field PixelShaders2 boolean `true` if the current settings and the system allow the usage of pixel shaders 2.0, `false` otherwise.
----@field VertexShaders boolean `true` if the current settings and the system allow the usage of vertex shaders 1.1, `false` otherwise.
----@field DirectX number The supported DirectX level, 8 for DX8, 9 for DX9, 10 for DX10, 11 for DX11.
----@field HDR boolean `true` if the current settings and the system allow the usage of HDR, `false` otherwise.
----@field DGVoodoo boolean `true` if `dgVoodoo.conf` is present next to the game executable.
----@field DXVK boolean `true` if the loaded `d3d9.dll` is a DXVK wrapper.
----@field ReShade boolean `true` if the loaded `d3d9.dll` embeds ReShade.
----@field DXVKVersion string | nil The DXVK version string from `d3d9.dll` (e.g. `"3.2"` or `"2.7.1-509-g1676dcaf342a9b1"`), `nil` if DXVK is not present or the version marker is missing.
 game = {}
 
 --- [SHARED AND MENU]
@@ -89,7 +82,7 @@ game.frames_per_second = 60
 ---
 --- Called when the content of a game is mounted or unmounted, after its `path` is updated in the virtual file system.
 ---
---- Arguments: `game: Game`, `is_mounted: boolean`.
+--- Arguments: `game: game.Content`, `is_mounted: boolean`.
 ---
 ---@type Event
 game.Mount = nil

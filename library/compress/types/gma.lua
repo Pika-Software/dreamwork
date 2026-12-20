@@ -7,61 +7,61 @@
 --- Parses and builds the same format as `gmad`, legacy LZMA compressed addons are decompressed on parse.
 ---
 --- ```lua
---- local addon = Addon()
+--- local addon = compress.GMA()
 --- addon.title = "My Addon"
 --- addon.type = "tool"
 --- addon.tags = { "fun", "build" }
 --- addon:addFile( "lua/autorun/test.lua", "print( 'hello' )" )
 ---
 --- local data = addon:compile()
---- print( Addon( data ):readFile( "lua/autorun/test.lua" ) ) -- print( 'hello' )
+--- print( compress.GMA( data ):readFile( "lua/autorun/test.lua" ) ) -- print( 'hello' )
 --- ```
 ---
----@class Addon : Object
----@field __class AddonClass
+---@class compress.GMA : Object
+---@field __class compress.GMAClass
 ---@field format_version integer The version of the `.gma` format, `3` by default.
 ---@field steamid steam.Identifier The Steam ID of the author, all zero bytes by default (`gmad` doesn't set it).
 ---@field timestamp integer The Unix timestamp of the creation in seconds.
 ---@field required_content string[] The content required by the addon, unused by the game.
 ---@field title string The title of the addon.
 ---@field description string The description of the addon.
----@field type string The type of the addon, one of `AddonClass.Types`.
----@field tags string[] The tags of the addon, from `1` to `3` of `AddonClass.Tags`.
+---@field type string The type of the addon, one of `GMAClass.Types`.
+---@field tags string[] The tags of the addon, from `1` to `3` of `GMAClass.Tags`.
 ---@field author string The author of the addon, unused by the game.
 ---@field version integer The version of the addon, unused by the game.
----@field files Addon.File[] The files of the addon.
+---@field files compress.GMA.File[] The files of the addon.
 ---@field file_count integer The number of files.
 ---@field size integer The size of the addon data in bytes without the trailing checksum, `0` until parsed or compiled.
 ---@field checksum integer The CRC-32 checksum of the addon data, `0` until parsed or compiled.
 ---@field legacy boolean `true` if the parsed addon was LZMA compressed.
 ---@field data string | nil The parsed addon data, the content of not yet read files.
 ---@field file_indexes table<string, integer> The indexes of files in `files` by their paths.
-local __Addon = {}
+local GMA = {}
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `Addon` objects.
+--- The class used to create new `GMA` objects.
 ---
 --- ```lua
---- local addon = Addon()
+--- local addon = compress.GMA()
 --- addon:addFile( "lua/autorun/test.lua", "print( 'hello' )" )
---- print( Addon( addon:compile() ):readFile( "lua/autorun/test.lua" ) ) -- print( 'hello' )
+--- print( compress.GMA( addon:compile() ):readFile( "lua/autorun/test.lua" ) ) -- print( 'hello' )
 --- ```
 ---
----@class AddonClass : Addon, Class
----@field __base Addon
----@overload fun( data: string?, ratio: number? ): Addon
-Addon = {}
+---@class compress.GMAClass : compress.GMA, Class
+---@field __base compress.GMA
+---@overload fun( data: string?, ratio: number? ): compress.GMA
+compress.GMA = {}
 
 --- `GMAD` as little endian uint32.
 ---
 ---@type integer
-Addon.Signature = nil
+compress.GMA.Signature = nil
 
 --- The latest supported format version.
 ---
 ---@type integer
-Addon.Version = nil
+compress.GMA.Version = nil
 
 --- [SHARED AND MENU]
 ---
@@ -70,7 +70,7 @@ Addon.Version = nil
 ---@param type_name string The addon type, e.g. `tool`.
 ---@return boolean is_valid `true` if the type is allowed.
 ---@nodiscard
-function Addon.isValidType(type_name) end
+function compress.GMA.isValidType(type_name) end
 
 --- [SHARED AND MENU]
 ---
@@ -79,7 +79,7 @@ function Addon.isValidType(type_name) end
 ---@param tag_name string The addon tag, e.g. `fun`.
 ---@return boolean is_valid `true` if the tag is allowed.
 ---@nodiscard
-function Addon.isValidTag(tag_name) end
+function compress.GMA.isValidTag(tag_name) end
 
 --- [SHARED AND MENU]
 ---
@@ -88,21 +88,21 @@ function Addon.isValidTag(tag_name) end
 ---@param file_path string The path of the file inside of the addon, e.g. `lua/autorun/test.lua`.
 ---@return boolean is_allowed `true` if the path is allowed.
 ---@nodiscard
-function Addon.isAllowedPath(file_path) end
+function compress.GMA.isAllowedPath(file_path) end
 
 ---@return string
 ---@nodiscard
 ---@protected
-function __Addon:__represent() end
+function GMA:__represent() end
 
----@return fun( addon: Addon, index: ( integer | nil ) ): ( integer | nil ), ( Addon.File | nil )
+---@return fun( addon: compress.GMA, index: ( integer | nil ) ): ( integer | nil ), ( compress.GMA.File | nil )
 ---@protected
-function __Addon:__pairs() end
+function GMA:__pairs() end
 
 ---@param data string?
 ---@param ratio number?
 ---@protected
-function __Addon:__init(data, ratio) end
+function GMA:__init(data, ratio) end
 
 --- [SHARED AND MENU]
 ---
@@ -118,7 +118,7 @@ function __Addon:__init(data, ratio) end
 ---@param data string The `.gma` data.
 ---@param ratio number? The maximum allowed compression ratio of legacy addons, no limit by default.
 ---@async
-function __Addon:parse(data, ratio) end
+function GMA:parse(data, ratio) end
 
 --- [SHARED AND MENU]
 ---
@@ -130,16 +130,16 @@ function __Addon:parse(data, ratio) end
 ---
 ---@return string data The `.gma` data.
 ---@nodiscard
-function __Addon:compile() end
+function GMA:compile() end
 
 --- [SHARED AND MENU]
 ---
 --- Returns the file of the addon.
 ---
 ---@param file_path string The path of the file inside of the addon.
----@return Addon.File | nil file The file, `nil` if there is no such file.
+---@return compress.GMA.File | nil file The file, `nil` if there is no such file.
 ---@nodiscard
-function __Addon:getFile(file_path) end
+function GMA:getFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -148,7 +148,7 @@ function __Addon:getFile(file_path) end
 ---@param file_path string The path of the file inside of the addon.
 ---@return string | nil content The file content, `nil` if there is no such file.
 ---@nodiscard
-function __Addon:readFile(file_path) end
+function GMA:readFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -158,8 +158,8 @@ function __Addon:readFile(file_path) end
 ---
 ---@param file_path string The path of the file inside of the addon, e.g. `lua/autorun/test.lua`.
 ---@param content string The file content.
----@return Addon.File file The added file.
-function __Addon:addFile(file_path, content) end
+---@return compress.GMA.File file The added file.
+function GMA:addFile(file_path, content) end
 
 --- [SHARED AND MENU]
 ---
@@ -167,7 +167,7 @@ function __Addon:addFile(file_path, content) end
 ---
 ---@param file_path string The path of the file inside of the addon.
 ---@return boolean removed `true` if the file was removed, `false` if there is no such file.
-function __Addon:removeFile(file_path) end
+function GMA:removeFile(file_path) end
 
 --- [SHARED AND MENU]
 ---
@@ -178,7 +178,7 @@ function __Addon:removeFile(file_path) end
 ---@return boolean is_valid `true` if all checksums match.
 ---@return string | nil file_path The path of the first damaged file, `nil` if the addon data itself is damaged.
 ---@nodiscard
-function __Addon:verify() end
+function GMA:verify() end
 
 --- [SHARED AND MENU]
 ---
@@ -188,7 +188,7 @@ function __Addon:verify() end
 ---@return boolean is_valid `true` if the addon follows the rules.
 ---@return string | nil reason The reason why the addon is invalid.
 ---@nodiscard
-function __Addon:isAllowed() end
+function GMA:isAllowed() end
 
 --- [SHARED AND MENU]
 ---
@@ -201,4 +201,4 @@ function __Addon:isAllowed() end
 ---@return boolean success `true` if the addon was mounted.
 ---@return string[] files If successful, a list of files that have been mounted.
 ---@async
-function __Addon:mount() end
+function GMA:mount() end

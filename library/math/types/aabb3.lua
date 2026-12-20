@@ -29,6 +29,7 @@ local __AABB3 = {}
 --- ```
 ---
 ---@class AABB3Class : AABB3, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `AABB3`.
 ---@field __base AABB3
 ---@overload fun( minX: number?, minY: number?, minZ: number?, maxX: number?, maxY: number?, maxZ: number? ): AABB3
 AABB3 = {}
@@ -36,7 +37,7 @@ AABB3 = {}
 ---@param value any
 ---@return boolean is_aabb3
 ---@nodiscard
-function isAABB3(value) end
+function AABB3.is(value) end
 
 ---@param minX number?
 ---@param minY number?

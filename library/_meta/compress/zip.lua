@@ -7,7 +7,7 @@
 ---
 --- Only `0` (stored), `8` (deflate) and `14` (LZMA) can be read and written, the rest are listed to identify files.
 ---
----@alias Zip.Method
+---@alias compress.Zip.Method
 ---| 0 # Stored, no compression.
 ---| 1 # Shrunk, LZW with partial clearing (PKZIP 1.x).
 ---| 2 # Reduced with compression factor 1.
@@ -41,12 +41,12 @@
 --- `content` is `nil` for files of a parsed archive, the compressed data stays in the archive string at `offset`,
 --- `compressed` is the compressed data of added files.
 ---
----@class Zip.File
+---@class compress.Zip.File
 ---@field path string The path of the file inside of the archive, e.g. `docs/readme.txt`, directories end with `/`.
 ---@field size integer The uncompressed size of the file in bytes.
 ---@field compressed_size integer The compressed size of the file in bytes.
 ---@field checksum integer The CRC-32 checksum of the uncompressed content.
----@field method Zip.Method The compression method, only `0` (stored), `8` (deflate) and `14` (LZMA) can be read.
+---@field method compress.Zip.Method The compression method, only `0` (stored), `8` (deflate) and `14` (LZMA) can be read.
 ---@field flags integer The general purpose flags, `1` means the file is encrypted.
 ---@field timestamp integer The Unix timestamp of the last modification in seconds.
 ---@field comment string The file comment.

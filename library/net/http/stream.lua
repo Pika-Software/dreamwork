@@ -9,7 +9,7 @@
 ---@field queue Queue<string> Received chunks not read yet.
 ---@field url string The requested address.
 ---@field ended boolean `true` once the body was received completely or the request failed.
----@field error HTTPError | nil The failure, thrown by `:read` once the received chunks are read.
+---@field error http.Error | nil The failure, thrown by `:read` once the received chunks are read.
 ---@field waiter thread | nil The coroutine suspended in `:read`.
 
 --- [CLIENT AND MENU]
@@ -28,7 +28,7 @@
 ---
 --- An HTTP response body read in chunks while it downloads.
 ---
---- Runs the browser `fetch` in a shared headless `WebClient`, so the server must allow
+--- Runs the browser `fetch` in a shared headless `web.Client`, so the server must allow
 --- cross-origin requests ( `Access-Control-Allow-Origin` ), the page origin is `asset://`.
 ---
 ---@class http.Stream : Object
@@ -58,7 +58,7 @@ function Stream:abort() end
 ---
 --- Returns the next received chunk of the body, waiting for it if needed.
 ---
---- Throws the `HTTPError` of a failed request ( connection, CORS, interrupted body )
+--- Throws the `http.Error` of a failed request ( connection, CORS, interrupted body )
 --- after the chunks received before the failure were read, then again on every call.
 ---
 ---@return string | nil chunk The next chunk, or `nil` once the body ended.
@@ -74,7 +74,7 @@ function Stream:read() end
 ---@alias http.Stream.ResponseHandler fun( stream: http.Stream, status: integer, headers: table<string, string> )
 ---@alias http.Stream.DataHandler fun( stream: http.Stream, chunk: string )
 ---@alias http.Stream.EndHandler fun( stream: http.Stream )
----@alias http.Stream.ErrorHandler fun( stream: http.Stream, err: HTTPError )
+---@alias http.Stream.ErrorHandler fun( stream: http.Stream, err: http.Error )
 
 --- [CLIENT AND MENU]
 ---
@@ -127,7 +127,7 @@ function Stream:clear(event) end
 --- Waits until the given event fires, then resumes with that event's arguments.
 ---
 --- Past events return immediately: `"response"` once the response arrived, `"end"` once the body ended,
---- `"error"` once the request failed. Awaiting any other event throws the request's `HTTPError` when it fails first.
+--- `"error"` once the request failed. Awaiting any other event throws the request's `http.Error` when it fails first.
 ---
 ---@param event http.Stream.Event
 ---@return any ...
@@ -136,7 +136,7 @@ function Stream:clear(event) end
 ---@overload fun( self: http.Stream, event: "response" ): http.Stream, integer, table<string, string>
 ---@overload fun( self: http.Stream, event: "data" ): http.Stream, string
 ---@overload fun( self: http.Stream, event: "end" ): http.Stream
----@overload fun( self: http.Stream, event: "error" ): http.Stream, HTTPError
+---@overload fun( self: http.Stream, event: "error" ): http.Stream, http.Error
 function Stream:await(event) end
 
 --- [CLIENT AND MENU]

@@ -10,8 +10,8 @@
 --- print( base16.encode( "hi" ) ) -- 6869
 --- print( base16.decode( "6869" ) ) -- hi
 --- ```
----@class base16
-base16 = {}
+---@class codec.base16
+codec.base16 = {}
 
 --- [SHARED AND MENU]
 ---
@@ -20,7 +20,7 @@ base16 = {}
 ---@param raw_str string The string to encode.
 ---@return string base16_str The encoded string.
 ---@nodiscard
-function base16.encode(raw_str) end
+function codec.base16.encode(raw_str) end
 
 --- [SHARED AND MENU]
 ---
@@ -33,7 +33,7 @@ function base16.encode(raw_str) end
 ---@param end_position integer? The end position of the base16 string, default is the length of the base16 string.
 ---@return string raw_str The decoded string.
 ---@nodiscard
-function base16.decode(base16_str, start_position, end_position) end
+function codec.base16.decode(base16_str, start_position, end_position) end
 
 --- [SHARED AND MENU]
 ---
@@ -43,7 +43,7 @@ function base16.decode(base16_str, start_position, end_position) end
 ---@return boolean is_valid `true` if the base16 string is valid, otherwise `false`.
 ---@return nil | string err_msg The error message.
 ---@nodiscard
-function base16.validate(base16_str) end
+function codec.base16.validate(base16_str) end
 
 --- [SHARED AND MENU]
 ---
@@ -54,7 +54,7 @@ function base16.validate(base16_str) end
 ---@param base16_str string The base16 string to escape.
 ---@return string base16_escape_str The escaped base16 string.
 ---@nodiscard
-function base16.escape(base16_str) end
+function codec.base16.escape(base16_str) end
 
 --- [SHARED AND MENU]
 ---
@@ -65,4 +65,4 @@ function base16.escape(base16_str) end
 ---@param base16_escape_str string The base16 string to unescape.
 ---@return string base16_str The unescaped base16 string.
 ---@nodiscard
-function base16.unescape(base16_escape_str) end
+function codec.base16.unescape(base16_escape_str) end

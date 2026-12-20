@@ -90,6 +90,8 @@ local __URL = {}
 --- URL( "/en-US/docs" )                          -- error: Missing scheme
 --- ```
 ---@class URLClass : URL, Class
+---@field isSearchParams fun( value: any ): boolean Returns `true` if the value is a `URLSearchParams`.
+---@field is fun( value: any ): boolean Returns `true` if the value is a `URL`.
 ---@field __base URL
 ---@overload fun( url: string, base: string | URL | nil ): URL
 URL = {}
@@ -153,7 +155,7 @@ URL.SearchParams = SearchParamsClass
 ---@param value any The value to check.
 ---@return boolean result Returns `true` if the value is a `URL.SearchParams`, otherwise `false`.
 ---@nodiscard
-function isURLSearchParams(value) end
+function URL.isSearchParams(value) end
 
 --- [SHARED AND MENU]
 ---
@@ -162,7 +164,7 @@ function isURLSearchParams(value) end
 ---@param value any The value to check.
 ---@return boolean result Returns `true` if the value is a `URL`, otherwise `false`.
 ---@nodiscard
-function isURL(value) end
+function URL.is(value) end
 
 ---@param query string | { [ 1 ]: string, [ 2 ]: string | nil }[] | nil
 ---@param url URL?

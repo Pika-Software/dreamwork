@@ -5,36 +5,36 @@
 --- A named set of files sent from the server to the clients over the global transport.
 ---
 --- The server adds files and marks them as ready, the clients receive the ready files
---- of every channel the server has, even before they create the channel.
---- The channels of a package are prefixed with its id (`{id}::{name}`) and dropped when the package unloads.
+--- of every file set the server has, even before they create the set.
+--- The file sets of a package are prefixed with its id (`{id}::{name}`) and dropped when the package unloads.
 ---
----@class FileChannel : Object
----@field __class FileChannelClass
----@field Updated Event Called on the client with `table<string, dreamwork.transport.File>` when the received files of the channel change.
----@field Received Event Called on the client for every downloaded file of the channel, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it and `true` if it was received.
-local __FileChannel = {}
+---@class net.FileSet : Object
+---@field __class net.FileSetClass
+---@field Updated Event Called on the client with `table<string, dreamwork.transport.File>` when the received files of the set change.
+---@field Received Event Called on the client for every downloaded file of the set, with its `dreamwork.transport.ManifestEntry`, the transport that delivered it and `true` if it was received.
+local FileSet = {}
 
 --- [SHARED]
 ---
---- The class of `FileChannel`, call it to create or get a channel.
+--- The class of `net.FileSet`, call it to create or get a file set.
 ---
----@class FileChannelClass : FileChannel, Class
----@field __base FileChannel
----@overload fun( name: string ): FileChannel
-FileChannel = {}
+---@class net.FileSetClass : net.FileSet, Class
+---@field __base net.FileSet
+---@overload fun( name: string ): net.FileSet
+net.FileSet = {}
 
 ---@param name string
----@return FileChannel | nil object
+---@return net.FileSet | nil object
 ---@protected
-function FileChannel:__new(name) end
+function net.FileSet:__new(name) end
 
 ---@return string
 ---@protected
-function __FileChannel:__represent() end
+function FileSet:__represent() end
 
 ---@param key any
 ---@protected
-function __FileChannel:__index(key) end
+function FileSet:__index(key) end
 
 --- [SHARED]
 ---
@@ -42,7 +42,7 @@ function __FileChannel:__index(key) end
 ---
 ---@return string name
 ---@nodiscard
-function __FileChannel:getName() end
+function FileSet:getName() end
 
 --- [SHARED]
 ---
@@ -50,7 +50,7 @@ function __FileChannel:getName() end
 ---
 ---@return table<string, dreamwork.transport.File> files The files by their names, do not modify.
 ---@nodiscard
-function __FileChannel:getFiles() end
+function FileSet:getFiles() end
 
 --- [SHARED]
 ---
@@ -58,4 +58,4 @@ function __FileChannel:getFiles() end
 ---
 ---@return boolean is_ready
 ---@nodiscard
-function __FileChannel:isReady() end
+function FileSet:isReady() end

@@ -99,6 +99,7 @@ function __Error:display() end
 --- ```
 ---
 ---@class ErrorClass : Error, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Error`.
 ---@field __base Error
 ---@overload fun( message: ( string | nil ) ): Error
 Error = {}
@@ -110,7 +111,7 @@ Error = {}
 ---@param value any
 ---@return boolean is_error
 ---@nodiscard
-function isError(value) end
+function Error.is(value) end
 
 --- [SHARED AND MENU]
 ---
@@ -748,48 +749,48 @@ AsyncFileSystemError = {}
 --- `status` is `nil` when no response was received (connection, TLS, timeout, ...).
 ---
 --- ```lua
---- HTTPError( 404, "https://example.com/a" ) -- "HTTP 404 Not Found - Resource not found (url: https://example.com/a)"
---- HTTPError( nil, "https://example.com/a", "Timeout was reached" ) -- "HTTP request failed: Timeout was reached (url: https://example.com/a)"
---- HTTPError.Messages[ 429 ] -- "Too Many Requests - Rate limit exceeded"
+--- http.Error( 404, "https://example.com/a" ) -- "HTTP 404 Not Found - Resource not found (url: https://example.com/a)"
+--- http.Error( nil, "https://example.com/a", "Timeout was reached" ) -- "HTTP request failed: Timeout was reached (url: https://example.com/a)"
+--- http.Error.Messages[ 429 ] -- "Too Many Requests - Rate limit exceeded"
 --- ```
 ---
----@class HTTPError : Error
----@field __class HTTPErrorClass
+---@class http.Error : Error
+---@field __class http.ErrorClass
 ---@field __parent Error
 ---@field message string | nil The reason of the failure, or extra details about the status code.
 ---@field status integer | nil The response status code, `nil` if no response was received.
 ---@field url string | nil The URL of the request.
 ---@field Messages table<integer, string> The status code description lookup table.
-local __HTTPError = {}
+local HTTPError = {}
 
 ---@type table<integer, string>
-__HTTPError.Messages = nil
+HTTPError.Messages = nil
 
 ---@param status integer | nil
 ---@param url string | nil
 ---@param message string | nil
 ---@protected
-function __HTTPError:__init(status, url, message) end
+function HTTPError:__init(status, url, message) end
 
 ---@param error_message string | nil
 ---@return string
 ---@protected
-function __HTTPError:__message(error_message) end
+function HTTPError:__message(error_message) end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `HTTPError` instances.
+--- The class used to create new `http.Error` instances.
 ---
 --- ```lua
---- local err = HTTPError( 404, "https://example.com/a" )
+--- local err = http.Error( 404, "https://example.com/a" )
 --- error( err )
 --- ```
 ---
----@class HTTPErrorClass : HTTPError, ErrorClass
----@field __base HTTPError
+---@class http.ErrorClass : http.Error, ErrorClass
+---@field __base http.Error
 ---@field __parent ErrorClass
----@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): HTTPError
-HTTPError = {}
+---@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): http.Error
+http.Error = {}
 
 --- [SHARED AND MENU]
 ---
@@ -798,45 +799,45 @@ HTTPError = {}
 --- `rcode` is the DNS response code, `nil` when the response was missing or malformed.
 ---
 --- ```lua
---- DNSError( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
---- DNSError( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
---- DNSError.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
+--- dns.Error( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
+--- dns.Error( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
+--- dns.Error.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
 --- ```
 ---
----@class DNSError : Error
----@field __class DNSErrorClass
+---@class dns.Error : Error
+---@field __class dns.ErrorClass
 ---@field __parent Error
 ---@field message string | nil The reason of the failure, or extra details about the response code.
 ---@field rcode integer | nil The DNS response code, `nil` if no valid response was received.
 ---@field name string | nil The queried name.
 ---@field Messages table<integer, string> The response code description lookup table.
-local __DNSError = {}
+local DNSError = {}
 
 ---@type table<integer, string>
-__DNSError.Messages = nil
+DNSError.Messages = nil
 
 ---@param rcode integer | nil
 ---@param name string | nil
 ---@param message string | nil
 ---@protected
-function __DNSError:__init(rcode, name, message) end
+function DNSError:__init(rcode, name, message) end
 
 ---@param error_message string | nil
 ---@return string
 ---@protected
-function __DNSError:__message(error_message) end
+function DNSError:__message(error_message) end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `DNSError` instances.
+--- The class used to create new `dns.Error` instances.
 ---
 --- ```lua
---- local err = DNSError( 3, "example.test" )
+--- local err = dns.Error( 3, "example.test" )
 --- error( err )
 --- ```
 ---
----@class DNSErrorClass : DNSError, ErrorClass
----@field __base DNSError
+---@class dns.ErrorClass : dns.Error, ErrorClass
+---@field __base dns.Error
 ---@field __parent ErrorClass
----@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): DNSError
-DNSError = {}
+---@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): dns.Error
+dns.Error = {}

@@ -9,8 +9,8 @@
 ---
 --- The key is seeded from the best available source, see `crypto.random.source`:
 --- * `"os"` - the operating system generator (`RtlGenRandom` on Windows, `/dev/urandom` elsewhere),
----   needs `ffi`, the generator is reseeded from it on every refill.
---- * `"jitter"` - without `ffi` the seed is SHA-256 of high-resolution timer jitter, memory addresses
+---   needs `jit.ffi`, the generator is reseeded from it on every refill.
+--- * `"jitter"` - without `jit.ffi` the seed is SHA-256 of high-resolution timer jitter, memory addresses
 ---   and clocks, and timer samples from every tick keep being mixed in. Strong in practice,
 ---   but not provable, feed extra entropy with `crypto.random.mix` when you have some.
 ---
@@ -19,7 +19,7 @@
 ---
 --- ```lua
 --- local str = crypto.random.bytes( 16 )
---- printf( "%d - %s", #str, base16.encode( str ) ) -- 16 - D1F1D0D74766AE25C5499CBB81D403DB
+--- printf( "%d - %s", #str, codec.base16.encode( str ) ) -- 16 - D1F1D0D74766AE25C5499CBB81D403DB
 --- ```
 ---
 ---@class crypto.random

@@ -26,6 +26,7 @@ local __Vector4 = {}
 --- The class used to create new `Vector4` instances.
 ---
 ---@class Vector4Class : Vector4, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Vector4`.
 ---@field __base Vector4
 ---@overload fun( x: number?, y: number?, z: number?, w: number? ): Vector4
 Vector4 = {}
@@ -33,7 +34,7 @@ Vector4 = {}
 ---@param value any
 ---@return boolean is_vector4
 ---@nodiscard
-function isVector4(value) end
+function Vector4.is(value) end
 
 ---@param x number?
 ---@param y number?

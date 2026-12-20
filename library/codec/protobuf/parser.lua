@@ -4,35 +4,35 @@
 ---
 --- The parsed `.proto` file, see `protobuf.parseSchema`.
 ---
----@class protobuf.FileDescriptor
+---@class codec.protobuf.FileDescriptor
 ---@field name string The name of the file, imports refer to it by this name.
 ---@field ["package"] string The protobuf package, `""` if the file has none.
 ---@field syntax "proto2" | "proto3" The syntax of the file.
----@field imports protobuf.ImportDescriptor[] The imported files.
----@field messages protobuf.MessageDescriptor[] The top-level messages.
----@field enums protobuf.EnumDescriptor[] The top-level enums.
+---@field imports codec.protobuf.ImportDescriptor[] The imported files.
+---@field messages codec.protobuf.MessageDescriptor[] The top-level messages.
+---@field enums codec.protobuf.EnumDescriptor[] The top-level enums.
 
 --- [SHARED AND MENU]
 ---
----@class protobuf.ImportDescriptor
+---@class codec.protobuf.ImportDescriptor
 ---@field path string The imported file name.
 ---@field ["public"] boolean `true` for `import public`.
 ---@field weak boolean `true` for `import weak`.
 
 --- [SHARED AND MENU]
 ---
----@class protobuf.MessageDescriptor
+---@class codec.protobuf.MessageDescriptor
 ---@field name string The short name.
 ---@field full_name string The name with the protobuf package and the parent messages, e.g. `my_pkg.Outer.Inner`.
----@field fields protobuf.FieldDescriptor[] The fields in declaration order.
+---@field fields codec.protobuf.FieldDescriptor[] The fields in declaration order.
 ---@field oneofs string[] The names of the `oneof` groups, `FieldDescriptor.oneof` is an index in it.
----@field messages protobuf.MessageDescriptor[] The nested messages, including the generated `map` entries.
----@field enums protobuf.EnumDescriptor[] The nested enums.
+---@field messages codec.protobuf.MessageDescriptor[] The nested messages, including the generated `map` entries.
+---@field enums codec.protobuf.EnumDescriptor[] The nested enums.
 ---@field map_entry boolean `true` for the generated `map<K, V>` entry messages.
 
 --- [SHARED AND MENU]
 ---
----@class protobuf.FieldDescriptor
+---@class codec.protobuf.FieldDescriptor
 ---@field name string The name of the field.
 ---@field number integer The field number.
 ---@field label "optional" | "required" | "repeated" | nil The label, `nil` for proto3 fields without one.
@@ -41,11 +41,11 @@
 ---@field oneof integer | nil The index in `MessageDescriptor.oneofs`.
 ---@field packed boolean | nil The `packed` option, `nil` if not set.
 ---@field default any The `default` option of proto2 fields, already converted to its type when possible.
----@field resolved protobuf.Type | protobuf.Enum | string | nil The type of generated fields (`protobuf.list`, ...), set instead of resolving `type_name`.
+---@field resolved codec.protobuf.Type | codec.protobuf.Enum | string | nil The type of generated fields (`protobuf.list`, ...), set instead of resolving `type_name`.
 
 --- [SHARED AND MENU]
 ---
----@class protobuf.EnumDescriptor
+---@class codec.protobuf.EnumDescriptor
 ---@field name string The short name.
 ---@field full_name string The name with the protobuf package and the parent messages.
 ---@field values { name: string, number: integer }[] The values in declaration order.
@@ -69,6 +69,6 @@
 ---
 ---@param source string The text of the file.
 ---@param file_name string? The file name used in errors, `"<string>"` by default.
----@return protobuf.FileDescriptor descriptor The parsed file.
+---@return codec.protobuf.FileDescriptor descriptor The parsed file.
 ---@nodiscard
-function protobuf.parseSchema(source, file_name) end
+function codec.protobuf.parseSchema(source, file_name) end

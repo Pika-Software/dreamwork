@@ -355,7 +355,7 @@ ascii.art.scheme = nil
 --- This is `unicode.displayWidth` with invalid UTF-8 counted as U+FFFD, which is
 --- the same measure `art.pad`, `art.box` and `art.grid` use.
 ---
----@see unicode.displayWidth
+---@see codec.unicode.displayWidth
 ---
 ---@param text string The text to measure.
 ---@return integer width The width of `text` in columns.
@@ -389,7 +389,7 @@ function ascii.art.pad(text, width, alignment) end
 ---
 --- When `width` is `nil` or less than `1`, the text is only split on newlines.
 ---
----@see unicode.wrap
+---@see codec.unicode.wrap
 ---
 ---@param text string The text to wrap.
 ---@param width integer? The maximum width of a line, in columns.

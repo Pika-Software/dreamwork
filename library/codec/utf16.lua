@@ -15,10 +15,10 @@
 --- local text = utf16.char( 0x68, 0x69 )
 --- print( utf16.len( text ) ) -- 2
 --- ```
----@class utf16
-utf16 = {}
+---@class codec.utf16
+codec.utf16 = {}
 
----@alias utf16.ErrorCode
+---@alias codec.utf16.ErrorCode
 ---| 1 # Unexpected end of string (odd number of bytes).
 ---| 2 # Unpaired high surrogate.
 ---| 3 # Unpaired low surrogate.
@@ -36,7 +36,7 @@ utf16 = {}
 ---@param stack_level integer? The error level, relative to the caller, `1` (default) blames the caller of this function.
 ---@return string utf16_sequence The UTF-16 sequence.
 ---@nodiscard
-function utf16.encode(utf16_codepoint, lax, big_endian, stack_level) end
+function codec.utf16.encode(utf16_codepoint, lax, big_endian, stack_level) end
 
 --- [SHARED AND MENU]
 ---
@@ -54,9 +54,9 @@ function utf16.encode(utf16_codepoint, lax, big_endian, stack_level) end
 ---@return integer | nil utf16_codepoint The decoded code point, or `nil` if the sequence is invalid.
 ---@return integer sequence_length The length of the sequence in bytes, at least `1`.
 ---@return integer | nil error_position The position of the invalid sequence, `nil` if the sequence is valid.
----@return utf16.ErrorCode | nil error_code The error code, `nil` if the sequence is valid.
+---@return codec.utf16.ErrorCode | nil error_code The error code, `nil` if the sequence is valid.
 ---@nodiscard
-function utf16.decode(utf16_string, index, end_index, lax, big_endian, stack_level) end
+function codec.utf16.decode(utf16_string, index, end_index, lax, big_endian, stack_level) end
 
 --- [SHARED AND MENU]
 ---
@@ -69,7 +69,7 @@ function utf16.decode(utf16_string, index, end_index, lax, big_endian, stack_lev
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return integer utf16_codepoint_count The number of code points.
 ---@nodiscard
-function utf16.len(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.len(utf16_string, start_position, end_position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -83,7 +83,7 @@ function utf16.len(utf16_string, start_position, end_position, lax, big_endian) 
 ---@return integer[] utf16_codepoints The code points.
 ---@return integer utf16_codepoint_count The number of code points.
 ---@nodiscard
-function utf16.unpack(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.unpack(utf16_string, start_position, end_position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -95,7 +95,7 @@ function utf16.unpack(utf16_string, start_position, end_position, lax, big_endia
 ---@param big_endian boolean? Whether to produce a big-endian string.
 ---@return string utf16_string The UTF-16 string.
 ---@nodiscard
-function utf16.pack(utf16_codepoints, utf16_codepoint_count, lax, big_endian) end
+function codec.utf16.pack(utf16_codepoints, utf16_codepoint_count, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -108,7 +108,7 @@ function utf16.pack(utf16_codepoints, utf16_codepoint_count, lax, big_endian) en
 ---@param ... integer The rest of the code points.
 ---@return string utf16_string The UTF-16 string.
 ---@nodiscard
-function utf16.char(a, b, ...) end
+function codec.utf16.char(a, b, ...) end
 
 --- [SHARED AND MENU]
 ---
@@ -126,7 +126,7 @@ function utf16.char(a, b, ...) end
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return integer ... The code points.
 ---@nodiscard
-function utf16.codepoint(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.codepoint(utf16_string, start_position, end_position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -152,7 +152,7 @@ function utf16.codepoint(utf16_string, start_position, end_position, lax, big_en
 ---@return integer | nil start_position The position of the first byte of the code point, or `nil` if the string has no such code point.
 ---@return integer | nil end_position The position of the last byte of the code point, or `nil` if the string has no such code point.
 ---@nodiscard
-function utf16.offset(utf16_string, n, position, lax, big_endian) end
+function codec.utf16.offset(utf16_string, n, position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -169,7 +169,7 @@ function utf16.offset(utf16_string, n, position, lax, big_endian) end
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return string utf16_sub The substring.
 ---@nodiscard
-function utf16.sub(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.sub(utf16_string, start_position, end_position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -184,7 +184,7 @@ function utf16.sub(utf16_string, start_position, end_position, lax, big_endian) 
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return string utf16_reversed The reversed UTF-16 string.
 ---@nodiscard
-function utf16.reverse(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.reverse(utf16_string, start_position, end_position, lax, big_endian) end
 
 ---@param utf16_string string
 ---@param start_position integer?
@@ -193,7 +193,7 @@ function utf16.reverse(utf16_string, start_position, end_position, lax, big_endi
 ---@param big_endian boolean?
 ---@return string utf16_reversed
 ---@nodiscard
-function utf16.reverse(utf16_string, start_position, end_position, lax, big_endian) end
+function codec.utf16.reverse(utf16_string, start_position, end_position, lax, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -210,7 +210,7 @@ function utf16.reverse(utf16_string, start_position, end_position, lax, big_endi
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return string utf16_normalized The well-formed UTF-16 string.
 ---@nodiscard
-function utf16.normalize(utf16_string, replacement_str, start_position, end_position, big_endian) end
+function codec.utf16.normalize(utf16_string, replacement_str, start_position, end_position, big_endian) end
 
 --- [SHARED AND MENU]
 ---
@@ -225,4 +225,4 @@ function utf16.normalize(utf16_string, replacement_str, start_position, end_posi
 ---@param big_endian boolean? Whether the string is big-endian.
 ---@return ( fun( utf16_string: string, index: integer ): integer | nil, integer | nil ), string, integer
 ---@nodiscard
-function utf16.codes(utf16_string, lax, big_endian) end
+function codec.utf16.codes(utf16_string, lax, big_endian) end

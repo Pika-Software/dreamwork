@@ -36,6 +36,7 @@ local __Vector2 = {}
 --- ```
 ---
 ---@class Vector2Class : Vector2, Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Vector2`.
 ---@field __base Vector2
 ---@field origin Vector2 The shared zero vector `( 0, 0 )`, **must not be modified**.
 ---@overload fun( x: number?, y: number? ): Vector2
@@ -44,7 +45,7 @@ Vector2 = {}
 ---@param value any
 ---@return boolean is_vector2
 ---@nodiscard
-function isVector2(value) end
+function Vector2.is(value) end
 
 ---@param x number?
 ---@param y number?

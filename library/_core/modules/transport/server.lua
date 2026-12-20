@@ -2,7 +2,7 @@
 
 ---@param name string The name of the channel, unique on the server, the same on the clients.
 ---@protected
-function FileChannel.__base:__init(name) end
+function net.FileSet.__base:__init(name) end
 
 --- [SERVER]
 ---
@@ -12,7 +12,7 @@ function FileChannel.__base:__init(name) end
 ---
 ---@param name string The name of the file, must not contain `\0`.
 ---@param content string The content of the file.
-function FileChannel.__base:addFile(name, content) end
+function net.FileSet.__base:addFile(name, content) end
 
 --- [SERVER]
 ---
@@ -20,13 +20,13 @@ function FileChannel.__base:addFile(name, content) end
 ---
 ---@param name string The name of the file.
 ---@return boolean removed `true` if the file existed, `false` once the package that made the channel unloaded.
-function FileChannel.__base:delFile(name) end
+function net.FileSet.__base:delFile(name) end
 
 --- [SERVER]
 ---
 --- Removes all files.
 ---
-function FileChannel.__base:clear() end
+function net.FileSet.__base:clear() end
 
 --- [SERVER]
 ---
@@ -36,4 +36,4 @@ function FileChannel.__base:clear() end
 --- Does nothing once the package that made the channel unloaded.
 ---
 ---@param ready boolean `true` when the files are ready.
-function FileChannel.__base:setReady(ready) end
+function net.FileSet.__base:setReady(ready) end

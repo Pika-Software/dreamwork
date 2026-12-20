@@ -9,7 +9,7 @@
 --- * GIF image data (without the sub-block framing): `{ bit_order = "lsb", literal_bits = <LZW minimum code size>, max_width = 12, clear_code = true, end_code = true }`
 --- * TIFF and PDF `LZWDecode`: `{ max_width = 12, clear_code = true, end_code = true, early_change = true }`
 ---
----@class lzw.Options
+---@class compress.lzw.Options
 ---@field bit_order? "msb" | "lsb" The order codes are packed into bytes in, `"msb"` by default.
 ---@field literal_bits? integer The bit size of input bytes ( 1 - 8 ), the first `2 ^ literal_bits` codes are literals, `8` by default.
 ---@field max_width? integer The maximum code width in bits ( up to 16 ), `16` by default.
@@ -20,7 +20,7 @@
 ---@field alphabet? string Writes the bit stream as characters of this alphabet instead of bytes, its length must be a power of two, e.g. 64 characters for a base64-like stream.
 ---@field pad? string | false The character that pads alphabet output to whole bytes like base64 does, `"="` by default, `false` disables padding.
 
----@class lzw.Format
+---@class compress.lzw.Format
 ---@field msb boolean
 ---@field literal_count integer
 ---@field clear integer | nil

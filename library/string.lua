@@ -15,7 +15,7 @@
 --- * Interpolation, pack / unpack of byte arrays
 ---
 --- Lengths and positions are in bytes unless noted.
---- For display width and Unicode, see `unicode` / `utf8`.
+--- For display width and Unicode, see `codec.unicode` / `utf8`.
 ---
 --- ```lua
 --- print( string.hasPrefix( "dreamwork", "dream" ) ) -- true

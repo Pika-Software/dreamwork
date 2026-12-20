@@ -49,7 +49,7 @@ function steam.getTime() end
 ---
 --- Requests the Steam name of the user with the given Steam ID.
 ---
---- Fails with `SteamError` if Steam doesn't know the account (`EResult` 42) or doesn't respond in time (`EResult` 16).
+--- Fails with `steam.Error` if Steam doesn't know the account (`EResult` 42) or doesn't respond in time (`EResult` 16).
 ---
 ---@param id steam.Identifier The Steam ID of the user, or its SteamID64 string.
 ---@param timeout number? The timeout in seconds, `10` by default.

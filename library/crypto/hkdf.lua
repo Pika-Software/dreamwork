@@ -17,7 +17,7 @@
 ---     length = 8
 --- } )
 ---
---- print( base16.encode( bytes ) ) -- 9CA0D662557439E3
+--- print( codec.base16.encode( bytes ) ) -- 9CA0D662557439E3
 --- ```
 ---
 ---@class crypto.hkdf

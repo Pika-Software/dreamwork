@@ -56,26 +56,26 @@
 --- end )
 --- ```
 ---
----@class ViewportLayout : Object
----@field __class ViewportLayoutClass The class used to construct this object.
-local __ViewportLayout = {}
+---@class gfx.ViewportLayout : Object
+---@field __class gfx.ViewportLayoutClass The class used to construct this object.
+local ViewportLayout = {}
 
 --- Builds the alias table and seeds `pixel_cache` for each descriptor.
 ---
 ---@param definitions table<string, string> Alias name -> length quantity string (`"<number><ViewportUnit>"`).
 ---@protected
-function __ViewportLayout:__init(definitions) end
+function ViewportLayout:__init(definitions) end
 
 --- Resolves a registered alias to floored pixels, or falls back to the prototype.
 ---
 ---@param key string The alias name, or a prototype field / method name.
 ---@return integer | any value Floored pixels for a known alias; otherwise the prototype value.
 ---@protected
-function __ViewportLayout:__index(key) end
+function ViewportLayout:__index(key) end
 
----@return fun( layout: ViewportLayout, key: any ): string | nil, integer | nil
+---@return fun( layout: gfx.ViewportLayout, key: any ): string | nil, integer | nil
 ---@protected
-function __ViewportLayout:__pairs() end
+function ViewportLayout:__pairs() end
 
 --- [CLIENT AND MENU]
 ---
@@ -84,54 +84,54 @@ function __ViewportLayout:__pairs() end
 ---
 --- Attaching the same handler twice is a no-op, handlers run in protected mode.
 ---
----@param handler fun( layout: ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The callback or callable object.
-function __ViewportLayout:attach(handler) end
+---@param handler fun( layout: gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The callback or callable object.
+function ViewportLayout:attach(handler) end
 
 --- [CLIENT AND MENU]
 ---
 --- Attaches a one-shot resize handler that detaches itself before running.
 ---
----@param handler fun( layout: ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The callback or callable object.
-function __ViewportLayout:once(handler) end
+---@param handler fun( layout: gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The callback or callable object.
+function ViewportLayout:once(handler) end
 
 --- [CLIENT AND MENU]
 ---
 --- Detaches a previously attached resize handler.
 ---
----@param handler fun( layout: ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The exact handler reference.
+---@param handler fun( layout: gfx.ViewportLayout, old_width: integer, old_height: integer, new_width: integer, new_height: integer ) | Hook | Event The exact handler reference.
 ---@return boolean removed `true` if the handler was attached.
-function __ViewportLayout:detach(handler) end
+function ViewportLayout:detach(handler) end
 
 --- [CLIENT AND MENU]
 ---
 --- Removes every resize handler attached to this layout.
 ---
-function __ViewportLayout:clear() end
+function ViewportLayout:clear() end
 
 --- [CLIENT AND MENU]
 ---
 --- Waits for the next screen-size refresh of this layout.
 ---
----@return ViewportLayout layout
+---@return gfx.ViewportLayout layout
 ---@return integer old_width
 ---@return integer old_height
 ---@return integer new_width
 ---@return integer new_height
 ---@async
-function __ViewportLayout:await() end
+function ViewportLayout:await() end
 
 --- [CLIENT AND MENU]
 ---
 --- The class used to create `ViewportLayout` instances and parse display lengths.
 ---
 --- ```lua
---- print( ViewportLayout.parse( "120px" ) ) -- 120
+--- print( gfx.ViewportLayout.parse( "120px" ) ) -- 120
 --- ```
 ---
----@class ViewportLayoutClass : ViewportLayout, Class
----@field __base ViewportLayout The instance prototype shared by all `ViewportLayout` objects.
+---@class gfx.ViewportLayoutClass : gfx.ViewportLayout, Class
+---@field __base gfx.ViewportLayout The instance prototype shared by all `ViewportLayout` objects.
 ---@overload fun( definitions: table<string, string> ): table<string, integer>
-ViewportLayout = {}
+gfx.ViewportLayout = {}
 
 --- [CLIENT AND MENU]
 ---
@@ -149,4 +149,4 @@ ViewportLayout = {}
 ---@param descriptor string The length quantity string to parse (`"<number><ViewportUnit>"`).
 ---@return integer pixels The floored pixel length.
 ---@nodiscard
-function ViewportLayout.parse(descriptor) end
+function gfx.ViewportLayout.parse(descriptor) end

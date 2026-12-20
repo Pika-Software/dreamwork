@@ -8,47 +8,47 @@
 --- `nil` when Steam didn't report one.
 ---
 --- ```lua
---- SteamError( 16 ) -- "Steam EResult 16: Operation timed out"
---- SteamError( 16, "player info request timed out" ) -- "player info request timed out (EResult 16: Operation timed out)"
---- SteamError( nil, "steam is not available" ) -- "steam is not available"
---- SteamError.Messages[ 15 ] -- "Access is denied"
+--- steam.Error( 16 ) -- "Steam EResult 16: Operation timed out"
+--- steam.Error( 16, "player info request timed out" ) -- "player info request timed out (EResult 16: Operation timed out)"
+--- steam.Error( nil, "steam is not available" ) -- "steam is not available"
+--- steam.Error.Messages[ 15 ] -- "Access is denied"
 --- ```
 ---
----@class SteamError : Error
----@field __class SteamErrorClass
+---@class steam.Error : Error
+---@field __class steam.ErrorClass
 ---@field __parent Error
 ---@field message string | nil The reason of the failure.
 ---@field result integer | nil The Steam `EResult` code, `nil` if Steam didn't report one.
 ---@field Messages table<integer, string> The `EResult` description lookup table.
-local __SteamError = {}
+local SteamError = {}
 
 --- [SHARED AND MENU]
 ---
 --- Steam [EResult](https://partner.steamgames.com/doc/api/steam_api#EResult) descriptions.
 ---
 ---@type table<integer, string>
-__SteamError.Messages = nil
+SteamError.Messages = nil
 
 ---@param result integer | nil
 ---@param message string | nil
 ---@protected
-function __SteamError:__init(result, message) end
+function SteamError:__init(result, message) end
 
 ---@param error_message string | nil
 ---@return string
 ---@protected
-function __SteamError:__message(error_message) end
+function SteamError:__message(error_message) end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `SteamError` instances.
+--- The class used to create new `steam.Error` instances.
 ---
 --- ```lua
---- print( tostring( SteamError( 16 ) ) ) -- Steam EResult 16: Operation timed out
+--- print( tostring( steam.Error( 16 ) ) ) -- Steam EResult 16: Operation timed out
 --- ```
 ---
----@class SteamErrorClass : SteamError, ErrorClass
----@field __base SteamError
+---@class steam.ErrorClass : steam.Error, ErrorClass
+---@field __base steam.Error
 ---@field __parent ErrorClass
----@overload fun( result: ( integer | nil ), message: ( string | nil ) ): SteamError
-SteamError = {}
+---@overload fun( result: ( integer | nil ), message: ( string | nil ) ): steam.Error
+steam.Error = {}

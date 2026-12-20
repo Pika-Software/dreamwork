@@ -1,0 +1,155 @@
+---@meta _
+
+--- [SHARED AND MENU]
+---
+--- Checks that the local variable at the given stack `index` (in the calling function)
+--- matches one of the expected types/classes given in `...`. If the value's type/instance
+--- does not match any of the expected types, a `TypeError` is raised, otherwise the
+--- function returns without doing anything.
+---
+---@param index integer The stack index of the local variable to check (as used by `debug.getlocal`).
+---@param ... any The expected type names (strings) or class/type tables (with an optional `__type` field) to check the value against.
+function checktype(index, ...) end
+
+--- [SHARED AND MENU]
+---
+--- Validates a local variable of the calling function (typically one of its parameters)
+--- against one or more validator functions, raising a `ValueError` on the first failure.
+---
+--- `index` is the index of the local variable in the function that called `checkvalue`,
+--- as in `debug.getlocal`. Parameters come first, so `1` is the first parameter, `2` the
+--- second, and so on. The variable's current value is read at call time, so reassigning
+--- a parameter before the check changes what gets validated.
+---
+--- Each validator receives the value and must return `true` if it is valid, or `false`
+--- plus an error message if it isn't. Validators run in the order given and checking stops
+--- at the first failure. Only a strict `false` counts as a failure, so a validator that
+--- returns `nil` (or nothing) is treated as passing.
+---
+--- On failure, the error is raised with level `2`, so it points at the function that
+--- called `checkvalue` rather than at `checkvalue` itself.
+---
+--- ```lua
+--- local function is_positive( value )
+---     if value > 0 then
+---         return true
+---     end
+---
+---     return false, "must be positive"
+--- end
+---
+--- local function set_speed( speed )
+---     checkvalue( 1, is_positive )
+---     -- ...
+--- end
+--- ```
+---
+---@param index integer The index of the calling function's local variable to validate (`1` = its first parameter/argument).
+---@param ... ( fun( value: any ): true, nil ) | ( fun( value: any ): false, string ) The validators to run, in order. Each returns `true`, or `false` and an error message.
+function checkvalue(index, ...) end
+
+--- [SHARED AND MENU]
+---
+--- A single signature entry for `dispatch`: a list of argument types paired with the
+--- function to call when a call's arguments match those types.
+---
+---@generic F: function
+---@class OverloadInput<F>
+---@field match string[] | string The Lua type name (or ordered list of type names, as returned by `type`) that a call's arguments must have for `fn` to be selected.
+---@field fn F The function to call when the arguments match.
+
+--- [SHARED AND MENU]
+---
+--- Builds a function that dispatches each call to one of several implementations, chosen by
+--- the Lua types of the call's arguments. The multi-signature counterpart to `overload`,
+--- which only supports a single alternative signature.
+---
+--- Each entry in `inputs` pairs a `match` signature (a type name, or an ordered list of type
+--- names) with a `fn`. On every call, the entries are checked in order, and the first one
+--- whose signature matches exactly (same argument count, same types in the same order) has
+--- its `fn` called with the arguments. If nothing matches, `fallback_fn` is called instead;
+--- if there is no `fallback_fn`, an error is raised at call time.
+---
+--- `inputs` is validated up front: every `fn` must be a function and every `match` must be
+--- a string or a table, otherwise a `TypeError` is raised at definition time (level 2,
+--- pointing at the caller of `dispatch`). A bare string `match` is shorthand for a
+--- single-type list.
+---
+--- **NOTE**: `inputs` is modified in place. The entry count is cached in `inputs[0]`, each
+--- `match` list gets its own count in `match[0]`, and string `match` values are replaced with
+--- table equivalents. Don't reuse or edit the table after passing it in.
+---
+--- **NOTE**: a signature with no types can never match. Zero-argument calls always fall
+--- through to `fallback_fn`.
+---
+--- ```lua
+--- local describe = dispatch( {
+---     { match = "string",             fn = function( str ) return "a string" end },
+---     { match = { "number", "number" }, fn = function( a, b ) return "two numbers" end },
+--- }, function( ... ) return "something else" end )
+---
+--- describe( "hi" )     --> "a string"
+--- describe( 1, 2 )     --> "two numbers"
+--- describe( 1 )        --> "something else"  (no signature matches: fallback_fn)
+--- ```
+---
+---@generic F: function
+---@param inputs OverloadInput<F>[] The signatures to dispatch between, checked in order (first match wins).
+---@param fallback_fn F? The function called when no input matches. If omitted, a non-matching call raises an error.
+---@return F fn_over A function that dispatches to the matching input's `fn`, or to `fallback_fn`.
+---@nodiscard
+function dispatch(inputs, fallback_fn) end
+
+--- [SHARED AND MENU]
+---
+--- Creates a function that accepts a variable
+--- number of arguments and returns them in
+--- the order of the specified indices.
+---
+--- | `junction(...)` call | `fjn(...)` call | result `...` |
+--- | ---------------------|-----------------|--------------|
+--- | `junction(1)`        | `(A, B, C)`     | `A`          |
+--- | `junction(2)`        | `(A, B, C)`     | `B`          |
+--- | `junction(3)`        | `(A, B, C)`     | `C`          |
+--- | `junction(2, 1)`     | `(A, B, C)`     | `B, A`       |
+--- | `junction(3, 1, 2)`  | `(X, Y, Z)`     | `Z, X, Y`    |
+---
+---@param ... integer The indices of arguments to return.
+---@return function fjn The created junction function.
+---@nodiscard
+function junction(...) end
+
+--- [SHARED AND MENU]
+---
+--- Wraps `main_fn` so that calls whose arguments match a specific type signature are routed
+--- to `overload_fn` instead, while every other call falls through to `main_fn` unchanged.
+---
+--- `match` describes the signature to intercept, as the exact list of Lua type names
+--- (as returned by `type`, e.g. `"string"`, `"number"`, `"table"`) the arguments must have,
+--- in order. A call goes to `overload_fn` only if the number of arguments equals the number
+--- of entries in `match` *and* every argument's type matches its entry; any extra or missing
+--- arguments, or any type mismatch, calls `main_fn` instead. Trailing `nil` arguments count
+--- toward the argument total, and are matched as `"nil"`.
+---
+--- A single type may be given as a bare string rather than a one-element array. An empty
+--- `match` array has nothing to intercept, so `main_fn` is returned as-is without wrapping.
+---
+--- ```lua
+--- local describe = overload(
+---     function( ... ) return "generic" end,
+---     { "string", "number" },
+---     function( str, num ) return "string + number" end
+--- )
+---
+--- describe( "a", 1 )   --> "string + number"  (types and count match: overload_fn)
+--- describe( "a" )      --> "generic"           (argument count differs: main_fn)
+--- describe( 1, "a" )   --> "generic"           (order matters, types differ: main_fn)
+--- ```
+---
+---@generic F: function
+---@param main_fn F The default function, called for any arguments that don't match `match`.
+---@param match string[] | string The Lua type name (or ordered list of type names) the arguments must have for `overload_fn` to be used.
+---@param overload_fn function The function called instead of `main_fn` when the arguments match `match`.
+---@return F overloaded_fn A function that dispatches to `overload_fn` or `main_fn` depending on its arguments. If `match` is an empty array, this is `main_fn` itself.
+---@nodiscard
+function overload(main_fn, match, overload_fn) end
