@@ -438,11 +438,9 @@ if math.randomseed == 0 then
 end
 
 dreamwork_load( "std/coroutine.ext.lua" )
-
-dreamwork_load( "std/bench.lua" )
+dreamwork_load( "std/jit.ext.lua" )
 
 dreamwork_load( "std/types/error.lua" )
--- Update the forwarder captured by the early std modules.
 error = std.error
 
 dreamwork_load( "std/net/ipv4.lua" )
@@ -956,45 +954,46 @@ dreamwork_load( "std/i18n/init.lua" )
 dreamwork_load( "modules/engine/material.lua" )
 dreamwork_load( "modules/engine/matproxy.lua", false, not LUA_CLIENT )
 
-dreamwork_load( "std/geometry/types/mesh2d.lua" )
-dreamwork_load( "std/geometry/types/mesh3d.lua" )
-dreamwork_load( "std/geometry/types/edit_mesh.lua" )
-dreamwork_load( "std/geometry/types/path2d.lua" )
-dreamwork_load( "std/geometry/types/animation_clip.lua" )
-dreamwork_load( "std/geometry/types/skeleton2d.lua" )
-dreamwork_load( "std/geometry/types/skeleton3d.lua" )
+-- dreamwork_load( "std/geometry/types/mesh2d.lua" )
+-- dreamwork_load( "std/geometry/types/mesh3d.lua" )
+-- dreamwork_load( "std/geometry/types/edit_mesh.lua" )
+-- dreamwork_load( "std/geometry/types/path2d.lua" )
+-- dreamwork_load( "std/geometry/types/animation_clip.lua" )
+-- dreamwork_load( "std/geometry/types/skeleton2d.lua" )
+-- dreamwork_load( "std/geometry/types/skeleton3d.lua" )
+-- dreamwork_load( "std/geometry/types/animation_player.lua" )
 
-dreamwork_load( "std/gfx/types/gradient.lua" )
-dreamwork_load( "std/gfx/types/canvas.lua" )
-dreamwork_load( "std/gfx/types/svg.lua" )
-dreamwork_load( "std/gfx/types/font.lua" )
-dreamwork_load( "std/gfx/types/glyph_atlas.lua" )
-dreamwork_load( "std/gfx/types/text_layout.lua" )
-dreamwork_load( "std/source/vtf.lua" )
+-- dreamwork_load( "std/gfx/types/gradient.lua" )
+-- dreamwork_load( "std/gfx/types/canvas.lua" )
+-- dreamwork_load( "std/gfx/types/svg.lua" )
+-- dreamwork_load( "std/gfx/types/font.lua" )
+-- dreamwork_load( "std/gfx/types/glyph_atlas.lua" )
+-- dreamwork_load( "std/gfx/types/text_layout.lua" )
+-- dreamwork_load( "std/source/vtf.lua" )
 
-dreamwork_load( "modules/worklets/procedural.lua" )
-dreamwork_load( "modules/worklets/texconv.lua" )
-dreamwork_load( "modules/worklets/shadercompiler.lua" )
+-- dreamwork_load( "modules/worklets/procedural.lua" )
+-- dreamwork_load( "modules/worklets/texconv.lua" )
+-- dreamwork_load( "modules/worklets/shadercompiler.lua" )
 
-dreamwork_load( "std/gfx/types/texture.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/types/texture.lua", false, LUA_SERVER )
 
-dreamwork_load( "std/source/vcs.lua" )
-dreamwork_load( "std/source/vmt.lua" )
+-- dreamwork_load( "std/source/vcs.lua" )
+-- dreamwork_load( "std/source/vmt.lua" )
 
-dreamwork_load( "std/gfx/types/shader.lua", false, LUA_SERVER )
-dreamwork_load( "std/gfx/types/material.lua", false, LUA_SERVER )
-dreamwork_load( "std/gfx/types/text_mesh.lua", false, LUA_SERVER )
-dreamwork_load( "std/gfx/types/material_proxy.lua", false, not LUA_CLIENT )
+-- dreamwork_load( "std/gfx/types/shader.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/types/material.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/types/text_mesh.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/types/material_proxy.lua", false, not LUA_CLIENT )
 
-dreamwork_load( "std/source/mdl.lua" )
-dreamwork_load( "std/source/vvd.lua" )
-dreamwork_load( "std/source/vtx.lua" )
-dreamwork_load( "std/source/phy.lua" )
-dreamwork_load( "std/source/ani.lua" )
-dreamwork_load( "std/gfx/types/studio_model.lua" )
+-- dreamwork_load( "std/source/mdl.lua" )
+-- dreamwork_load( "std/source/vvd.lua" )
+-- dreamwork_load( "std/source/vtx.lua" )
+-- dreamwork_load( "std/source/phy.lua" )
+-- dreamwork_load( "std/source/ani.lua" )
+-- dreamwork_load( "std/gfx/types/studio_model.lua" )
 
-dreamwork_load( "std/gfx/gfx2d.lua", false, LUA_SERVER )
-dreamwork_load( "std/gfx/gfx3d.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/gfx2d.lua", false, LUA_SERVER )
+-- dreamwork_load( "std/gfx/gfx3d.lua", false, LUA_SERVER )
 
 -- MCP bridge: https://github.com/unknown-gd/gm_mcp (`require( "mcp" )` / `gmsv_mcp_*`)
 if (LUA_SERVER or LUA_MENU) then
