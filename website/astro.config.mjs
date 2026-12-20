@@ -29,7 +29,7 @@ export default defineConfig({
 			title: 'dreamwork',
 			description: 'A cross-realm Lua runtime and package manager for Garry\'s Mod.',
 			social: [{ icon: 'github', label: 'GitHub', href: REPOSITORY }],
-			customCss: ['./src/styles/api.css'],
+			customCss: ['@fontsource-variable/inter', '@fontsource-variable/jetbrains-mono', './src/styles/api.css'],
 			components: {
 				SiteTitle: './src/components/SiteTitle.astro',
 			},

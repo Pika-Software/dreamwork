@@ -8,8 +8,8 @@
   --sl-color-accent-low: #2a1f5c;
   --sl-color-accent: #8f73ff;
   --sl-color-accent-high: #d4caff;
-  --sl-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --sl-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sl-font: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sl-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 :root[data-theme="light"] {
   --sl-color-accent-low: #e5ddff;
@@ -19,28 +19,32 @@
 
 /* the old palette, dark first like Starlight */
 :root {
-  --bg: #0f1115;
-  --bg-soft: #151820;
-  --bg-hover: #1d212b;
-  --bg-code: #1b1f28;
-  --bg-pre: #161a22;
-  --border: #262b36;
+  /* surfaces step up from Starlight's page color (hsl( 224, 10%, 10% )), never below it */
+  --bg: hsl(224, 11%, 13%);
+  --bg-soft: hsl(224, 12%, 15%);
+  --bg-hover: hsl(224, 13%, 18%);
+  --bg-code: hsl(224, 12%, 18%);
+  --bg-pre: hsl(224, 12%, 13%);
+  --border: hsl(224, 10%, 22%);
   --text: #e6e8ec;
-  --text-soft: #b9bfca;
-  --text-muted: #8b93a1;
+  --text-soft: #c3c8d1;
+  --text-muted: #9aa1ae;
   --accent: #9d86ff;
   --accent-soft: rgba(157, 134, 255, 0.14);
   --link: #a995ff;
   --hl-k: #ff7ab2;
   --hl-s: #7ee2a8;
   --hl-n: #fbbf6b;
-  --hl-c: #6b7385;
+  --hl-c: #7f8798;
   --hl-f: #a5b4fc;
   --t-prim: #67d4e8;
   --kind-class: #c5cbff;
   --kind-class-bg: rgba(170, 180, 255, 0.16);
   --kind-struct: #ffc4dd;
   --kind-struct-bg: rgba(255, 170, 205, 0.14);
+  /* bare labels on cards: the badge colors above are pale for tinted backgrounds */
+  --kind-class-label: #8f9cff;
+  --kind-struct-label: #f08cb6;
   --kind-static: #a6e3d4;
   --kind-static-bg: rgba(130, 220, 200, 0.13);
   --realm-server: #60a5fa;
@@ -75,6 +79,8 @@
   --kind-class-bg: #e7e9ff;
   --kind-struct: #a4466f;
   --kind-struct-bg: #fde6f0;
+  --kind-class-label: var(--kind-class);
+  --kind-struct-label: var(--kind-struct);
   --kind-static: #1f7a68;
   --kind-static-bg: #ddf5ef;
   --realm-server: #2563eb;
@@ -178,7 +184,7 @@
   .hint-tip { border-left-color: #059669; }
 
   .code-block { margin: 0.9rem 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg-pre); }
-  .code-head { display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0.5rem 0.3rem 0.9rem; border-bottom: 1px solid var(--border); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .code-head { display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0.5rem 0.3rem 0.9rem; border-bottom: 1px solid var(--border); font-size: 0.75rem; font-weight: 500; text-transform: capitalize; color: var(--text-muted); }
   .copy-btn { font: inherit; font-size: 0.7rem; text-transform: none; letter-spacing: 0; border: 1px solid var(--border); background: var(--bg); color: var(--text-soft); border-radius: 5px; padding: 0.1rem 0.5rem; cursor: pointer; }
   .code-block pre { margin: 0; padding: 0.85rem 1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
   .hl-k { color: var(--hl-k); }
@@ -201,7 +207,7 @@
   .anchor { position: absolute; right: 100%; padding-right: 0.35em; color: var(--text-muted); opacity: 0; font-weight: 400; }
   .member h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration: none; }
   .member:target, .member:has(h3:target) { animation: flash 1.6s ease-out; }
-  .sub-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 1rem 0 0.35rem; }
+  .sub-title { font-size: 0.9rem; font-weight: 600; color: var(--text-soft); margin: 1.1rem 0 0.35rem; }
   .alias-note { color: var(--text-muted); font-size: 0.9rem; }
   .value { color: var(--text-muted); font-size: 0.85rem; white-space: nowrap; }
   .opt { margin-left: 0.4rem; font-size: 0.68rem; color: var(--text-muted); font-style: italic; }
@@ -209,7 +215,7 @@
   .table-wrap { overflow-x: auto; margin: 0.4rem 0 1rem; }
   table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
   .prose table th, .prose table td, table.api th, table.api td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-  table.api thead th, .prose table th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; background: var(--bg-soft); }
+  table.api thead th, .prose table th { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; background: var(--bg-soft); }
   table.api td:first-child { white-space: nowrap; }
   table.api td:nth-child(2) { min-width: 6.5rem; }
   table.api tr:target { background: var(--accent-soft); }
@@ -220,12 +226,12 @@
   table.summary td { padding: 0.4rem 0.7rem; }
 
   .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.75rem; margin: 0.75rem 0 1.5rem; }
-  .card { display: block; border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; color: inherit; background: var(--bg); box-shadow: var(--shadow); transition: border-color 0.12s, transform 0.12s; }
+  .card { display: block; border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; color: inherit; background: var(--bg); box-shadow: var(--shadow); transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
   .card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-1px); }
-  .card-kind { font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .card-kind { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
   .k-library, .k-globals { color: var(--accent); }
-  .k-class { color: var(--kind-class); }
-  .k-struct { color: var(--kind-struct); }
+  .k-class { color: var(--kind-class-label); }
+  .k-struct { color: var(--kind-struct-label); }
   .card-title { font-family: var(--font-mono); font-weight: 600; margin: 0.15rem 0 0.25rem; word-break: break-word; }
   .card-sum { font-size: 0.82rem; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -275,4 +281,123 @@
   font-size: var(--sl-text-sm);
   font-weight: 600;
   overflow-wrap: normal;
+}
+
+/* pages with a sidebar: the content starts right after it instead of being centered in the window,
+   and fills the pane up to the outline (the splash page keeps Starlight's centered layout) */
+@media (min-width: 72rem) {
+  [data-has-sidebar] .main-pane {
+    --sl-content-margin-inline: 0;
+  }
+  [data-has-sidebar][data-has-toc] .right-sidebar-container {
+    width: var(--sl-sidebar-width);
+  }
+  [data-has-sidebar][data-has-toc] .main-pane {
+    width: calc(100% - var(--sl-sidebar-width));
+  }
+  [data-has-sidebar] .sl-container {
+    max-width: 72rem;
+  }
+}
+
+/* sidebar: the current page is a tint with an accent bar, not a bright pill */
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  color: var(--sl-color-accent-high);
+  background-color: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+  box-shadow: inset 2px 0 0 var(--sl-color-accent);
+}
+/* the categories under API are links to open, not section titles: lighter than "Guides" / "API" */
+.sidebar-content ul ul .group-label .large {
+  font-size: var(--sl-text-base);
+  font-weight: 500;
+  color: var(--sl-color-gray-2);
+}
+.sidebar-content ul ul details[open] > summary .group-label .large {
+  color: var(--sl-color-white);
+}
+
+/* guides: the heading scale of the API pages, tables fill the column */
+/* only direct children: the generated API pages keep their own rules inside .dw-api */
+.sl-markdown-content > .sl-heading-wrapper.level-h2 { --sl-anchor-icon-size: 0.8em; font-size: 1.6rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--sl-color-hairline); }
+.sl-markdown-content > .sl-heading-wrapper.level-h3 { font-size: 1.2rem; }
+.sl-markdown-content > .sl-heading-wrapper :is(h2, h3, h4) { font-size: inherit; font-weight: 650; letter-spacing: -0.015em; }
+.sl-markdown-content > table { display: table; width: 100%; }
+.sl-markdown-content > table th { font-size: 0.85rem; color: var(--sl-color-gray-2); }
+
+/* asides: a light tint of their color over the page instead of a heavy fill */
+.starlight-aside {
+  border-radius: 0 8px 8px 0;
+  background-color: color-mix(in srgb, var(--sl-color-asides-text-accent) 9%, transparent);
+}
+
+/* the landing page */
+[data-has-hero] .hero {
+  grid-template-columns: 100%;
+  justify-items: center;
+  padding-block: clamp(3rem, 9vmin, 6.5rem) clamp(2rem, 6vmin, 4rem);
+  position: relative;
+  isolation: isolate;
+}
+/* a wash of the accent behind the title */
+[data-has-hero] .hero::before {
+  content: "";
+  position: absolute;
+  inset: -4rem -50vw 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 42rem 22rem at 50% 30%, color-mix(in srgb, var(--sl-color-accent) 22%, transparent), transparent 70%);
+  pointer-events: none;
+}
+[data-has-hero] .hero .stack { text-align: center; align-items: center; }
+[data-has-hero] .hero .copy { align-items: center; }
+[data-has-hero] .hero .copy > * { max-width: 40ch; }
+[data-has-hero] .hero .actions { justify-content: center; }
+[data-has-hero] .hero h1 {
+  font-size: clamp(3.5rem, 9vw, 7.5rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+[data-has-hero] .hero h1 span { color: var(--sl-color-accent); }
+[data-has-hero] .hero .tagline { color: var(--sl-color-gray-2); }
+
+/* feature cards: surface tint instead of bordered boxes, three columns on wide screens */
+[data-has-hero] .card-grid { gap: 1rem; }
+[data-has-hero] .card-grid .card {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--sl-color-gray-6);
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+:root[data-theme="light"][data-has-hero] .card-grid .card { background: var(--sl-color-gray-7); }
+[data-has-hero] .card-grid .card .title { font-size: var(--sl-text-xl); font-weight: 650; }
+@media (min-width: 72rem) {
+  [data-has-hero] .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-api .card { transition: none; }
+  .dw-api .card:hover { transform: none; }
+}
+[data-has-hero] .card-grid .card code { white-space: nowrap; }
+/* the primary action in the brand purple, readable on both themes */
+[data-has-hero] .hero .sl-link-button.primary {
+  background: var(--sl-color-accent);
+  border-color: var(--sl-color-accent);
+  color: #fff;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-has-hero] .hero .sl-link-button.primary:hover {
+  background: color-mix(in srgb, var(--sl-color-accent) 85%, #fff);
+}
+:root[data-theme="light"][data-has-hero] .hero .sl-link-button.primary:hover {
+  background: var(--sl-color-accent-high);
+}
+
+/* header: the search box sits on the right, next to the GitHub and theme controls */
+@media (min-width: 50rem) {
+  .header { grid-template-columns: auto 1fr auto; }
+  .header > div:nth-child(2) { justify-content: flex-end; }
+  .header button[data-open-modal] { max-width: 18rem; }
 }
