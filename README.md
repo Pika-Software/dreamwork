@@ -1,7 +1,7 @@
 # dreamwork meta
 
 Generated [LuaLS](https://luals.github.io) definitions for the dreamwork `std` environment,
-do not edit this branch by hand, it is rebuilt from `main` by `.github/workflows/meta.yml`.
+do not edit this branch by hand, it is rebuilt from `v0.1.0` by `.github/workflows/meta.yml`.
 
 Packages run inside `dreamwork.std`, so everything is declared as a global here:
 `std.print` is `print`, `dreamwork.std.Queue` is `Queue`, and so on.
