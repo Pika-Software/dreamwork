@@ -15,6 +15,11 @@ std.audio = audio
 ---
 --- A single intermediate format for audio. TODO: expand the docs.
 ---
+--- **Indexing.** Frames and channels are numbered from 1 in every method, like Lua tables:
+--- frame `1` is the first frame, channel `1` is the first (left) channel.
+--- Tables of samples taken or returned by methods are 1-indexed as well. The internal sample buffer is 0-indexed,
+--- but it is never exposed.
+---
 ---@class dreamwork.std.audio.PCM : dreamwork.std.Object
 ---@field __class dreamwork.std.audio.PCMClass
 ---@field protected samples dreamwork.std.audio.PCM.Buffer Samples stored as numbers interleaved per channel. ([L R L R ...] for channels=2)
@@ -168,7 +173,7 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Get a single sample from the audio object. Public incides start from 1.
+--- Get a single sample from the audio object.
 ---@param frame integer
 ---@param channel integer
 ---@return number value
@@ -222,7 +227,7 @@ end
 ---
 --- The table is 1-indexed and holds one sample per frame: `samples[1]` to `samples[frame_count]`.
 --- It is a plain Lua table on every storage backend.
----@param channel integer 1-based channel index.
+---@param channel integer
 ---@return number[] samples
 ---@nodiscard
 function PCM:getChannel(channel)
@@ -253,7 +258,7 @@ end
 --- Values are rounded and clamped the same way as in `PCM:setSample`.
 ---
 --- Every value is checked before anything is written, so on error the audio object is left unchanged.
----@param channel integer 1-based channel index.
+---@param channel integer
 ---@param samples number[]
 function PCM:setChannel(channel, samples)
     local channels = self.channels
@@ -336,6 +341,95 @@ local DECODERS = {
     int32 = bytepack.readInt32LE,
     float32 = bytepack.readFloatLE,
 }
+
+---@type table<dreamwork.std.audio.PCM.SampleFormat, fun(value: number): ...: integer>
+local ENCODERS = {
+    uint8 = bytepack.writeUInt8,
+    int16 = bytepack.writeInt16LE,
+    int24 = bytepack.writeInt24LE,
+    int32 = bytepack.writeInt32LE,
+    float32 = bytepack.writeFloatLE,
+}
+
+--- [SHARED AND MENU]
+---
+--- Get the samples of a single channel as a byte string, in the sample format of the audio object.
+---
+--- The bytes are little-endian, one sample per frame, `frame_count * bytes_per_sample` bytes in total.
+--- It is the deinterleaved counterpart of the raw bytes `PCM.fromBytes` takes, meant for consumers
+--- that take each channel as its own buffer (e.g. Steam Audio).
+---@param channel integer
+---@return string bytes
+---@nodiscard
+function PCM:getChannelBytes(channel)
+    local channels = self.channels
+    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
+        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    end
+
+    local frame_count = self.frame_count
+    local samples = self.samples
+    local encode = ENCODERS[self.sample_format]
+    local string_char = string.char
+
+    local parts = {}
+
+    local index = channel - 1 -- 0-based position in the interleaved buffer
+    for frame = 1, frame_count do
+        parts[frame] = string_char(encode(samples[index]))
+        index = index + channels
+    end
+
+    return std.table.concat(parts, "", 1, frame_count)
+end
+
+--- [SHARED AND MENU]
+---
+--- Replace the samples of a single channel with a byte string; the reverse of `PCM:getChannelBytes`.
+---
+--- `bytes` must be in the sample format of the audio object, little-endian, one sample per frame:
+--- exactly `frame_count * bytes_per_sample` bytes. Like `PCM.fromBytes`, the decoded values are stored as they are.
+---@param channel integer
+---@param bytes string
+function PCM:setChannelBytes(channel, bytes)
+    local channels = self.channels
+    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
+        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    end
+
+    if std.raw.type(bytes) ~= "string" then
+        std.error(string.format("bytes must be a string, got %s", std.raw.type(bytes)))
+    end
+
+    local frame_count = self.frame_count
+    local bytes_per_sample = BYTES_PER_SAMPLE[self.sample_format]
+    local expected = frame_count * bytes_per_sample
+
+    if #bytes ~= expected then
+        std.error(
+            string.format(
+                "bytes must be exactly %d bytes long (%d frames of %s), got %d",
+                expected,
+                frame_count,
+                self.sample_format,
+                #bytes
+            )
+        )
+    end
+
+    -- decoding can't fail once the length is right, so the buffer is written in one pass
+    local target = self.samples
+    local decode = DECODERS[self.sample_format]
+    local string_byte = string.byte
+
+    local index = channel - 1 -- 0-based position in the interleaved buffer
+    local position = 1
+    for _ = 1, frame_count do
+        target[index] = decode(string_byte(bytes, position, position + bytes_per_sample - 1))
+        index = index + channels
+        position = position + bytes_per_sample
+    end
+end
 
 --- [SHARED AND MENU]
 ---
