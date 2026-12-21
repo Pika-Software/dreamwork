@@ -34,6 +34,36 @@ local PCM = class.base("PCM", false, nil)
 local PCMClass = class.create(PCM)
 audio.PCM = PCMClass
 
+---@type fun(count: integer, format: dreamwork.std.audio.PCM.SampleFormat): dreamwork.std.audio.PCM.Buffer
+local new_buffer
+
+if ffi ~= nil then
+    ---@type table<dreamwork.std.audio.PCM.SampleFormat, ffi.cdata*>
+    local CTYPES = {
+        uint8 = ffi.typeof("uint8_t[?]"),
+        int16 = ffi.typeof("int16_t[?]"),
+        int24 = ffi.typeof("int32_t[?]"),
+        int32 = ffi.typeof("int32_t[?]"),
+        float32 = ffi.typeof("float[?]"),
+    }
+
+    --- Allocate a new buffer for storing the audio samples.
+    ---@param count integer
+    ---@param format "float32"|"int16"|"int24"|"int32"|"uint8"
+    ---@return dreamwork.std.audio.PCM.Buffer
+    function new_buffer(count, format)
+        return CTYPES[format](count)
+    end
+else
+    --- Create a new table for storing the audio samples.
+    ---@param _count integer
+    ---@param _format "float32"|"int16"|"int24"|"int32"|"uint8"
+    ---@return dreamwork.std.audio.PCM.Buffer
+    function new_buffer(_count, _format)
+        return {}
+    end
+end
+
 ---@return integer frames
 ---@nodiscard
 ---@protected
@@ -186,6 +216,82 @@ function PCM:setSample(frame, channel, value)
     self.samples[resolve_index(self, frame, channel)] = normalize(value, self.sample_format)
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the samples of a single channel as a separate (deinterleaved) Lua table.
+---
+--- The table is 1-indexed and holds one sample per frame: `samples[1]` to `samples[frame_count]`.
+--- It is a plain Lua table on every storage backend.
+---@param channel integer 1-based channel index.
+---@return number[] samples
+---@nodiscard
+function PCM:getChannel(channel)
+    local channels = self.channels
+    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
+        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    end
+
+    local frame_count = self.frame_count
+    local samples = self.samples
+    local result = {}
+
+    local index = channel - 1 -- 0-based position in the interleaved buffer
+    for frame = 1, frame_count do
+        result[frame] = samples[index]
+        index = index + channels
+    end
+
+    return result
+end
+
+--- [SHARED AND MENU]
+---
+--- Replace the samples of a single channel with a separate (deinterleaved) Lua table;
+--- the reverse of `PCM:getChannel`.
+---
+--- `samples` must be a 1-indexed table with exactly one sample per frame: `samples[1]` to `samples[frame_count]`.
+--- Values are rounded and clamped the same way as in `PCM:setSample`.
+---
+--- Every value is checked before anything is written, so on error the audio object is left unchanged.
+---@param channel integer 1-based channel index.
+---@param samples number[]
+function PCM:setChannel(channel, samples)
+    local channels = self.channels
+    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
+        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    end
+
+    if std.raw.type(samples) ~= "table" then
+        std.error(string.format("samples must be a table, got %s", std.raw.type(samples)))
+    end
+
+    local frame_count = self.frame_count
+    if #samples ~= frame_count then
+        std.error(string.format("samples must have exactly %d values (one per frame), got %d", frame_count, #samples))
+    end
+
+    local sample_format = self.sample_format
+
+    -- first pass: validate and normalize, so a bad value can't leave the channel half-written
+    local normalized = {}
+    for frame = 1, frame_count do
+        local value = samples[frame]
+        if std.raw.type(value) ~= "number" or value ~= value then -- `value ~= value` is true only for NaN
+            std.error(string.format("sample #%d must be a number, got %s", frame, tostring(value)))
+        end
+
+        normalized[frame] = normalize(value, sample_format)
+    end
+
+    -- second pass: write into the 0-based interleaved buffer
+    local target = self.samples
+    local index = channel - 1
+    for frame = 1, frame_count do
+        target[index] = normalized[frame]
+        index = index + channels
+    end
+end
+
 ---@param params? dreamwork.std.audio.PCM.Parameters
 local function parse_params(params)
     if params == nil then
@@ -220,36 +326,6 @@ end
 function PCM:__init(params)
     self.sample_rate, self.channels, self.sample_format = parse_params(params)
     self.frame_count = 0
-end
-
----@type fun(count: integer, format: dreamwork.std.audio.PCM.SampleFormat): dreamwork.std.audio.PCM.Buffer
-local new_buffer
-
-if ffi ~= nil then
-    ---@type table<dreamwork.std.audio.PCM.SampleFormat, ffi.cdata*>
-    local CTYPES = {
-        uint8 = ffi.typeof("uint8_t[?]"),
-        int16 = ffi.typeof("int16_t[?]"),
-        int24 = ffi.typeof("int32_t[?]"),
-        int32 = ffi.typeof("int32_t[?]"),
-        float32 = ffi.typeof("float[?]"),
-    }
-
-    --- Allocate a new buffer for storing the audio samples.
-    ---@param count integer
-    ---@param format "float32"|"int16"|"int24"|"int32"|"uint8"
-    ---@return dreamwork.std.audio.PCM.Buffer
-    function new_buffer(count, format)
-        return CTYPES[format](count)
-    end
-else
-    --- Create a new table for storing the audio samples.
-    ---@param _count integer
-    ---@param _format "float32"|"int16"|"int24"|"int32"|"uint8"
-    ---@return dreamwork.std.audio.PCM.Buffer
-    function new_buffer(_count, _format)
-        return {}
-    end
 end
 
 ---@type table<dreamwork.std.audio.PCM.SampleFormat, fun(...: integer): number>
@@ -379,12 +455,3 @@ function PCMClass.silenceSecs(seconds, params)
     local sample_rate = (params and params.sample_rate) or 48000
     return PCMClass.silenceFrames(math.floor(seconds * sample_rate + 0.5), params)
 end
-
--- local test = PCMClass.fromTable({ 11, 12, 21, 22, 31, 32 }, { channels = 2, sample_format = "int16" })
--- std.print(test)
--- std.printf("duration: %.4fs", test:getDuration())
--- std.printf("frame num: %d", test:getFrameCount())
--- std.printf("total size: %d bytes", test:getBytesPerFrame() * test:getFrameCount())
--- std.printf("Sample R3: %.2f", test:getSample(3, 1))
--- test:setSample(3, 1, 32)
--- std.printf("Sample R3: %.2f", test:getSample(3, 1))
