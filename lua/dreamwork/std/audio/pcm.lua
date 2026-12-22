@@ -212,6 +212,26 @@ local RANGES = {
     float32 = { -1.0, 1.0 },
 }
 
+---@type table<dreamwork.std.audio.PCM.SampleFormat, number>
+local SILENCE_VALUE = {
+    -- silence is on the middle of all format ranges
+    uint8 = 128,
+    int16 = 0,
+    int24 = 0,
+    int32 = 0,
+    float32 = 0.0,
+}
+
+--- The distance from silence to the lowest value of each format.
+---@type table<dreamwork.std.audio.PCM.SampleFormat, number>
+local SCALES = {
+    uint8 = 128,
+    int16 = 32768,
+    int24 = 8388608,
+    int32 = 2147483648,
+    float32 = 1.0,
+}
+
 --- Turns a Lua number into a value that can be stored in the given format:
 --- integer formats are rounded to the nearest integer, then every format is clamped to its range.
 ---
@@ -467,6 +487,62 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Convert the samples to another sample format, returns a new audio object.
+---
+--- Integer formats are scaled by powers of two around silence: `int16` to `float32` divides by 32768,
+--- `float32` to `int16` multiplies by 32768. Results are rounded to the nearest value and clamped
+--- to the range of the new format, NaN becomes silence.
+---
+--- Converting to a wider integer format and back is lossless, same for `uint8`, `int16` and `int24`
+--- to `float32` and back. If the format is already the same, the samples are copied as they are.
+---@param sample_format dreamwork.std.audio.PCM.SampleFormat
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+function PCM:toFormat(sample_format)
+    if std.raw.type(sample_format) ~= "string" then
+        error(TypeError(2, sample_format, "string", "sample_format", "toFormat"), 2)
+    end
+
+    if BYTES_PER_SAMPLE[sample_format] == nil then
+        error(
+            ValueError(sample_format, 'sample_format must be "uint8", "int16", "int24", "int32" or "float32"'),
+            2
+        )
+    end
+
+    local source_format = self.sample_format
+    local source = self.samples
+    local sample_count = self.frame_count * self.channels
+    local target = new_buffer(sample_count, sample_format)
+
+    if source_format == sample_format then
+        for i = 0, sample_count - 1 do
+            target[i] = source[i]
+        end
+    else
+        local factor = SCALES[sample_format] / SCALES[source_format]
+        local source_offset = SILENCE_VALUE[source_format]
+        local target_offset = SILENCE_VALUE[sample_format]
+
+        for i = 0, sample_count - 1 do
+            local value = source[i]
+            if value ~= value then -- true only for NaN
+                value = source_offset
+            end
+
+            target[i] = normalize((value - source_offset) * factor + target_offset, sample_format)
+        end
+    end
+
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, self.channels, sample_format
+    pcm.samples = target
+    pcm.frame_count = self.frame_count
+    return pcm
+end
+
+--- [SHARED AND MENU]
+---
 --- Get the samples of a single channel as a byte string, in the sample format of the audio object.
 ---
 --- The bytes are little-endian, one sample per frame, `frame_count * bytes_per_sample` bytes in total.
@@ -652,16 +728,6 @@ function PCMClass.fromTable(samples, params)
 
     return pcm
 end
-
----@type table<dreamwork.std.audio.PCM.SampleFormat, number>
-local SILENCE_VALUE = {
-    -- silence is on the middle of all format ranges
-    uint8 = 128,
-    int16 = 0,
-    int24 = 0,
-    int32 = 0,
-    float32 = 0.0,
-}
 
 --- [SHARED AND MENU]
 ---
