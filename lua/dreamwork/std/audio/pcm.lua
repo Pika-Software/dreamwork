@@ -7,6 +7,10 @@ local string = std.string
 local math = std.math
 local ffi = std.ffi
 
+local error = std.error
+local ValueError = std.ValueError
+local TypeError = std.TypeError
+
 ---@class dreamwork.std.audio
 local audio = {}
 std.audio = audio
@@ -157,15 +161,25 @@ end
 ---@param pcm dreamwork.std.audio.PCM
 ---@param frame integer 1-based.
 ---@param channel integer 1-based.
+---@param function_name string The public method to blame in errors.
 ---@return integer index 0-based position in `pcm.samples`.
-local function resolve_index(pcm, frame, channel)
-    if not (std.isInteger(frame) and frame >= 1 and frame <= pcm.frame_count) then
-        std.error(string.format("frame must be an integer from 1 to %d, got %s", pcm.frame_count, tostring(frame)))
+local function resolve_index(pcm, frame, channel, function_name)
+    if not std.isInteger(frame) then
+        error(TypeError(2, frame, "integer", "frame", function_name), 3)
+    end
+
+    local frame_count = pcm.frame_count
+    if frame < 1 or frame > frame_count then
+        error(ValueError(frame, string.format("frame must be in range from 1 to %d", frame_count)), 3)
+    end
+
+    if not std.isInteger(channel) then
+        error(TypeError(3, channel, "integer", "channel", function_name), 3)
     end
 
     local channels = pcm.channels
-    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
-        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    if channel < 1 or channel > channels then
+        error(ValueError(channel, string.format("channel must be in range from 1 to %d", channels)), 3)
     end
 
     return (frame - 1) * channels + (channel - 1)
@@ -179,7 +193,7 @@ end
 ---@return number value
 ---@nodiscard
 function PCM:getSample(frame, channel)
-    return self.samples[resolve_index(self, frame, channel)]
+    return self.samples[resolve_index(self, frame, channel, "getSample")]
 end
 
 local math_floor = math.floor
@@ -218,7 +232,7 @@ end
 ---@param channel integer
 ---@param value number
 function PCM:setSample(frame, channel, value)
-    self.samples[resolve_index(self, frame, channel)] = normalize(value, self.sample_format)
+    self.samples[resolve_index(self, frame, channel, "setSample")] = normalize(value, self.sample_format)
 end
 
 --- [SHARED AND MENU]
