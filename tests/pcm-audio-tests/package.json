@@ -1,0 +1,9 @@
+{
+  "name": "pcm-audio-tests",
+  "version": "1.0.0",
+  "author": "n1clude",
+  "license": "MIT",
+  "description": "Tests of std.audio.PCM on both storage backends.",
+  "main": "lua/init.lua",
+  "realms": ["server", "client"]
+}
