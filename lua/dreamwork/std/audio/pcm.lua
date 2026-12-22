@@ -232,7 +232,7 @@ end
 ---@param channel integer
 ---@param value number
 function PCM:setSample(frame, channel, value)
-    self.samples[resolve_index(self, frame, channel, "setSample")] = normalize(value, self.sample_format)
+    self.samples[resolve_index(self, frame, channel, "setSample")] = normalize(value, self.sample_format, 3)
 end
 
 --- [SHARED AND MENU]
@@ -245,9 +245,13 @@ end
 ---@return number[] samples
 ---@nodiscard
 function PCM:getChannel(channel)
+    if not std.isInteger(channel) then
+        error(TypeError(2, channel, "integer", "channel", "getChannel"), 2)
+    end
+
     local channels = self.channels
-    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
-        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    if not (channel >= 1 and channel <= channels) then
+        error(ValueError(channel, string.format("channel must be in range from 1 to %d", channels)), 2)
     end
 
     local frame_count = self.frame_count
@@ -275,18 +279,25 @@ end
 ---@param channel integer
 ---@param samples number[]
 function PCM:setChannel(channel, samples)
+    if not std.isInteger(channel) then
+        error(TypeError(2, channel, "integer", "channel", "setChannel"), 2)
+    end
+
     local channels = self.channels
-    if not (std.isInteger(channel) and channel >= 1 and channel <= channels) then
-        std.error(string.format("channel must be an integer from 1 to %d, got %s", channels, tostring(channel)))
+    if not (channel >= 1 and channel <= channels) then
+        error(ValueError(channel, string.format("channel must be in range from 1 to %d", channels)), 2)
     end
 
     if std.raw.type(samples) ~= "table" then
-        std.error(string.format("samples must be a table, got %s", std.raw.type(samples)))
+        error(TypeError(3, samples, "table", "samples", "setChannel"), 2)
     end
 
     local frame_count = self.frame_count
     if #samples ~= frame_count then
-        std.error(string.format("samples must have exactly %d values (one per frame), got %d", frame_count, #samples))
+        error(
+            ValueError(samples, string.format("samples must have exactly %d values, got %d", frame_count, #samples)),
+            2
+        )
     end
 
     local sample_format = self.sample_format
@@ -296,10 +307,10 @@ function PCM:setChannel(channel, samples)
     for frame = 1, frame_count do
         local value = samples[frame]
         if std.raw.type(value) ~= "number" or value ~= value then -- `value ~= value` is true only for NaN
-            std.error(string.format("sample #%d must be a number, got %s", frame, tostring(value)))
+            error(ValueError(samples, string.format("sample #%d must be a number, got %s", frame, tostring(value))), 2)
         end
 
-        normalized[frame] = normalize(value, sample_format)
+        normalized[frame] = normalize(value, sample_format, 3)
     end
 
     -- second pass: write into the 0-based interleaved buffer
