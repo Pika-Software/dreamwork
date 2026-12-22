@@ -215,6 +215,9 @@ local RANGES = {
 --- Turns a Lua number into a value that can be stored in the given format:
 --- integer formats are rounded to the nearest integer, then every format is clamped to its range.
 ---
+--- `float32` values are also rounded to the nearest 32-bit float on the table backend,
+--- a C array does the same by itself, so both backends store equal values.
+---
 ---@param value number
 ---@param sample_format dreamwork.std.audio.PCM.SampleFormat
 ---@return number
@@ -228,7 +231,13 @@ local function normalize(value, sample_format, level)
     end
 
     local range = RANGES[sample_format]
-    return math.min(math.max(value, range[1]), range[2])
+    value = math.min(math.max(value, range[1]), range[2])
+
+    if ffi == nil and sample_format == "float32" then
+        return bytepack.readFloatLE(bytepack.writeFloatLE(value))
+    end
+
+    return value
 end
 
 --- [SHARED AND MENU]
