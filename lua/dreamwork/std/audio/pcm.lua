@@ -10,6 +10,7 @@ local ffi = std.ffi
 local error = std.error
 local ValueError = std.ValueError
 local TypeError = std.TypeError
+local EndOfFileError = std.EndOfFileError
 
 ---@class dreamwork.std.audio
 local audio = {}
@@ -323,19 +324,23 @@ function PCM:setChannel(channel, samples)
 end
 
 ---@param params? dreamwork.std.audio.PCM.Parameters
-local function parse_params(params)
+---@param level integer The error level that points at the user's code, counted from this function.
+---@return integer sample_rate
+---@return integer channels
+---@return dreamwork.std.audio.PCM.SampleFormat sample_format
+local function parse_params(params, level)
     if params == nil then
         return 48000, 1, "int16"
     end
 
     local sample_rate = params.sample_rate or 48000
-    if not (sample_rate % 1 == 0 and sample_rate > 0) then
-        std.error("parameter `sample_rate` must be a positive integer")
+    if not (std.isInteger(sample_rate) and sample_rate > 0) then
+        std.error("parameter `sample_rate` must be a positive integer", level)
     end
 
     local channels = params.channels or 1
-    if not (channels % 1 == 0 and channels > 0) then
-        std.error("parameter `channels` must be a positive integer")
+    if not (std.isInteger(channels) and channels > 0) then
+        std.error("parameter `channels` must be a positive integer", level)
     end
 
     local sample_format = params.sample_format or "int16"
@@ -344,7 +349,8 @@ local function parse_params(params)
             string.format(
                 'parameter `sample_format` must be "uint8", "int16", "int24", "int32" or "float32"; got: "%s"',
                 sample_format
-            )
+            ),
+            level
         )
     end
 
@@ -354,7 +360,8 @@ end
 ---@param params? dreamwork.std.audio.PCM.Parameters
 ---@protected
 function PCM:__init(params)
-    self.sample_rate, self.channels, self.sample_format = parse_params(params)
+    -- parse_params -> __init -> class.init -> class __call -> user
+    self.sample_rate, self.channels, self.sample_format = parse_params(params, 5)
     self.frame_count = 0
 end
 
@@ -460,10 +467,11 @@ end
 ---
 --- Create a new audio object from a sequence of bytes.
 ---@param bytes string
----@param params dreamwork.std.audio.PCM.Parameters
+---@param params? dreamwork.std.audio.PCM.Parameters
 ---@return dreamwork.std.audio.PCM
 function PCMClass.fromBytes(bytes, params)
-    local pcm = PCMClass(params)
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = parse_params(params, 3)
 
     local bytes_per_sample = BYTES_PER_SAMPLE[pcm.sample_format]
     local bytes_per_frame = bytes_per_sample * pcm.channels
@@ -489,7 +497,41 @@ function PCMClass.fromBytes(bytes, params)
     return pcm
 end
 
--- function PCMClass.fromBinary
+--- [SHARED AND MENU]
+---
+--- Create a new audio object from the next frames of a `BinaryReader`.
+---
+--- Reads little-endian interleaved samples at the current position and moves the cursor past them.
+--- The cursor is not moved on error.
+---@param reader dreamwork.std.BinaryReader
+---@param frame_count? integer Number of frames to read. Defaults to all whole frames left.
+---@param params? dreamwork.std.audio.PCM.Parameters
+---@return dreamwork.std.audio.PCM
+function PCMClass.fromReader(reader, frame_count, params)
+    if not std.isInstance(reader, std.BinaryReader) then
+        error(TypeError(1, reader, "BinaryReader", "reader", "fromReader"), 2)
+    end
+
+    local _, channels, sample_format = parse_params(params, 3)
+    local bytes_per_frame = BYTES_PER_SAMPLE[sample_format] * channels
+    local bytes_left = reader:remaining(true)
+
+    if frame_count == nil then
+        frame_count = math.floor(bytes_left / bytes_per_frame)
+    elseif not std.isInteger(frame_count) then
+        error(TypeError(2, frame_count, "integer", "frame_count", "fromReader"), 2)
+    elseif frame_count < 0 then
+        error(ValueError(frame_count, "frame_count must not be negative"), 2)
+    end
+
+    -- checked here and not in `reader:read`, so the error is blamed on the caller
+    local byte_count = frame_count * bytes_per_frame
+    if byte_count > bytes_left then
+        error(EndOfFileError(reader:tell(true), byte_count), 2)
+    end
+
+    return PCMClass.fromBytes(reader:read(byte_count), params)
+end
 
 --- [SHARED AND MENU]
 ---
@@ -498,7 +540,8 @@ end
 ---@param params? dreamwork.std.audio.PCM.Parameters
 ---@return dreamwork.std.audio.PCM
 function PCMClass.fromTable(samples, params)
-    local pcm = PCMClass(params)
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = parse_params(params, 3)
 
     local sample_count = #samples
 
@@ -550,7 +593,8 @@ function PCMClass.silenceFrames(frames, params)
         std.error("frames must be a non-negative integer")
     end
 
-    local pcm = PCMClass(params)
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = parse_params(params, 3)
 
     local sample_num = frames * pcm.channels
     local silence_value = SILENCE_VALUE[pcm.sample_format]
@@ -571,6 +615,6 @@ end
 ---@param params? dreamwork.std.audio.PCM.Parameters
 ---@return dreamwork.std.audio.PCM
 function PCMClass.silenceSecs(seconds, params)
-    local sample_rate = (params and params.sample_rate) or 48000
+    local sample_rate = parse_params(params, 3)
     return PCMClass.silenceFrames(math.floor(seconds * sample_rate + 0.5), params)
 end
