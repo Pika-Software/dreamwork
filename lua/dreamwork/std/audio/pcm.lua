@@ -423,6 +423,21 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Write all samples into a `BinaryWriter` at its current position and move the cursor past them.
+---
+--- Writes the same bytes as `PCM:toBytes`, without the parameters or the number of frames.
+--- It is the reverse of `PCM.fromReader`.
+---@param writer dreamwork.std.BinaryWriter
+function PCM:toWriter(writer)
+    if not std.isInstance(writer, std.BinaryWriter) then
+        error(TypeError(2, writer, "BinaryWriter", "writer", "toWriter"), 2)
+    end
+
+    writer:write(self:toBytes())
+end
+
+--- [SHARED AND MENU]
+---
 --- Get the samples of a single channel as a byte string, in the sample format of the audio object.
 ---
 --- The bytes are little-endian, one sample per frame, `frame_count * bytes_per_sample` bytes in total.
