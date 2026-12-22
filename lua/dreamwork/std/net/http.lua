@@ -31,16 +31,14 @@ local time = std.time
 local time_now = time.now
 local time_timestampFromCivil = time.timestampFromCivil
 
+local lua = std.lua
 local class = std.class
+
+local error = std.error
 
 local URL = std.URL
 local TypeError = std.TypeError
 local ValueError = std.ValueError
-
-local error = std.error
-
-local LUA_MENU = std.LUA_MENU
-local LUA_CLIENT = std.LUA_CLIENT
 
 
 --- [SHARED AND MENU]
@@ -793,8 +791,8 @@ http.CookieJar = class.create( CookieJar )
 
 -- core libs
 dreamwork_load( "std/net/http/client.lua" )
-dreamwork_load( "std/net/http/server.lua", true, LUA_CLIENT )
+dreamwork_load( "std/net/http/server.lua", true, lua.client )
 
 -- api
 dreamwork_load( "std/net/http/api/github.lua" )
-dreamwork_load( "std/net/http/api/facepunch.lua", true, not LUA_MENU )
+dreamwork_load( "std/net/http/api/facepunch.lua", true, not lua.menu )

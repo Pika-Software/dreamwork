@@ -27,16 +27,17 @@ local server = std.server
 local Client = std.Client
 local Client_getLocal = Client and Client.getLocal
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
+local lua_client = lua.client
+local lua_server = lua.server
 
 local steam = std.steam
 local steam_Identifier = steam.Identifier
 
 local URL = std.URL
 
-if LUA_MENU then
+
+if lua.menu then
 
     local LoadAddonPresets = LoadAddonPresets or function() return "{}" end
 
@@ -140,7 +141,7 @@ do
     detour.simple( function( pl, cmd, args, argument_string )
         local client
 
-        if LUA_SERVER then
+        if lua_server then
             if server.dedicated then
                 if pl ~= nil then
                     client = client_fromEntity( pl )
@@ -148,7 +149,7 @@ do
             else
                 client = Client_getLocal() -- we can get "local" player on non dedicated server
             end
-        elseif LUA_CLIENT then
+        elseif lua_client then
             client = Client_getLocal() -- only local client can exists on the client in this call
         end
 
@@ -174,7 +175,7 @@ do
 
 end
 
-if LUA_SERVER or LUA_CLIENT then
+if lua_server or lua_client then
 
     do
 

@@ -1,17 +1,17 @@
 local dreamwork_engine = dreamwork.engine
 
+---@type holylib.addonsystem
+local holylib_addonsystem = dreamwork_engine.requireLibrary( "addonsystem" )
+
+---@type garrysmod.steamworks
+local glua_steamworks = dreamwork_engine.requireLibrary( "steamworks" )
+
 local vfs = dreamwork.vfs
 local vfs_isFile = vfs.isFile
 local vfs_writeFile = vfs.writeFile
 
 local cleanup = dreamwork.cleanup
 local cleanup_registerTemporary = cleanup.registerTemporary
-
----@type holylib.addonsystem
-local holylib_addonsystem = dreamwork_engine.requireLibrary( "addonsystem" )
-
----@type garrysmod.steamworks
-local glua_steamworks = dreamwork_engine.requireLibrary( "steamworks" )
 
 local std = dreamwork.std
 
@@ -36,8 +36,8 @@ local string_byte = string.byte
 local string_lower = string.lower
 local string_match = string.match
 local string_format = string.format
-local string_trimSpaces = string.trimSpaces
 local string_byteSplit = string.byteSplit
+local string_trimSpaces = string.trimSpaces
 
 local ascii = std.ascii
 local ascii_isDigit = ascii.isDigit
@@ -45,23 +45,14 @@ local ascii_isDigit = ascii.isDigit
 local table = std.table
 local table_insert = table.insert
 
+local lua = std.lua
 local class = std.class
-
-local error = std.error
-local pcall = std.pcall
-local tostring = std.tostring
-
-local HTTPError = std.HTTPError
-local ValueError = std.ValueError
-local SteamError = std.SteamError
-
-local Future = std.Future
-local setTimeout = std.setTimeout
 
 local json = std.json
 local json_deserialize = json.deserialize
 
 local http = std.http
+local http_Error = http.Error
 local http_client = http.client
 local client_request = http_client.request
 
@@ -73,13 +64,18 @@ local uuid_unique = uuid.unique
 
 ---@class dreamwork.std.steam
 local steam = std.steam
+local steam_Error = steam.Error
 
 local steam_Identifier = steam.Identifier
 local Identifier_from64 = steam_Identifier.from64
 
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
-local LUA_SERVER = std.LUA_SERVER
+local error = std.error
+local pcall = std.pcall
+local tostring = std.tostring
+local setTimeout = std.setTimeout
+
+local Future = std.Future
+local ValueError = std.ValueError
 
 
 --- Steam [ERemoteStoragePublishedFileVisibility](https://partner.steamgames.com/doc/api/ISteamRemoteStorage#ERemoteStoragePublishedFileVisibility).
@@ -112,7 +108,7 @@ local ugc_error_codes = {
 local DEFAULT_TIMEOUT = 30
 
 
---- Fails `future` with `SteamError` 16 if it is still pending after `seconds`.
+--- Fails `future` with `steam.Error` 16 if it is still pending after `seconds`.
 ---
 --- `false` and `nil` use the default of 30 seconds.
 ---
@@ -129,7 +125,7 @@ local function setup_timeout( future, seconds, message )
 
     setTimeout( function()
         if future:isPending() then
-            future:setError( SteamError( 16, message ) )
+            future:setError( steam_Error( 16, message ) )
         end
     end, delay )
 end
@@ -144,7 +140,7 @@ end
 local workshop = steam.workshop or {}
 steam.workshop = workshop
 
-if LUA_MENU then
+if lua.menu then
     workshop.available = raw_select( 2, (GetAddonStatus or debug_fempty)() ) ~= false
 else
     workshop.available = true
@@ -485,10 +481,10 @@ do
     ---@param id any
     ---@protected
     function Item:__init( id )
-        id = normalize_id( id )
-        item_ids[ self ] = id
-        items_by_id[ id ] = self
         item_state[ self ] = {}
+
+        local wsid = normalize_id( id )
+        item_ids[ self ], items_by_id[ wsid ] = wsid, self
     end
 
     --- Applies a `steamworks.FileInfo` / UGCFileInfo / Web API payload onto the item.
@@ -594,13 +590,13 @@ do
 
         glua_steamworks.FileInfo( wsid, function( info )
             if info == nil then
-                f:setError( SteamError( nil, string_format( "failed to fetch info for '%s', unknown error", wsid ) ) )
+                f:setError( steam_Error( nil, string_format( "failed to fetch info for '%s', unknown error", wsid ) ) )
                 return
             end
 
             local error_message = ugc_error_codes[ info.error or 0 ]
             if error_message ~= nil then
-                f:setError( SteamError( info.error, error_message ) )
+                f:setError( steam_Error( info.error, error_message ) )
                 return
             end
 
@@ -640,7 +636,7 @@ do
         } ):await()
 
         if http_response.status ~= 200 then
-            error( HTTPError( http_response.status, url ), 2 )
+            error( http_Error( http_response.status, url ), 2 )
         end
 
         local success, json_data = pcall( json_deserialize, http_response.body or "" )
@@ -656,7 +652,7 @@ do
         ---@cast steam_response dreamwork.std.steam.workshop.WebFileResponse
 
         if steam_response.result ~= 1 then
-            error( SteamError( steam_response.result ), 2 )
+            error( steam_Error( steam_response.result ), 2 )
         end
 
         local publishedfiledetails = steam_response.publishedfiledetails
@@ -677,7 +673,7 @@ do
             if details.result == 1 then
                 apply_file_info( item, details )
             else
-                error( SteamError( details.result, string_format( "item '%s'", item.id ) ), 2 )
+                error( steam_Error( details.result, string_format( "item '%s'", item.id ) ), 2 )
             end
 
             items[ i ] = item
@@ -708,7 +704,7 @@ do
             end
 
             if file_class == nil then
-                f:setError( SteamError( nil, string_format( "failed to download addon '%s', unknown error", wsid ) ) )
+                f:setError( steam_Error( nil, string_format( "failed to download addon '%s', unknown error", wsid ) ) )
                 return
             end
 
@@ -733,7 +729,7 @@ do
             local f = Future()
 
             if glua_steamworks.DownloadUGC == nil then
-                f:setError( SteamError( nil, string_format( "failed to download addon '%s', part of Steam Workshop API is missing", wsid ) ) )
+                f:setError( steam_Error( nil, string_format( "failed to download addon '%s', part of Steam Workshop API is missing", wsid ) ) )
             else
                 glua_steamworks.DownloadUGC( wsid, function( file_path, file_class )
                     futures_run( perform_response, nil, f, wsid, file_path, file_class )
@@ -747,7 +743,7 @@ do
 
     end
 
-    if LUA_CLIENT or LUA_MENU then
+    if lua.client or lua.menu then
 
         ---@param self dreamwork.std.steam.workshop.Item
         ---@return boolean
@@ -775,7 +771,7 @@ do
 
             glua_steamworks.Download( wsid, uncompress ~= false, function( file_path )
                 if file_path == nil then
-                    f:setError( SteamError( nil, string_format( "failed to download icon file for '%s', unknown error", wsid ) ) )
+                    f:setError( steam_Error( nil, string_format( "failed to download icon file for '%s', unknown error", wsid ) ) )
                 else
                     f:setResult( "/game/" .. file_path )
                 end
@@ -788,7 +784,7 @@ do
 
     end
 
-    if LUA_SERVER then
+    if lua.server then
 
         ---@param self dreamwork.std.steam.workshop.Item
         ---@return boolean
@@ -814,7 +810,7 @@ do
 
     end
 
-    if LUA_MENU then
+    if lua.menu then
 
         local steamworks_Publish = glua_steamworks.Publish
 
@@ -1225,7 +1221,7 @@ do
         } ):await()
 
         if http_response.status ~= 200 then
-            error( HTTPError( http_response.status, url ), 2 )
+            error( http_Error( http_response.status, url ), 2 )
         end
 
         local success, json_data = pcall( json_deserialize, http_response.body or "" )
@@ -1241,7 +1237,7 @@ do
         ---@cast steam_response dreamwork.std.steam.workshop.WebCollectionResponse
 
         if steam_response.result ~= 1 then
-            error( SteamError( steam_response.result ), 2 )
+            error( steam_Error( steam_response.result ), 2 )
         end
 
         local collectiondetails = steam_response.collectiondetails
@@ -1253,7 +1249,7 @@ do
         ---@cast entry dreamwork.std.steam.workshop.WebCollection
 
         if entry.result ~= 1 then
-            error( SteamError( entry.result ), 2 )
+            error( steam_Error( entry.result ), 2 )
         end
 
         apply_collection_details( self, entry )
@@ -1286,7 +1282,7 @@ do
         } ):await()
 
         if http_response.status ~= 200 then
-            error( HTTPError( http_response.status, url ), 2 )
+            error( http_Error( http_response.status, url ), 2 )
         end
 
         local success, json_data = pcall( json_deserialize, http_response.body or "" )
@@ -1302,7 +1298,7 @@ do
         ---@cast steam_response dreamwork.std.steam.workshop.WebCollectionResponse
 
         if steam_response.result ~= 1 then
-            error( SteamError( steam_response.result ), 2 )
+            error( steam_Error( steam_response.result ), 2 )
         end
 
         local collectiondetails = steam_response.collectiondetails
@@ -1323,7 +1319,7 @@ do
             if entry.result == 1 then
                 apply_collection_details( collection, entry )
             else
-                error( SteamError( entry.result, string_format( "collection '%s'", collection.id ) ), 2 )
+                error( steam_Error( entry.result, string_format( "collection '%s'", collection.id ) ), 2 )
             end
 
             collections[ i ] = collection
@@ -1334,7 +1330,7 @@ do
 
 end
 
-if LUA_SERVER then
+if lua.server then
 
     --- [SERVER AND MENU]
     ---
@@ -1357,7 +1353,7 @@ if LUA_SERVER then
 
 end
 
-if LUA_MENU then
+if lua.menu then
 
     function workshop.apply()
         glua_steamworks.ApplyAddons()

@@ -1,9 +1,6 @@
 ---@class dreamwork
 local dreamwork = dreamwork
 
----@class dreamwork.std
-local std = dreamwork.std
-
 local dreamwork_sandbox = dreamwork.sandbox
 local sandbox_owner = dreamwork_sandbox.owner
 local sandbox_claim = dreamwork_sandbox.claim
@@ -11,7 +8,13 @@ local sandbox_claim = dreamwork_sandbox.claim
 local vfs = dreamwork.vfs
 local vfs_readFile = vfs.readFile
 
-local ffi = std.ffi
+
+local std = dreamwork.std
+
+---@class dreamwork.std.codec
+local codec = std.codec
+
+local ffi = std.jit.ffi
 
 local raw = std.raw
 local raw_get = raw.get
@@ -109,9 +112,9 @@ local BinaryWriter = std.BinaryWriter.__base
 --- `__toProto( self ): any` returns the value to encode in place of the object,
 --- `__fromProto( self, value )` fills a new object from the decoded value.
 ---
----@class dreamwork.std.protobuf
-local protobuf = std.protobuf or {}
-std.protobuf = protobuf
+---@class dreamwork.std.codec.protobuf
+local protobuf = codec.protobuf or {}
+codec.protobuf = protobuf
 
 dreamwork.load( "std/codec/protobuf/parser.lua" )
 
@@ -1008,14 +1011,14 @@ local function skip_field( wire_type, number )
     end
 end
 
----@class dreamwork.std.protobuf.ScalarCodec
+---@class dreamwork.std.codec.protobuf.ScalarCodec
 ---@field wire integer The wire type.
 ---@field write fun( value: any )
 ---@field read fun(): any
 ---@field default any The default value, `nil` for 64-bit types (a new `{ 0, 0 }` every time).
 ---@field is_64 boolean
 
----@type table<string, dreamwork.std.protobuf.ScalarCodec>
+---@type table<string, dreamwork.std.codec.protobuf.ScalarCodec>
 local scalar_codecs = {
     double = { wire = WIRE_I64, write = write_double, read = read_double, default = 0, is_64 = false },
     float = { wire = WIRE_I32, write = write_float, read = read_float, default = 0, is_64 = false },
@@ -1040,13 +1043,13 @@ local scalar_codecs = {
 ---
 --- The enum type of a `.proto` file, found with `protobuf.Enum.find`.
 ---
----@class dreamwork.std.protobuf.Enum : dreamwork.std.Object
----@field __class dreamwork.std.protobuf.EnumClass
+---@class dreamwork.std.codec.protobuf.Enum : dreamwork.std.Object
+---@field __class dreamwork.std.codec.protobuf.EnumClass
 ---@field name string The full name, e.g. `my_pkg.Color`. **Read-only.**
 ---@field file string The name of the file that declares it. **Read-only.**
 ---@field values table<string, integer> The numbers of the values by their names. **Read-only.**
 ---@field names table<integer, string> The names of the values by their numbers, the first name for aliases. **Read-only.**
----@field package codec dreamwork.std.protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
+---@field package codec dreamwork.std.codec.protobuf.ScalarCodec? The codec shared by all fields of the enum, so compiled functions need one upvalue per enum.
 local Enum = class.base( "protobuf.Enum", false, nil )
 
 ---@return string
@@ -1059,8 +1062,8 @@ end
 ---
 --- The class of `protobuf.Enum` objects, they are created by `protobuf.parse` and `protobuf.load` only.
 ---
----@class dreamwork.std.protobuf.EnumClass : dreamwork.std.protobuf.Enum, dreamwork.std.Class
----@field __base dreamwork.std.protobuf.Enum
+---@class dreamwork.std.codec.protobuf.EnumClass : dreamwork.std.codec.protobuf.Enum, dreamwork.std.Class
+---@field __base dreamwork.std.codec.protobuf.Enum
 local EnumClass = class.create( Enum )
 protobuf.Enum = EnumClass
 
@@ -1075,22 +1078,22 @@ protobuf.Enum = EnumClass
 --- local item = Item:decode( data )
 --- ```
 ---
----@class dreamwork.std.protobuf.Type : dreamwork.std.Object
----@field __class dreamwork.std.protobuf.TypeClass
+---@class dreamwork.std.codec.protobuf.Type : dreamwork.std.Object
+---@field __class dreamwork.std.codec.protobuf.TypeClass
 ---@field name string The full name, e.g. `my_pkg.Item`. **Read-only.**
 ---@field file string The name of the file that declares it. **Read-only.**
----@field descriptor dreamwork.std.protobuf.MessageDescriptor The parsed declaration. **Read-only.**
+---@field descriptor dreamwork.std.codec.protobuf.MessageDescriptor The parsed declaration. **Read-only.**
 ---@field class dreamwork.std.Class | nil The class bound with `Type:bind`, decoded messages are its objects. **Read-only.**
----@field package scope dreamwork.std.protobuf.Scope
+---@field package scope dreamwork.std.codec.protobuf.Scope
 ---@field package compiled boolean
----@field package fields dreamwork.std.protobuf.Field[]
+---@field package fields dreamwork.std.codec.protobuf.Field[]
 ---@field package field_count integer
----@field package by_number table<integer, dreamwork.std.protobuf.Field>
----@field package by_name table<string, dreamwork.std.protobuf.Field>
+---@field package by_number table<integer, dreamwork.std.codec.protobuf.Field>
+---@field package by_name table<string, dreamwork.std.codec.protobuf.Field>
 ---@field package syntax "proto2" | "proto3"
 ---@field package special "nullable" | "unwrap" | "value" | nil
 ---@field package unwrap_name string | nil
----@field package unwrap_field dreamwork.std.protobuf.Field | nil
+---@field package unwrap_field dreamwork.std.codec.protobuf.Field | nil
 ---@field package create ( fun(): any ) | nil
 ---@field package from_proto ( fun( obj: any, value: any ) ) | nil
 ---@field package new_message ( fun(): table ) | nil Creates a message table with the initial values, set by `compile_type`.
@@ -1109,12 +1112,12 @@ end
 --- The class of `protobuf.Type` objects, they are created by `protobuf.parse`, `protobuf.load`,
 --- `protobuf.nullable`, `protobuf.list` and `protobuf.tree` only.
 ---
----@class dreamwork.std.protobuf.TypeClass : dreamwork.std.protobuf.Type, dreamwork.std.Class
----@field __base dreamwork.std.protobuf.Type
+---@class dreamwork.std.codec.protobuf.TypeClass : dreamwork.std.codec.protobuf.Type, dreamwork.std.Class
+---@field __base dreamwork.std.codec.protobuf.Type
 local TypeClass = class.create( Type )
 protobuf.Type = TypeClass
 
----@class dreamwork.std.protobuf.Field
+---@class dreamwork.std.codec.protobuf.Field
 ---@field name string
 ---@field number integer
 ---@field wire integer The wire type of one value.
@@ -1124,7 +1127,7 @@ protobuf.Type = TypeClass
 ---@field read_packed ( fun( target: table ) ) | nil Reads packed values into the target.
 ---@field reset_value any
 ---@field reset_kind integer `RESET_*`
----@field type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string The resolved type, the entry type for `map` fields.
+---@field type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string The resolved type, the entry type for `map` fields.
 ---@field is_repeated boolean `true` for `repeated` fields, `false` for `map` fields.
 ---@field is_map boolean | nil `true` for `map` fields.
 ---@field is_nullable boolean | nil `true` for message fields of nullable types (`nil` is a value).
@@ -1141,18 +1144,18 @@ protobuf.Type = TypeClass
 ---
 --- The `.proto` file registered with `protobuf.parse` or `protobuf.load`.
 ---
----@class dreamwork.std.protobuf.File
+---@class dreamwork.std.codec.protobuf.File
 ---@field name string The file name, imports refer to it by this name.
 ---@field ["package"] string The protobuf package, `""` if the file has none.
----@field types table<string, dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum> The declared messages and enums by their full names, nested ones included.
----@field descriptor dreamwork.std.protobuf.FileDescriptor The parsed file.
+---@field types table<string, dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum> The declared messages and enums by their full names, nested ones included.
+---@field descriptor dreamwork.std.codec.protobuf.FileDescriptor The parsed file.
 
----@class dreamwork.std.protobuf.Scope
----@field files table<string, dreamwork.std.protobuf.File>
----@field types table<string, dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum>
+---@class dreamwork.std.codec.protobuf.Scope
+---@field files table<string, dreamwork.std.codec.protobuf.File>
+---@field types table<string, dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum>
 ---@field owner dreamwork.sandbox.Owner | nil
 
----@type dreamwork.std.protobuf.Scope
+---@type dreamwork.std.codec.protobuf.Scope
 local global_scope = {
     files = {},
     types = {}
@@ -1161,16 +1164,16 @@ local global_scope = {
 local global_types = global_scope.types
 local global_files = global_scope.files
 
----@type table<dreamwork.sandbox.Owner, dreamwork.std.protobuf.Scope>
+---@type table<dreamwork.sandbox.Owner, dreamwork.std.codec.protobuf.Scope>
 local package_scopes = {}
 
----@param scope dreamwork.std.protobuf.Scope
+---@param scope dreamwork.std.codec.protobuf.Scope
 local function release_scope( scope )
     package_scopes[ scope.owner ] = nil
 end
 
 ---@param owner dreamwork.sandbox.Owner | nil
----@return dreamwork.std.protobuf.Scope
+---@return dreamwork.std.codec.protobuf.Scope
 local function get_scope( owner )
     if owner == nil then
         return global_scope
@@ -1191,9 +1194,9 @@ local function get_scope( owner )
     return scope
 end
 
----@param scope dreamwork.std.protobuf.Scope
+---@param scope dreamwork.std.codec.protobuf.Scope
 ---@param full_name string
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | nil
 local function scope_lookup( scope, full_name )
     return scope.types[ full_name ] or global_types[ full_name ]
 end
@@ -1201,10 +1204,10 @@ end
 --- Resolves the type name relative to the full name of the message it is used in, the protobuf way:
 --- `Inner` used in `pkg.Outer` is looked up as `pkg.Outer.Inner`, `pkg.Inner` and `Inner`.
 ---
----@param scope dreamwork.std.protobuf.Scope
+---@param scope dreamwork.std.codec.protobuf.Scope
 ---@param type_name string
 ---@param relative_to string
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | nil
 local function resolve_name( scope, type_name, relative_to )
     if string_byte( type_name, 1 ) == 0x2E --[[ . ]] then
         return scope_lookup( scope, string_sub( type_name, 2 ) )
@@ -1257,7 +1260,7 @@ local encode_body
 local decode_message
 local generate_codec
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param value any
 local function encode_nested( message_type, value )
     local slot, start = begin_length()
@@ -1265,7 +1268,7 @@ local function encode_nested( message_type, value )
     end_length( slot, start )
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@return any
 local function decode_nested( message_type )
     local length = read_varint32()
@@ -1292,29 +1295,29 @@ local function is_type( value )
     return raw_type( value ) == "table" and debug_getmetatable( value ) == Type
 end
 
----@param field_type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
+---@param field_type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
 ---@return boolean
 local function is_nullable_type( field_type )
     if not is_type( field_type ) then
         return false
     end
 
-    ---@cast field_type dreamwork.std.protobuf.Type
+    ---@cast field_type dreamwork.std.codec.protobuf.Type
     local special = field_type.special
     return special == "nullable" or special == "value"
 end
 
 --- Returns the scalar codec of the field type, enums are `int32` with names accepted when encoding.
 ---
----@param field_type dreamwork.std.protobuf.Enum | string
----@return dreamwork.std.protobuf.ScalarCodec
+---@param field_type dreamwork.std.codec.protobuf.Enum | string
+---@return dreamwork.std.codec.protobuf.ScalarCodec
 local function get_codec( field_type )
     if raw_type( field_type ) == "string" then
         ---@cast field_type string
         return scalar_codecs[ field_type ]
     end
 
-    ---@cast field_type dreamwork.std.protobuf.Enum
+    ---@cast field_type dreamwork.std.codec.protobuf.Enum
 
     local cached = field_type.codec
     if cached ~= nil then
@@ -1342,8 +1345,8 @@ local function get_codec( field_type )
         write_int32( value )
     end
 
-    ---@type dreamwork.std.protobuf.ScalarCodec
-    local codec = {
+    ---@type dreamwork.std.codec.protobuf.ScalarCodec
+    local scalar_codec = {
         wire = WIRE_VARINT,
         write = write_enum,
         read = read_int32,
@@ -1351,20 +1354,20 @@ local function get_codec( field_type )
         is_64 = false
     }
 
-    field_type.codec = codec
-    return codec
+    field_type.codec = scalar_codec
+    return scalar_codec
 end
 
 --- Creates the encode/decode functions of the field.
 ---
----@param message_type dreamwork.std.protobuf.Type
----@param descriptor dreamwork.std.protobuf.FieldDescriptor
+---@param message_type dreamwork.std.codec.protobuf.Type
+---@param descriptor dreamwork.std.codec.protobuf.FieldDescriptor
 ---@param syntax "proto2" | "proto3"
----@return dreamwork.std.protobuf.Field
+---@return dreamwork.std.codec.protobuf.Field
 local function compile_field( message_type, descriptor, syntax )
     local name, number = descriptor.name, descriptor.number
 
-    ---@type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string | nil
+    ---@type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string | nil
     local field_type = descriptor.resolved
 
     if field_type == nil then
@@ -1386,7 +1389,7 @@ local function compile_field( message_type, descriptor, syntax )
     -- proto3 fields without a label have no presence, defaults are not written
     local has_presence = syntax == "proto2" or descriptor.label == "optional" or descriptor.oneof ~= nil or is_message
 
-    ---@type dreamwork.std.protobuf.Field
+    ---@type dreamwork.std.codec.protobuf.Field
     ---@diagnostic disable-next-line: missing-fields
     local field = {
         name = name,
@@ -1419,7 +1422,7 @@ local function compile_field( message_type, descriptor, syntax )
     field.siblings = siblings
 
     if is_message then
-        ---@cast field_type dreamwork.std.protobuf.Type
+        ---@cast field_type dreamwork.std.codec.protobuf.Type
 
         local tag = varint32_string( number * 8 + WIRE_LEN )
         field.tag = tag
@@ -1596,9 +1599,9 @@ local function compile_field( message_type, descriptor, syntax )
         return field
     end
 
-    ---@cast field_type dreamwork.std.protobuf.Enum | string
-    local codec = get_codec( field_type )
-    local wire, write, read = codec.wire, codec.write, codec.read
+    ---@cast field_type dreamwork.std.codec.protobuf.Enum | string
+    local scalar_codec = get_codec( field_type )
+    local wire, write, read = scalar_codec.wire, scalar_codec.write, scalar_codec.read
 
     local tag = varint32_string( number * 8 + wire )
     field.tag = tag
@@ -1692,15 +1695,15 @@ local function compile_field( message_type, descriptor, syntax )
 
     field.packable = false
     field.has_presence = has_presence
-    field.is_64 = codec.is_64
-    field.default = codec.default
+    field.is_64 = scalar_codec.is_64
+    field.default = scalar_codec.default
 
     if has_presence then
         local default = descriptor.default
 
         if default ~= nil then
             if raw_type( field_type ) ~= "string" and raw_type( default ) == "string" then
-                ---@cast field_type dreamwork.std.protobuf.Enum
+                ---@cast field_type dreamwork.std.codec.protobuf.Enum
                 default = field_type.values[ default ]
             end
 
@@ -1716,7 +1719,7 @@ local function compile_field( message_type, descriptor, syntax )
             write( value )
         end
     else
-        if codec.is_64 then
+        if scalar_codec.is_64 then
             field.reset_kind = RESET_INT64
 
             ---@param value number | integer[]
@@ -1727,7 +1730,7 @@ local function compile_field( message_type, descriptor, syntax )
                 end
             end
         else
-            local default = codec.default
+            local default = scalar_codec.default
 
             field.reset_kind = RESET_VALUE
             field.reset_value = default
@@ -1761,7 +1764,7 @@ local function compile_field( message_type, descriptor, syntax )
     return field
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 function compile_type( message_type )
     if message_type.compiled then
         return
@@ -1773,13 +1776,13 @@ function compile_type( message_type )
     local descriptor = message_type.descriptor
     local field_descriptors = descriptor.fields
 
-    ---@type dreamwork.std.protobuf.Field[]
+    ---@type dreamwork.std.codec.protobuf.Field[]
     local fields = {}
 
-    ---@type table<integer, dreamwork.std.protobuf.Field>
+    ---@type table<integer, dreamwork.std.codec.protobuf.Field>
     local by_number = {}
 
-    ---@type table<string, dreamwork.std.protobuf.Field>
+    ---@type table<string, dreamwork.std.codec.protobuf.Field>
     local by_name = {}
 
     local syntax = message_type.syntax
@@ -1833,7 +1836,7 @@ end
 
 --- Sets the initial values of the fields, defaults for fields without presence and new tables for repeated and map fields.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param target table
 ---@param is_new boolean `false` if the target is reused, fields with presence are cleared.
 local function reset_fields( message_type, target, is_new )
@@ -1873,7 +1876,7 @@ end
 
 --- Reads the field with the tag through the functions of its field, unknown fields are skipped.
 ---
----@param by_number table<integer, dreamwork.std.protobuf.Field>
+---@param by_number table<integer, dreamwork.std.codec.protobuf.Field>
 ---@param tag integer
 ---@param target table
 local function read_field( by_number, tag, target )
@@ -2021,7 +2024,7 @@ end
 --- (reads the fields until the end of the current message) as Lua code compiled for the type,
 --- with constant field names and the tag dispatch inlined.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 local function generate_decoder( message_type )
     local fields = message_type.fields
     local upvalue, upvalue_values = create_upvalues()
@@ -2072,7 +2075,7 @@ local function generate_decoder( message_type )
 
             if value_read == nil then
                 local field_type = field.type
-                ---@cast field_type dreamwork.std.protobuf.Type
+                ---@cast field_type dreamwork.std.codec.protobuf.Type
 
                 local type_name, decode_message_name = upvalue( field_type ), upvalue( decode_message )
 
@@ -2161,7 +2164,7 @@ end
 --- Creates `message_type.write_fields` (writes the fields of the value in field number order)
 --- as Lua code compiled for the type, with constant field names and tags.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 local function generate_encoder( message_type )
     local fields = message_type.fields
     local upvalue, upvalue_values = create_upvalues()
@@ -2189,7 +2192,7 @@ local function generate_encoder( message_type )
             body = field_encode .. "( v )"
         elseif value_write == nil then
             local field_type = field.type
-            ---@cast field_type dreamwork.std.protobuf.Type
+            ---@cast field_type dreamwork.std.codec.protobuf.Type
 
             local type_name, encode_body_name = upvalue( field_type ), upvalue( encode_body )
             local begin_name, end_name = upvalue( begin_length ), upvalue( end_length )
@@ -2243,13 +2246,13 @@ end
 
 --- Generates the decode and encode functions of the compiled type.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 function generate_codec( message_type )
     generate_decoder( message_type )
     generate_encoder( message_type )
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@return any
 local function decode_special( message_type )
     local special = message_type.special
@@ -2288,7 +2291,7 @@ local function decode_special( message_type )
     return temporary.list_value
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@return any
 function decode_message( message_type )
     if not message_type.compiled then
@@ -2328,7 +2331,7 @@ function decode_message( message_type )
     return obj
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param value any
 local function encode_special( message_type, value )
     local special = message_type.special
@@ -2373,7 +2376,7 @@ local function encode_special( message_type, value )
     end
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param value any
 function encode_body( message_type, value )
     if not message_type.compiled then
@@ -2435,10 +2438,10 @@ local importing = {}
 
 --- Registers the types of the parsed file in the scope.
 ---
----@param scope dreamwork.std.protobuf.Scope
----@param descriptor dreamwork.std.protobuf.FileDescriptor
+---@param scope dreamwork.std.codec.protobuf.Scope
+---@param descriptor dreamwork.std.codec.protobuf.FileDescriptor
 ---@param file_name string
----@return dreamwork.std.protobuf.File
+---@return dreamwork.std.codec.protobuf.File
 local function register_file( scope, descriptor, file_name )
     local imports = descriptor.imports
 
@@ -2478,14 +2481,14 @@ local function register_file( scope, descriptor, file_name )
         end
     end
 
-    ---@type table<string, dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum>
+    ---@type table<string, dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum>
     local file_types = {}
 
     local syntax = descriptor.syntax
     local scope_types = scope.types
 
     ---@param full_name string
-    ---@param object dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum
+    ---@param object dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum
     local function add_type( full_name, object )
         if file_types[ full_name ] ~= nil or scope_types[ full_name ] ~= nil or (scope ~= global_scope and global_types[ full_name ] ~= nil) then
             error( string_format( "%s: '%s' is already defined", file_name, full_name ), 0 )
@@ -2494,9 +2497,9 @@ local function register_file( scope, descriptor, file_name )
         file_types[ full_name ] = object
     end
 
-    ---@param enum_descriptor dreamwork.std.protobuf.EnumDescriptor
+    ---@param enum_descriptor dreamwork.std.codec.protobuf.EnumDescriptor
     local function add_enum( enum_descriptor )
-        ---@type dreamwork.std.protobuf.Enum
+        ---@type dreamwork.std.codec.protobuf.Enum
         local enum = class_new( Enum )
         enum.name = enum_descriptor.full_name
         enum.file = file_name
@@ -2519,9 +2522,9 @@ local function register_file( scope, descriptor, file_name )
 
     local add_message
 
-    ---@param message_descriptor dreamwork.std.protobuf.MessageDescriptor
+    ---@param message_descriptor dreamwork.std.codec.protobuf.MessageDescriptor
     function add_message( message_descriptor )
-        ---@type dreamwork.std.protobuf.Type
+        ---@type dreamwork.std.codec.protobuf.Type
         local message_type = class_new( Type )
         message_type.name = message_descriptor.full_name
         message_type.file = file_name
@@ -2557,7 +2560,7 @@ local function register_file( scope, descriptor, file_name )
         scope_types[ full_name ] = object
     end
 
-    ---@type dreamwork.std.protobuf.File
+    ---@type dreamwork.std.codec.protobuf.File
     local file = {
         name = file_name,
         package = descriptor.package,
@@ -2569,10 +2572,10 @@ local function register_file( scope, descriptor, file_name )
     return file
 end
 
----@param scope dreamwork.std.protobuf.Scope
+---@param scope dreamwork.std.codec.protobuf.Scope
 ---@param file_name string
 ---@param file_path string
----@return dreamwork.std.protobuf.File
+---@return dreamwork.std.codec.protobuf.File
 function load_file( scope, file_name, file_path )
     local file = scope.files[ file_name ]
     if file ~= nil then
@@ -2609,7 +2612,7 @@ end
 ---
 ---@param source string The text of the `.proto` file.
 ---@param file_name string? The name of the file, imports refer to it by this name, `"<string>"` by default.
----@return dreamwork.std.protobuf.File file The registered file.
+---@return dreamwork.std.codec.protobuf.File file The registered file.
 function protobuf.parse( source, file_name )
     if file_name == nil then
         file_name = "<string>"
@@ -2653,7 +2656,7 @@ end
 --- ```
 ---
 ---@param file_path string The path of the file relative to the root of the package, or an absolute path outside of packages.
----@return dreamwork.std.protobuf.File file The registered file.
+---@return dreamwork.std.codec.protobuf.File file The registered file.
 function protobuf.load( file_path )
     local owner = sandbox_owner( 2 )
     local scope = get_scope( owner )
@@ -2679,7 +2682,7 @@ end
 ---
 ---@param owner dreamwork.sandbox.Owner | nil
 ---@param name string
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | nil
 local function find_owned( owner, name )
     if string_byte( name, 1 ) == 0x2E --[[ . ]] then
         name = string_sub( name, 2 )
@@ -2704,11 +2707,11 @@ end
 ---
 ---@param owner dreamwork.sandbox.Owner | nil
 ---@param name string
----@return dreamwork.std.protobuf.Type | nil message_type
+---@return dreamwork.std.codec.protobuf.Type | nil message_type
 function dreamwork.protobuf_findType( owner, name )
     local object = find_owned( owner, name )
     if is_type( object ) then
-        ---@cast object dreamwork.std.protobuf.Type
+        ---@cast object dreamwork.std.codec.protobuf.Type
         return object
     end
 
@@ -2719,7 +2722,7 @@ end
 ---
 ---@param name string
 ---@param stack_level integer The level of the caller of the public function, `1` is `find_object` itself.
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | nil
 local function find_object( name, stack_level )
     return find_owned( sandbox_owner( stack_level - 1 ), name )
 end
@@ -2736,7 +2739,7 @@ end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Item`, a leading `.` is allowed.
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | nil object The type, `nil` if it was not found.
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | nil object The type, `nil` if it was not found.
 ---@nodiscard
 function protobuf.find( name )
     return find_object( name, 2 )
@@ -2752,12 +2755,12 @@ end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Item`, a leading `.` is allowed.
----@return dreamwork.std.protobuf.Type | nil message_type The message type, `nil` if it was not found or the name is an enum.
+---@return dreamwork.std.codec.protobuf.Type | nil message_type The message type, `nil` if it was not found or the name is an enum.
 ---@nodiscard
 function TypeClass.find( name )
     local object = find_object( name, 3 )
     if is_type( object ) then
-        ---@cast object dreamwork.std.protobuf.Type
+        ---@cast object dreamwork.std.codec.protobuf.Type
         return object
     end
 
@@ -2775,12 +2778,12 @@ end
 --- ```
 ---
 ---@param name string The full name, e.g. `my_pkg.Rarity`, a leading `.` is allowed.
----@return dreamwork.std.protobuf.Enum | nil enum The enum, `nil` if it was not found or the name is a message type.
+---@return dreamwork.std.codec.protobuf.Enum | nil enum The enum, `nil` if it was not found or the name is a message type.
 ---@nodiscard
 function EnumClass.find( name )
     local object = find_object( name, 3 )
     if raw_type( object ) == "table" and debug_getmetatable( object ) == Enum then
-        ---@cast object dreamwork.std.protobuf.Enum
+        ---@cast object dreamwork.std.codec.protobuf.Enum
         return object
     end
 
@@ -2790,7 +2793,7 @@ end
 --- Returns the type of the value from its `__proto` field.
 ---
 ---@param value any
----@return dreamwork.std.protobuf.Type | nil
+---@return dreamwork.std.codec.protobuf.Type | nil
 local function type_of( value )
     local value_type = raw_type( value )
     if value_type ~= "table" and value_type ~= "userdata" and value_type ~= "cdata" then
@@ -2804,14 +2807,14 @@ local function type_of( value )
     end
 
     if is_type( proto ) then
-        ---@cast proto dreamwork.std.protobuf.Type
+        ---@cast proto dreamwork.std.codec.protobuf.Type
         return proto
     end
 
     return nil
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param value any
 ---@return string
 local function encode_result( message_type, value )
@@ -2821,7 +2824,7 @@ end
 
 --- Encodes the value in a new encoder state, the outer state is restored after errors too, so hooks can encode.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param value any
 ---@return boolean success
 ---@return string result The encoded message or the error.
@@ -2834,7 +2837,7 @@ end
 
 --- Decodes the message from the whole string with the decoder state saved.
 ---
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param str string
 ---@param target any
 ---@return any
@@ -2942,7 +2945,7 @@ function Type:decode( str, target )
     return result
 end
 
----@param message_type dreamwork.std.protobuf.Type
+---@param message_type dreamwork.std.codec.protobuf.Type
 ---@param cls any
 ---@param create ( fun(): any )?
 ---@param stack_level integer
@@ -2985,7 +2988,7 @@ end
 ---
 ---@param cls any The class.
 ---@param create ( fun(): any )? Creates a new object of the class, `class.new( cls.__base )` (without `__init`) by default.
----@return dreamwork.std.protobuf.Type self The same type.
+---@return dreamwork.std.codec.protobuf.Type self The same type.
 function Type:bind( cls, create )
     bind_class( self, cls, create, 2 )
     return self
@@ -3005,14 +3008,14 @@ end
 ---@param name string The full name of the message type, e.g. `my_pkg.Item`, a leading `.` is allowed.
 ---@param cls any The class.
 ---@param create ( fun(): any )? Creates a new object of the class, `class.new( cls.__base )` (without `__init`) by default.
----@return dreamwork.std.protobuf.Type message_type The message type.
+---@return dreamwork.std.codec.protobuf.Type message_type The message type.
 function TypeClass.bind( name, cls, create )
     local object = find_object( name, 3 )
     if not is_type( object ) then
         error( string_format( "message type '%s' was not found", name ), 2 )
     end
 
-    ---@cast object dreamwork.std.protobuf.Type
+    ---@cast object dreamwork.std.codec.protobuf.Type
     bind_class( object, cls, create, 2 )
     return object
 end
@@ -3021,7 +3024,7 @@ end
 ---
 --- Returns the descriptors of the fields in declaration order.
 ---
----@return dreamwork.std.protobuf.FieldDescriptor[] fields The field descriptors.
+---@return dreamwork.std.codec.protobuf.FieldDescriptor[] fields The field descriptors.
 ---@nodiscard
 function Type:getFields()
     return self.descriptor.fields
@@ -3037,7 +3040,7 @@ end
 --- ```
 ---
 ---@param name string The name of the field.
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string | nil field_type The message type, the enum, or the scalar name ( `uint32`, ... ), the entry type for `map` fields, `nil` if there is no such field.
 ---@return "single" | "repeated" | "map" | nil kind The kind of the field.
 ---@nodiscard
 function Type:getFieldType( name )
@@ -3062,13 +3065,13 @@ end
 
 -- Generic types
 
----@type table<any, dreamwork.std.protobuf.Type>
+---@type table<any, dreamwork.std.codec.protobuf.Type>
 local nullable_types = {}
 
----@type table<any, dreamwork.std.protobuf.Type>
+---@type table<any, dreamwork.std.codec.protobuf.Type>
 local list_types = {}
 
----@type table<any, dreamwork.std.protobuf.Type>
+---@type table<any, dreamwork.std.codec.protobuf.Type>
 local tree_types = {}
 
 gc_setTableRules( nullable_types, true, false )
@@ -3076,7 +3079,7 @@ gc_setTableRules( list_types, true, false )
 gc_setTableRules( tree_types, true, false )
 
 ---@param element any
----@return dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
+---@return dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
 local function element_type( element )
     if raw_type( element ) == "string" then
         ---@cast element string
@@ -3114,7 +3117,7 @@ local function element_type( element )
     return proto
 end
 
----@param element dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
+---@param element dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
 ---@return string
 local function element_name( element )
     if raw_type( element ) == "string" then
@@ -3122,16 +3125,16 @@ local function element_name( element )
         return element
     end
 
-    ---@cast element dreamwork.std.protobuf.Type
+    ---@cast element dreamwork.std.codec.protobuf.Type
     return element.name
 end
 
 ---@param name string
----@param fields dreamwork.std.protobuf.FieldDescriptor[]
+---@param fields dreamwork.std.codec.protobuf.FieldDescriptor[]
 ---@param oneofs string[]
----@return dreamwork.std.protobuf.Type
+---@return dreamwork.std.codec.protobuf.Type
 local function synthetic_type( name, fields, oneofs )
-    ---@type dreamwork.std.protobuf.Type
+    ---@type dreamwork.std.codec.protobuf.Type
     local message_type = class_new( Type )
     message_type.name = name
     message_type.file = "<generated>"
@@ -3161,8 +3164,8 @@ local null_value_type
 ---
 --- Its Lua value is the value itself, `nil` is written as `null`, so it keeps `nil` in `repeated` fields.
 ---
----@param element dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | dreamwork.std.Class | string The type of the value, a bound class or a type name.
----@return dreamwork.std.protobuf.Type nullable_type The message type.
+---@param element dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | dreamwork.std.Class | string The type of the value, a bound class or a type name.
+---@return dreamwork.std.codec.protobuf.Type nullable_type The message type.
 ---@nodiscard
 function protobuf.nullable( element )
     local value_type = element_type( element )
@@ -3193,8 +3196,8 @@ end
 --- local queue = reader:readProto( std.Queue, protobuf.list( std.Vector3 ) )
 --- ```
 ---
----@param element dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | dreamwork.std.Class | string The type of the values, a bound class or a type name.
----@return dreamwork.std.protobuf.Type list_type The message type.
+---@param element dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | dreamwork.std.Class | string The type of the values, a bound class or a type name.
+---@return dreamwork.std.codec.protobuf.Type list_type The message type.
 ---@nodiscard
 function protobuf.list( element )
     local value_type = element_type( element )
@@ -3227,8 +3230,8 @@ end
 --- local root = reader:readProto( std.Node, protobuf.tree( std.Vector3 ) )
 --- ```
 ---
----@param element dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | dreamwork.std.Class | string The type of the values, a bound class or a type name.
----@return dreamwork.std.protobuf.Type tree_type The message type.
+---@param element dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | dreamwork.std.Class | string The type of the values, a bound class or a type name.
+---@return dreamwork.std.codec.protobuf.Type tree_type The message type.
 ---@nodiscard
 function protobuf.tree( element )
     local value_type = element_type( element )
@@ -3255,8 +3258,8 @@ end
 -- BinaryWriter / BinaryReader
 
 ---@param value any
----@param proto_type dreamwork.std.protobuf.Type | nil
----@return dreamwork.std.protobuf.Type
+---@param proto_type dreamwork.std.codec.protobuf.Type | nil
+---@return dreamwork.std.codec.protobuf.Type
 local function writer_type( value, proto_type )
     if proto_type == nil then
         proto_type = type_of( value )
@@ -3265,7 +3268,7 @@ local function writer_type( value, proto_type )
         end
     end
 
-    ---@cast proto_type dreamwork.std.protobuf.Type
+    ---@cast proto_type dreamwork.std.codec.protobuf.Type
     return proto_type
 end
 
@@ -3280,7 +3283,7 @@ end
 --- ```
 ---
 ---@param value any The object of a bound class, or any value with `proto_type`.
----@param proto_type dreamwork.std.protobuf.Type? The message type, the type of the object (`__proto`) by default.
+---@param proto_type dreamwork.std.codec.protobuf.Type? The message type, the type of the object (`__proto`) by default.
 ---@return integer byte_count The number of bytes written.
 function BinaryWriter:writeProto( value, proto_type )
     proto_type = writer_type( value, proto_type )
@@ -3310,7 +3313,7 @@ end
 --- ```
 ---
 ---@param target any The class, the object or the message type.
----@param proto_type dreamwork.std.protobuf.Type? The message type, the type of the class or object (`__proto`) by default.
+---@param proto_type dreamwork.std.codec.protobuf.Type? The message type, the type of the class or object (`__proto`) by default.
 ---@return any message The decoded message.
 function BinaryReader:readProto( target, proto_type )
     if is_type( target ) then
@@ -3334,7 +3337,7 @@ function BinaryReader:readProto( target, proto_type )
         length = length + (byte % 0x80) * shift
 
         if byte < 0x80 then
-            ---@cast proto_type dreamwork.std.protobuf.Type
+            ---@cast proto_type dreamwork.std.codec.protobuf.Type
             local success, result = pcall( decode, proto_type, self:read( length ), target )
             if not success then
                 data, position, limit = "", 1, 0
@@ -3362,7 +3365,7 @@ do
     ---@param unwrap_name string?
     local function set_special( name, special, unwrap_name )
         local message_type = global_types[ name ]
-        ---@cast message_type dreamwork.std.protobuf.Type
+        ---@cast message_type dreamwork.std.codec.protobuf.Type
 
         message_type.special = special
         message_type.unwrap_name = unwrap_name
@@ -3388,7 +3391,7 @@ do
         ---@cast cls dreamwork.std.Class
 
         local message_type = global_types[ name ]
-        ---@cast message_type dreamwork.std.protobuf.Type
+        ---@cast message_type dreamwork.std.codec.protobuf.Type
 
         message_type:bind( cls, create )
     end

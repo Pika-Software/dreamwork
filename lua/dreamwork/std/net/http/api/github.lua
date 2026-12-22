@@ -8,7 +8,9 @@ local json = std.json
 local json_query = json.query
 local json_deserialize = json.deserialize
 
-local base64 = std.base64
+local codec = std.codec
+
+local base64 = codec.base64
 local base64_decode = base64.decode
 
 local raw = std.raw
@@ -180,6 +182,7 @@ local function request( method, pathname, headers, body, do_cache, extra )
         json = extra ~= nil and extra.json or nil,
         parameters = extra ~= nil and extra.parameters or nil,
         store = use_cache,
+
         -- release lists outgrow the http client limit, an unstored body is downloaded again and costs a request of the rate limit
         store_size = cache_size.value * 1024,
         cache = use_cache

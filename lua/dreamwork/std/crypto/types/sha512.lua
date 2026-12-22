@@ -1,5 +1,5 @@
 local std = dreamwork.std
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 ---@class dreamwork.std.crypto
 local crypto = std.crypto
@@ -25,6 +25,7 @@ local math_floor = math.floor
 
 local type = std.type
 
+
 --- [SHARED AND MENU]
 ---
 --- An incremental SHA-512 hasher.
@@ -45,7 +46,7 @@ local type = std.type
 ---@field protected initial_state integer[] The initial hash state as `hi, lo` pairs.
 ---@field protected message_length integer The total length of the message in bytes.
 ---@field protected buffer string The unprocessed tail of the message, less than 128 bytes.
-local SHA512 = class.base( "SHA512" )
+local SHA512 = class.base( "crypto.SHA512" )
 
 --- [SHARED AND MENU]
 ---

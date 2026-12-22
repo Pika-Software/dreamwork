@@ -36,7 +36,7 @@ local string_containsBytes   = string.containsBytes
 local string_byte            = string.byte
 local string_char            = string.char
 
-local unicode                = std.unicode
+local unicode                = std.codec.unicode
 local unicode_lower          = unicode.lower
 local unicode_isSurrogate    = unicode.isSurrogate
 local unicode_isNoncharacter = unicode.isNoncharacter
@@ -45,12 +45,12 @@ local utf8                   = std.utf8
 local utf8_char              = utf8.char
 local utf8_codepoint         = utf8.codepoint
 
-local percent                = std.percent
+local percent                = std.codec.percent
 local percent_encode         = percent.encode
 local percent_decode         = percent.decode
 local percent_whitelist      = percent.whitelist
 
-local punycode               = std.punycode
+local punycode               = std.codec.punycode
 local punycode_encode        = punycode.encode
 local punycode_unpack        = punycode.unpack
 
@@ -153,6 +153,8 @@ local URL                    = class.base( "URL" )
 --- std.URL( "/en-US/docs" )                          -- error: Missing scheme
 --- ```
 ---@class dreamwork.std.URLClass : dreamwork.std.URL, dreamwork.std.Class
+---@field isSearchParams fun( value: any ): boolean Returns `true` if the value is a `URLSearchParams`.
+---@field is fun( value: any ): boolean Returns `true` if the value is a `URL`.
 ---@field __base dreamwork.std.URL
 ---@overload fun( url: string, base: string | dreamwork.std.URL | nil ): dreamwork.std.URL
 local URLClass               = class.create( URL )
@@ -220,7 +222,7 @@ local function isURLSearchParams( value )
     return debug_getmetatable( value ) == SearchParams
 end
 
-std.isURLSearchParams = isURLSearchParams
+std.URL.isSearchParams = isURLSearchParams
 
 --- [SHARED AND MENU]
 ---
@@ -233,7 +235,7 @@ local function isURL( value )
     return debug_getmetatable( value ) == URL
 end
 
-std.isURL = isURL
+std.URL.is = isURL
 
 -- special schemes and their default ports, `file` has no port
 ---@type table<string, ( integer | boolean )>

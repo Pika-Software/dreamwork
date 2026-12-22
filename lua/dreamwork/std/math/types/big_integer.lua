@@ -102,6 +102,7 @@ local BigInteger = class.base( "BigInteger", false, nil )
 --- ```
 ---
 ---@class dreamwork.std.BigIntegerClass : dreamwork.std.BigInteger, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `BigInteger`.
 ---@field __base dreamwork.std.BigInteger
 ---@overload fun( value: ( dreamwork.std.BigInteger | string | integer | nil ), base: ( integer | nil ) ): dreamwork.std.BigInteger
 local BigIntegerClass = class.create( BigInteger )
@@ -118,7 +119,7 @@ local function isBigInteger( value )
     return debug_getmetatable( value ) == BigInteger
 end
 
-std.isBigInteger = isBigInteger
+BigIntegerClass.is = isBigInteger
 
 do
 
@@ -761,8 +762,6 @@ do
         fromAny( obj, value, base, 2 )
         return obj
     end
-
-    std.toBigInt = std.toBigInteger
 
 end
 

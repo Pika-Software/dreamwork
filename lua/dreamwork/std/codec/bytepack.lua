@@ -1,7 +1,7 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local raw = std.raw
 local raw_pairs = raw.pairs

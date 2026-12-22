@@ -1,5 +1,6 @@
 local error = error
 
+local dreamwork = dreamwork
 local dreamwork_engine = dreamwork.engine
 local dreamwork_detour = dreamwork.detour
 
@@ -18,6 +19,12 @@ local exceptions_isHiddenFrame = dreamwork_exceptions.isHiddenFrame
 
 ---@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.dns
+local dns = std.dns
+
+---@class dreamwork.std.http
+local http = std.http
 
 local raw = std.raw
 local raw_type = raw.type
@@ -44,7 +51,7 @@ local coroutine_running = coroutine.running
 local pcall = std.pcall
 local xpcall = std.xpcall
 
-local unicode = std.unicode
+local unicode = std.codec.unicode
 
 local time = std.time
 local time_format = time.format
@@ -285,7 +292,7 @@ end
 
 do
 
-    local realm_name = unicode.capitalize( std.LUA_REALM )
+    local realm_name = unicode.capitalize( std.lua.realm )
 
     --- Returns what the function was loaded from, read from its raw chunk name,
     --- the normalized `/game/...` path of a frame no longer has the addon or gamemode folder.
@@ -492,6 +499,7 @@ end
 --- ```
 ---
 ---@class dreamwork.std.ErrorClass : dreamwork.std.Error, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Error`.
 ---@field __base dreamwork.std.Error
 ---@overload fun( message: ( string | nil ) ): dreamwork.std.Error
 local ErrorClass = std.Error or class.create( Error )
@@ -509,7 +517,7 @@ local function isError( value )
     return isType( value, ErrorClass )
 end
 
-std.isError     = isError
+std.Error.is     = isError
 
 --- [SHARED AND MENU]
 ---
@@ -674,7 +682,7 @@ end
 
 ---@protected
 function CodeError:__head()
-    if std.DEVELOPER == 0 then return end
+    if not dreamwork.DEBUG then return end
 
     local lines, line_count = self:snippet()
     if line_count == 0 then return end
@@ -930,7 +938,7 @@ do
     local exceptions_tostring = dreamwork_exceptions.tostring
     local exceptions_throttle = dreamwork_exceptions.throttle
 
-    local realm_name = unicode.capitalize( std.LUA_REALM )
+    local realm_name = unicode.capitalize( std.lua.realm )
 
     ---@param error_value any
     local function display_error( error_value )
@@ -1698,13 +1706,13 @@ std.AsyncFileSystemError = class.create( AsyncFileSystemError )
 --- `status` is `nil` when no response was received (connection, TLS, timeout, ...).
 ---
 --- ```lua
---- std.HTTPError( 404, "https://example.com/a" ) -- "HTTP 404 Not Found - Resource not found (url: https://example.com/a)"
---- std.HTTPError( nil, "https://example.com/a", "Timeout was reached" ) -- "HTTP request failed: Timeout was reached (url: https://example.com/a)"
---- std.HTTPError.Messages[ 429 ] -- "Too Many Requests - Rate limit exceeded"
+--- std.http.Error( 404, "https://example.com/a" ) -- "HTTP 404 Not Found - Resource not found (url: https://example.com/a)"
+--- std.http.Error( nil, "https://example.com/a", "Timeout was reached" ) -- "HTTP request failed: Timeout was reached (url: https://example.com/a)"
+--- std.http.Error.Messages[ 429 ] -- "Too Many Requests - Rate limit exceeded"
 --- ```
 ---
----@class dreamwork.std.HTTPError : dreamwork.std.Error
----@field __class dreamwork.std.HTTPErrorClass
+---@class dreamwork.std.http.Error : dreamwork.std.Error
+---@field __class dreamwork.std.http.ErrorClass
 ---@field __parent dreamwork.std.Error
 ---@field message string | nil The reason of the failure, or extra details about the status code.
 ---@field status integer | nil The response status code, `nil` if no response was received.
@@ -1825,18 +1833,18 @@ end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `HTTPError` instances.
+--- The class used to create new `http.Error` instances.
 ---
 --- ```lua
---- local err = std.HTTPError( 404, "https://example.com/a" )
+--- local err = std.http.Error( 404, "https://example.com/a" )
 --- std.error( err )
 --- ```
 ---
----@class dreamwork.std.HTTPErrorClass : dreamwork.std.HTTPError, dreamwork.std.ErrorClass
----@field __base dreamwork.std.HTTPError
+---@class dreamwork.std.http.ErrorClass : dreamwork.std.http.Error, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.http.Error
 ---@field __parent dreamwork.std.ErrorClass
----@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): dreamwork.std.HTTPError
-std.HTTPError = class.create( HTTPError )
+---@overload fun( status: ( integer | nil ), url: ( string | nil ), message: ( string | nil ) ): dreamwork.std.http.Error
+http.Error = class.create( HTTPError )
 
 --- [SHARED AND MENU]
 ---
@@ -1845,13 +1853,13 @@ std.HTTPError = class.create( HTTPError )
 --- `rcode` is the DNS response code, `nil` when the response was missing or malformed.
 ---
 --- ```lua
---- std.DNSError( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
---- std.DNSError( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
---- std.DNSError.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
+--- std.dns.Error( 3, "example.test" ) -- "DNS NXDOMAIN - Name does not exist (name: example.test)"
+--- std.dns.Error( nil, "example.test", "Truncated DNS response" ) -- "DNS lookup failed: Truncated DNS response (name: example.test)"
+--- std.dns.Error.Messages[ 2 ] -- "SERVFAIL - Server failed to complete the request"
 --- ```
 ---
----@class dreamwork.std.DNSError : dreamwork.std.Error
----@field __class dreamwork.std.DNSErrorClass
+---@class dreamwork.std.dns.Error : dreamwork.std.Error
+---@field __class dreamwork.std.dns.ErrorClass
 ---@field __parent dreamwork.std.Error
 ---@field message string | nil The reason of the failure, or extra details about the response code.
 ---@field rcode integer | nil The DNS response code, `nil` if no valid response was received.
@@ -1916,15 +1924,15 @@ end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `DNSError` instances.
+--- The class used to create new `dns.Error` instances.
 ---
 --- ```lua
---- local err = std.DNSError( 3, "example.test" )
+--- local err = std.dns.Error( 3, "example.test" )
 --- std.error( err )
 --- ```
 ---
----@class dreamwork.std.DNSErrorClass : dreamwork.std.DNSError, dreamwork.std.ErrorClass
----@field __base dreamwork.std.DNSError
+---@class dreamwork.std.dns.ErrorClass : dreamwork.std.dns.Error, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.dns.Error
 ---@field __parent dreamwork.std.ErrorClass
----@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): dreamwork.std.DNSError
-std.DNSError = class.create( DNSError )
+---@overload fun( rcode: ( integer | nil ), name: ( string | nil ), message: ( string | nil ) ): dreamwork.std.dns.Error
+dns.Error = class.create( DNSError )

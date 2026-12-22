@@ -8,15 +8,16 @@ local std = dreamwork.std
 local string = std.string
 local string_format = string.format
 
-local LUA_SERVER = std.LUA_SERVER
+local lua = std.lua
+local lua_server = lua.server
 
 
 --- [SHARED]
 ---
---- Remote events between the server and its clients, carried by one `std.Network` channel.
+--- Remote events between the server and its clients, carried by one `std.net.Message` channel.
 ---
 --- A realm receives only the events it has handlers for, register them under `LUA_*` checks,
---- e.g. `if LUA_SERVER then` for client -> server events, both realms for shared ones.
+--- e.g. `if lua.server then` for client -> server events, both realms for shared ones.
 ---
 --- An event is awaited only if this realm has its handler and the handler returns `true`,
 --- the server kicks a client for any other event, the client logs it.
@@ -25,7 +26,7 @@ local LUA_SERVER = std.LUA_SERVER
 local remote = {}
 dreamwork_engine.remote = remote
 
-local remote_network = std.Network( "dreamwork.remote", true )
+local remote_network = std.net.Message( "dreamwork.remote", true )
 
 -- the module can run again on reload, the receiver below replaces the old one
 remote_network:clear()
@@ -66,7 +67,7 @@ remote_network:attach( function( _, reader, sender )
     local handler = handlers[ name ]
     if handler ~= nil and handler( reader, sender ) == true then return end
 
-    if LUA_SERVER then
+    if lua_server then
         ---@cast sender dreamwork.std.Client
         dreamwork_Logger:warn( "Client '%s' [%d] was disconnected for sending an unexpected remote event '%s'.", sender.name or "unknown", sender.user_id, name )
         sender:disconnect( string_format( "Server received an unexpected remote event '%s'.", name ) )

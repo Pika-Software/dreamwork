@@ -1,14 +1,14 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local bitpack = std.bitpack
 local bitpack_get = bitpack.get
 
 local bytepack = std.bytepack
-local bytepack_readUInt16LE = bytepack.readUInt16LE
-local bytepack_writeUInt16LE = bytepack.writeUInt16LE
-local bytepack_readUInt32LE = bytepack.readUInt32LE
-local bytepack_writeUInt32LE = bytepack.writeUInt32LE
+local bytepack_readUInt16LE, bytepack_writeUInt16LE = bytepack.readUInt16LE, bytepack.writeUInt16LE
+local bytepack_readUInt32LE, bytepack_writeUInt32LE = bytepack.readUInt32LE, bytepack.writeUInt32LE
 
 local string = std.string
 local string_sub = string.sub
@@ -21,10 +21,10 @@ local table_concat = table.concat
 
 local class = std.class
 
-local CRC32 = std.CRC32
+local CRC32 = std.checksum.CRC32
 local CRC32_digest = CRC32.digest
 
-local deflate = std.deflate
+local deflate = std.compress.deflate
 local deflate_compress = deflate.compress
 local deflate_decompress = deflate.decompress
 
@@ -47,9 +47,9 @@ local error = std.error
 --- print( gzip.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.gzip
+---@class dreamwork.std.compress.gzip
 local gzip = {}
-std.gzip = gzip
+compress.gzip = gzip
 
 ---@param value any
 ---@param name string
@@ -66,30 +66,30 @@ local function check_zero_terminated( value, name )
     return value
 end
 
----@type dreamwork.std.deflate.Options
+---@type dreamwork.std.compress.deflate.Options
 local deflate_options = {}
 
 -- the operating system code of the runtime, `11` (NTFS) on Windows, `3` (Unix) on Linux and macOS like the `gzip` tool writes there
 ---@type integer
 local OS_CODE = 255
 
-if std.SYSTEM_WINDOWS then
+if std.os.windows then
     OS_CODE = 11
-elseif std.SYSTEM_LINUX or std.SYSTEM_OSX then
+elseif std.os.linux or std.os.osx then
     OS_CODE = 3
 end
 
 --- Returns the gzip header for the options, with the options of the DEFLATE stream.
 ---
----@param options dreamwork.std.gzip.Options?
+---@param options dreamwork.std.compress.gzip.Options?
 ---@return string header
----@return dreamwork.std.deflate.Options? deflate_options
+---@return dreamwork.std.compress.deflate.Options? deflate_options
 local function write_header( options )
     local level, mtime, os_code = 6, 0, OS_CODE
     local text, header_crc = false, false
     local name, comment, extra
 
-    ---@type dreamwork.std.deflate.Options | nil
+    ---@type dreamwork.std.compress.deflate.Options | nil
     local stream_options = nil
 
     if options ~= nil then
@@ -189,7 +189,7 @@ end
 --- Compresses a string into a gzip stream.
 ---
 ---@param raw_data string The string to compress.
----@param options dreamwork.std.gzip.Options? The compression options.
+---@param options dreamwork.std.compress.gzip.Options? The compression options.
 ---@return string compressed_data The compressed string.
 ---@nodiscard
 function gzip.compress( raw_data, options )
@@ -214,7 +214,7 @@ end
 ---
 ---@param compressed_data string
 ---@param position integer
----@return dreamwork.std.gzip.Header | nil header The header, `nil` if it is truncated or invalid.
+---@return dreamwork.std.compress.gzip.Header | nil header The header, `nil` if it is truncated or invalid.
 ---@return integer | string | nil position The position of the DEFLATE stream, or the error message, `nil` if the header is truncated.
 local function read_header( compressed_data, position )
     local id1, id2, method, flags, uint8_1, uint8_2, uint8_3, uint8_4, _, os_code = string_byte( compressed_data, position, position + 9 )
@@ -281,7 +281,7 @@ local function read_header( compressed_data, position )
         position = position + 2
     end
 
-    ---@type dreamwork.std.gzip.Header
+    ---@type dreamwork.std.compress.gzip.Header
     local header = {
         name = name,
         comment = comment,
@@ -331,7 +331,7 @@ end
 ---@param start_position integer? The position of the stream in the string, `1` by default.
 ---@return string decompressed_data The decompressed string.
 ---@return integer end_position The position of the first byte after the stream.
----@return dreamwork.std.gzip.Header header The header of the first member.
+---@return dreamwork.std.compress.gzip.Header header The header of the first member.
 ---@nodiscard
 function gzip.decompress( compressed_data, start_position )
     if start_position == nil then
@@ -340,7 +340,7 @@ function gzip.decompress( compressed_data, start_position )
         error( "start_position must be a positive integer", 2 )
     end
 
-    ---@type dreamwork.std.gzip.Header
+    ---@type dreamwork.std.compress.gzip.Header
     local header
 
     ---@type string[]
@@ -388,19 +388,19 @@ end
 --- The gzip stream compressor object.
 ---
 --- ```lua
---- local compressor = std.gzip.Compressor()
+--- local compressor = std.compress.gzip.Compressor()
 --- local packed = compressor:update( "hello" ):flush()
---- print( std.gzip.decompress( packed ) ) -- hello
+--- print( std.compress.gzip.decompress( packed ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.gzip.Compressor : dreamwork.std.deflate.Compressor
----@field __class dreamwork.std.gzip.CompressorClass
+---@class dreamwork.std.compress.gzip.Compressor : dreamwork.std.compress.deflate.Compressor
+---@field __class dreamwork.std.compress.gzip.CompressorClass
 ---@field protected header string
 ---@field protected checksum dreamwork.std.checksum.CRC32 The checksum of the input.
 ---@field protected size integer The size of the input.
 local Compressor = class.base( "GzipCompressor", false, deflate.Compressor )
 
----@param options dreamwork.std.gzip.Options? The compression options.
+---@param options dreamwork.std.compress.gzip.Options? The compression options.
 ---@protected
 function Compressor:__init( options )
     local header, stream_options = write_header( options )
@@ -415,7 +415,7 @@ end
 ---
 --- Drops all input and output, the next update starts a new stream with the same options.
 ---
----@return dreamwork.std.gzip.Compressor self
+---@return dreamwork.std.compress.gzip.Compressor self
 function Compressor:reset()
     self.checksum:reset()
     self.size = 0
@@ -432,7 +432,7 @@ end
 --- the output is the same as `gzip.compress` of all input.
 ---
 ---@param raw_data string The string to add.
----@return dreamwork.std.gzip.Compressor self
+---@return dreamwork.std.compress.gzip.Compressor self
 function Compressor:update( raw_data )
     self.checksum:update( raw_data )
     self.size = self.size + #raw_data
@@ -462,14 +462,14 @@ end
 --- the same as `gzip.compress` of all of them together.
 ---
 --- ```lua
---- local compressor = std.gzip.Compressor( { name = "log.txt" } )
+--- local compressor = std.compress.gzip.Compressor( { name = "log.txt" } )
 --- compressor:update( "hello, " ):update( "world" )
 --- local compressed_data = compressor:flush()
 --- ```
 ---
----@class dreamwork.std.gzip.CompressorClass : dreamwork.std.gzip.Compressor, dreamwork.std.deflate.CompressorClass
----@field __base dreamwork.std.gzip.Compressor
----@overload fun( options: dreamwork.std.gzip.Options? ): dreamwork.std.gzip.Compressor
+---@class dreamwork.std.compress.gzip.CompressorClass : dreamwork.std.compress.gzip.Compressor, dreamwork.std.compress.deflate.CompressorClass
+---@field __base dreamwork.std.compress.gzip.Compressor
+---@overload fun( options: dreamwork.std.compress.gzip.Options? ): dreamwork.std.compress.gzip.Compressor
 local CompressorClass = class.create( Compressor )
 gzip.Compressor = CompressorClass
 
@@ -478,23 +478,23 @@ gzip.Compressor = CompressorClass
 --- The gzip stream decompressor object.
 ---
 --- ```lua
---- local packed = std.gzip.compress( "hello" )
---- local decompressor = std.gzip.Decompressor()
+--- local packed = std.compress.gzip.compress( "hello" )
+--- local decompressor = std.compress.gzip.Decompressor()
 --- local text = decompressor:update( packed ):flush()
 --- print( text ) -- hello
 --- ```
 ---
----@class dreamwork.std.gzip.Decompressor : dreamwork.std.deflate.Decompressor
----@field __class dreamwork.std.gzip.DecompressorClass
+---@class dreamwork.std.compress.gzip.Decompressor : dreamwork.std.compress.deflate.Decompressor
+---@field __class dreamwork.std.compress.gzip.DecompressorClass
 ---@field protected header_data string | nil The input collected until the header is complete, `nil` after the header.
----@field protected header dreamwork.std.gzip.Header | nil The header of the first member.
+---@field protected header dreamwork.std.compress.gzip.Header | nil The header of the first member.
 local Decompressor = class.base( "GzipDecompressor", false, deflate.Decompressor )
 
 --- [SHARED AND MENU]
 ---
 --- Drops all input and output, the next update starts a new stream.
 ---
----@return dreamwork.std.gzip.Decompressor self
+---@return dreamwork.std.compress.gzip.Decompressor self
 function Decompressor:reset()
     self.header_data, self.header = "", nil
 
@@ -509,7 +509,7 @@ end
 --- Throws an error on malformed data and resets the decompressor; call via `pcall()` when processing untrusted input.
 ---
 ---@param compressed_data string The next part of the gzip stream.
----@return dreamwork.std.gzip.Decompressor self
+---@return dreamwork.std.compress.gzip.Decompressor self
 function Decompressor:update( compressed_data )
     local header_data = self.header_data
 
@@ -551,7 +551,7 @@ end
 ---
 ---@return string decompressed_data The decompressed string.
 ---@return string remaining_data The data after the end of the stream.
----@return dreamwork.std.gzip.Header header The header of the first member.
+---@return dreamwork.std.compress.gzip.Header header The header of the first member.
 ---@nodiscard
 function Decompressor:flush()
     local header = self.header
@@ -583,13 +583,13 @@ end
 --- Decompresses a gzip stream added by `update` parts, the same as `gzip.decompress` of all of them together.
 ---
 --- ```lua
---- local decompressor = std.gzip.Decompressor()
+--- local decompressor = std.compress.gzip.Decompressor()
 --- decompressor:update( part1 ):update( part2 )
 --- local decompressed_data, _, header = decompressor:flush()
 --- ```
 ---
----@class dreamwork.std.gzip.DecompressorClass : dreamwork.std.gzip.Decompressor, dreamwork.std.deflate.DecompressorClass
----@field __base dreamwork.std.gzip.Decompressor
----@overload fun(): dreamwork.std.gzip.Decompressor
+---@class dreamwork.std.compress.gzip.DecompressorClass : dreamwork.std.compress.gzip.Decompressor, dreamwork.std.compress.deflate.DecompressorClass
+---@field __base dreamwork.std.compress.gzip.Decompressor
+---@overload fun(): dreamwork.std.compress.gzip.Decompressor
 local DecompressorClass = class.create( Decompressor )
 gzip.Decompressor = DecompressorClass

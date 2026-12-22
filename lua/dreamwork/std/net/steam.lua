@@ -24,6 +24,8 @@ local time_elapsed = time.elapsed
 local console = std.console
 local console_Variable = console.Variable
 
+local lua = std.lua
+
 local server = std.server
 
 local represent = std.represent
@@ -31,11 +33,7 @@ local setTimeout = std.setTimeout
 local clearTimeout = std.clearTimeout
 
 local Future = std.Future
-local SteamError = std.SteamError
-
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
+local SteamError = std.steam.Error
 
 
 --- [SHARED AND MENU]
@@ -60,9 +58,9 @@ dreamwork_load( "std/net/steam/types/error.lua" )
 dreamwork_load( "std/net/steam/types/identifier.lua" )
 dreamwork_load( "std/net/steam/workshop.lua" )
 
-dreamwork_load( "std/net/steam/achievements.lua", false, LUA_SERVER )
+dreamwork_load( "std/net/steam/achievements.lua", false, lua.server )
 
-if LUA_SERVER then
+if lua.server then
 
     local function update_identifier()
         local id64_str = (glua_steamworks.GetGameServerSteamID or debug_fempty)()
@@ -86,7 +84,7 @@ if LUA_SERVER then
 
 end
 
-if LUA_SERVER and server.dedicated then
+if lua.server and server.dedicated then
 
     function steam.getAwayTime()
         return 0
@@ -134,7 +132,7 @@ else
 
 end
 
-if LUA_CLIENT or LUA_MENU then
+if lua.client or lua.client then
 
     local steamworks_RequestPlayerInfo = glua_steamworks.RequestPlayerInfo or debug_fempty
 
@@ -144,7 +142,7 @@ if LUA_CLIENT or LUA_MENU then
     ---
     --- Requests the Steam name of the user with the given Steam ID.
     ---
-    --- Fails with `SteamError` if Steam doesn't know the account (`EResult` 42) or doesn't respond in time (`EResult` 16).
+    --- Fails with `steam.Error` if Steam doesn't know the account (`EResult` 42) or doesn't respond in time (`EResult` 16).
     ---
     ---@param id dreamwork.std.steam.Identifier The Steam ID of the user, or its SteamID64 string.
     ---@param timeout number? The timeout in seconds, `10` by default.

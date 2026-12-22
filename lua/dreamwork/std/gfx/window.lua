@@ -5,9 +5,10 @@ local dreamwork_engine = dreamwork.engine
 local glua_system = dreamwork_engine.requireLibrary( "system" )
 local system_HasFocus = glua_system.HasFocus
 
-
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.gfx
+local gfx = std.gfx
 
 local debug = std.debug
 local debug_fempty = debug.fempty
@@ -17,12 +18,12 @@ local debug_fempty = debug.fempty
 ---
 --- The game's window library.
 ---
----@class dreamwork.std.window
+---@class dreamwork.std.gfx.window
 ---@field width number The width of the game's window (in pixels).
 ---@field height number The height of the game's window (in pixels).
 ---@field focus boolean `true` if the game's window has focus, `false` otherwise.
-local window = std.window or { focus = true }
-std.window = window
+local window = std.gfx.window or { focus = true }
+gfx.window = window
 
 
 local width, height = ScrW(), ScrH()
@@ -46,7 +47,7 @@ if system_HasFocus ~= nil then
     local has_focus = system_HasFocus()
     window.focus = has_focus
 
-    dreamwork_engine.timer.create( "std.window.focus", 0.25, 0, function()
+    dreamwork_engine.timer.create( "std.gfx.window.focus", 0.25, 0, function()
         if has_focus ~= system_HasFocus() then
             has_focus = not has_focus
             window.focus = has_focus

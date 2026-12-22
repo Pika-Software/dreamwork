@@ -18,6 +18,8 @@ local string_char, string_byte = string.char, string.byte
 local table = std.table
 local table_concat = table.concat
 
+local os = std.os
+
 local getfenv = std.getfenv
 
 
@@ -82,7 +84,7 @@ end
 
 local equals
 
-if std.SYSTEM_WINDOWS or std.SYSTEM_OSX then
+if os.windows or os.osx then
 
     local string_lower = string.lower
 

@@ -18,7 +18,7 @@ local rbit_band, rbit_bor = rbit.band, rbit.bor
 local time = std.time
 local time_now = time.now
 
-local base16 = std.base16
+local base16 = std.codec.base16
 local base16_decode = base16.decode
 
 local crypto = std.crypto

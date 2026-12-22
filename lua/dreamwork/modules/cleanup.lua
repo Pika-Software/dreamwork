@@ -216,7 +216,6 @@ function cleanup.collect()
     return freed
 end
 
-cleanup.attachCache( "dreamwork.storage", dreamwork_storage.clearCache )
 cleanup.attachCache( "dreamwork.storage.http", storage_http.clearCache )
 
 ---@type dreamwork.std.console.Variable<integer>

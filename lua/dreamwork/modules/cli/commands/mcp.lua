@@ -19,10 +19,11 @@ local tostring = std.tostring
 local string = std.string
 local string_format = string.format
 
-local LUA_CLIENT = std.LUA_CLIENT
+local lua = std.lua
+local LUA_CLIENT = lua.client
 
 --- The native bridge is loaded in the server and menu states.
-local LUA_HOST = std.LUA_SERVER or std.LUA_MENU
+local LUA_HOST = lua.server or lua.menu
 
 ---@type dreamwork.mcp | nil
 local mcp = dreamwork.mcp

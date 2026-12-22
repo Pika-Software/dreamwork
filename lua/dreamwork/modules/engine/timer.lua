@@ -26,7 +26,7 @@ local math = std.math
 local math_max = math.max
 local math_huge = math.huge
 
-local LUA_MENU = std.LUA_MENU
+local lua = std.lua
 
 local detour = dreamwork.detour
 
@@ -319,7 +319,7 @@ do
     ---@type fun()
     local frame
 
-    if LUA_MENU then
+    if lua.menu then
         local hook_call = engine_hook.call
 
         -- the menu has no `Tick` hook, it is imitated once per frame, before the timers

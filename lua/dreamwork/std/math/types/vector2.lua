@@ -4,7 +4,7 @@ local std = dreamwork.std
 local raw = std.raw
 local raw_type = raw.type
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -31,7 +31,7 @@ local setmetatable = std.setmetatable
 
         x, y : number
 
-    When `std.ffi` is available, vectors are `struct { double x, y; }` cdata
+    When `std.jit.ffi` is available, vectors are `struct { double x, y; }` cdata
     objects, otherwise they are plain tables with `x` and `y` keys.
 
     NOTE: In FFI mode `Vector2` is used as the `ffi.metatype` metatable, LuaJIT
@@ -84,6 +84,7 @@ local Vector2 = class.base( "Vector2", false )
 --- ```
 ---
 ---@class dreamwork.std.Vector2Class : dreamwork.std.Vector2, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Vector2`.
 ---@field __base dreamwork.std.Vector2
 ---@field origin dreamwork.std.Vector2 The shared zero vector `( 0, 0 )`, **must not be modified**.
 ---@overload fun( x: number?, y: number? ): dreamwork.std.Vector2
@@ -139,7 +140,7 @@ else
 
 end
 
-std.isVector2 = isVector2
+Vector2Class.is = isVector2
 
 ---@param x number?
 ---@param y number?

@@ -5,7 +5,7 @@ local dreamwork = dreamwork
 local std = dreamwork.std
 
 -- the client only runs the packages sent by the server, the server reloads and sends them again
-if std.LUA_CLIENT then return end
+if std.lua.client then return end
 
 local engine = dreamwork.engine
 local engine_hook = engine.hook
@@ -25,10 +25,14 @@ local string = std.string
 local string_sub = string.sub
 local string_find = string.find
 
-local futures_run = std.futures.run
+local futures = std.futures
+local futures_run = futures.run
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_REALM = std.LUA_REALM
+local console = std.console
+local console_Variable = console.Variable
+
+local LUA_SERVER = std.lua.server
+local LUA_REALM = std.lua.realm
 
 ---@class dreamwork.loader
 local loader = dreamwork.loader
@@ -41,7 +45,6 @@ local parse_manifest = internal.parse_manifest
 local register = internal.register
 local load_package = internal.load_package
 
---- [SERVER AND MENU]
 ---
 --- Auto-reload: the folders of local packages (`/garrysmod/packages/*` and `/garrysmod/addons/*/packages/*`) are watched,
 --- a changed package is reloaded with its dependents, a changed `package.json` registers the package again.
@@ -84,7 +87,7 @@ local removed = {}
 
 local is_enabled = false
 
----@type dreamwork.std.FileChannel | nil
+---@type dreamwork.std.net.FileSet | nil
 local packages_transport = LUA_SERVER and dreamwork.transport and dreamwork.transport.Packages or nil
 
 --- The number of running reloads, the transport holds the client updates until all of them finish.
@@ -414,16 +417,11 @@ local function disable()
     end
 end
 
-local developer = std.console.Variable.get( "developer", "integer" )
+local developer = console_Variable.get( "developer", "integer" )
 
----@param _ dreamwork.std.console.Variable<integer>
 ---@param value integer
 local function on_developer( _, value )
-    if value == 0 then
-        disable()
-    else
-        enable()
-    end
+    ((value == 0) and disable or enable)()
 end
 
 --- Starts watching the local packages if the developer mode is on, called once the local packages are registered.

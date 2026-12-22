@@ -1,3 +1,4 @@
+local dreamwork = dreamwork
 local dreamwork_engine = dreamwork.engine
 
 local engine_console = dreamwork_engine.console
@@ -32,7 +33,7 @@ local realm_text = ({
     client = string.bytePad( "[ Client ]", 11, 0x20, false, true ),
     server = string.bytePad( "[ Server ]", 11, 0x20, false, true ),
     unknown = string.bytePad( "[ N/A ]", 11, 0x20, false, true ),
-})[ std.LUA_REALM ]
+})[ std.lua.realm ]
 
 ---@class dreamwork.std.console
 local console = std.console
@@ -67,7 +68,7 @@ local Logger = class.base( "console.Logger" )
 console.Logger = class.create( Logger )
 
 local function default_debug_fn()
-    return std.DEVELOPER ~= 0
+    return dreamwork.DEBUG
 end
 
 local white_color = color_scheme.white

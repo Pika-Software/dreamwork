@@ -553,7 +553,7 @@ do
         hook_call( "dreamwork.console.variable.change", name, old_value, new_value )
     end, -1000 )
 
-    if std.LUA_CLIENT then
+    if std.lua.client then
 
         -- `notify` makes the engine print "Server cvar 'name' changed to value" in the chat,
         -- dreamwork variables use it only to reach the client, so their messages are hidden

@@ -3,11 +3,12 @@ local dreamwork_engine = dreamwork.engine
 ---@type garrysmod.util
 local glua_util = dreamwork_engine.requireLibrary( "util" )
 
----@class dreamwork.std
 local std = dreamwork.std
 
+---@class dreamwork.std.codec
+local codec = std.codec
+
 local error = std.error
-local TypeError = std.TypeError
 local DecodeError = std.DecodeError
 local EncodeError = std.EncodeError
 local setmetatable = std.setmetatable
@@ -35,9 +36,9 @@ local string_lower = string.lower
 --- local text = vdf.serialize( { name = "crate" } )
 --- print( vdf.deserialize( text ).name ) -- crate
 --- ```
----@class dreamwork.std.vdf
+---@class dreamwork.std.codec.vdf
 local vdf = {}
-std.vdf = vdf
+codec.vdf = vdf
 
 if glua_util.TableToKeyValues == nil then
 

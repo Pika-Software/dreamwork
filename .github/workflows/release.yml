@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Install LuaJIT
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq luajit
+
+      # the tag becomes dreamwork.Version of the release, build_release.py rejects non-semver tags
+      - name: Build release archive
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+          python3 -B .github/scripts/build_release.py --version "$GITHUB_REF_NAME" \
+            --output "dist/dreamwork-$version.zip" --verify --verbose
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="dist/dreamwork-$VERSION.zip"
+
+          # a re-pushed tag replaces the archive of the existing release
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$archive" --clobber
+            exit 0
+          fi
+
+          # 1.2.3-beta.1 and alike are pre-releases
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=( --prerelease )
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "$archive" --title "dreamwork $VERSION" --generate-notes --verify-tag "${flags[@]}"
+
+  # the wiki follows the releases, pushes to main only refresh the meta branch
+  docs:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # meta-<tag> snapshot tag
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
+    env:
+      META_TAG: meta-${{ github.ref_name }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      # source links need meta files that never move, the meta branch is rewritten on every push
+      - name: Snapshot meta of the release
+        run: |
+          if git ls-remote --exit-code --heads origin meta > /dev/null; then
+            git fetch --depth=1 origin meta
+            git worktree add --detach "$RUNNER_TEMP/meta" FETCH_HEAD
+          else
+            git worktree add --detach "$RUNNER_TEMP/meta"
+            git -C "$RUNNER_TEMP/meta" checkout --orphan meta-snapshot
+          fi
+
+          find "$RUNNER_TEMP/meta" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          python3 -B .github/scripts/generate_meta.py --output "$RUNNER_TEMP/meta" \
+            --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+
+          cd "$RUNNER_TEMP/meta"
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --allow-empty -m "meta: $GITHUB_REF_NAME"
+          git tag -f "$META_TAG"
+          git push -f origin "refs/tags/$META_TAG"
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      # Starlight site: the API pages are generated from the meta snapshot, the rest lives in website/
+      - name: Generate documentation
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          DOCS_SITE: ${{ steps.pages.outputs.origin }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          python3 -B .github/scripts/generate_docs.py --format starlight \
+            --input "$RUNNER_TEMP/meta" \
+            --output website/src/content/docs/api \
+            --sidebar website/src/generated/api-sidebar.json \
+            --repo-url "$REPO_URL" \
+            --source-ref "$GITHUB_REF_NAME" \
+            --base-path "$BASE_PATH"
+
+          npm --prefix website ci
+          DOCS_BASE="${BASE_PATH:-/}" DREAMWORK_VERSION="$GITHUB_REF_NAME" npm --prefix website run build
+
+          # broken internal links fail the deploy
+          python3 -B .github/scripts/check_site.py website/dist --base-path "$BASE_PATH"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist
+
+      # the artifact list can lag behind the upload, then deploy finds no "github-pages" artifact
+      - name: Deploy to GitHub Pages
+        id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Wait before retrying deployment
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry deployment to GitHub Pages
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5

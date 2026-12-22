@@ -19,7 +19,8 @@ local string = std.string
 local string_lower = string.lower
 local string_format = string.format
 
-local LUA_SERVER = std.LUA_SERVER
+local lua = std.lua
+local lua_server = lua.server
 
 
 --- [SHARED]
@@ -150,7 +151,7 @@ network.writeDouble = glua_net.WriteDouble or debug_fempty
 network.readString = glua_net.ReadString or function() return "" end
 network.writeString = glua_net.WriteString or debug_fempty
 
-if LUA_SERVER then
+if lua_server then
     network.broadcast = net_Broadcast
     network.send = net_Send
 else
@@ -227,7 +228,7 @@ end
 function network.register( network_name )
     local network_id = network_ids[ network_name ]
     if network_id == nil then
-        if not LUA_SERVER then
+        if not lua_server then
             error( "Networks can only be registered on the server.", 2 )
         end
 
@@ -284,14 +285,14 @@ local function message_unhandled( network_id, network_name, reason, unreliable, 
     local protocol = unreliable and "UDP" or "TCP"
 
     if reason == "unknown" then
-        if LUA_SERVER then
+        if lua_server then
             ---@cast sender garrysmod.Player
             dreamwork_Logger:warn( "Client '%s' was disconnected for sending an invalid network message. [ID: %d, %s]", sender:Nick(), network_id, protocol )
             sender:Kick( string_format( "Server received an invalid network message. [ID: %d, %s]", network_id, protocol ) )
         else
             dreamwork_Logger:warn( "Client received an invalid network message. [ID: %d, %s]", network_id, protocol )
         end
-    elseif LUA_SERVER then
+    elseif lua_server then
         ---@cast sender garrysmod.Player
         dreamwork_Logger:warn( "Client '%s' was disconnected for sending an unexpected network message. [ID: %d, Name: %s, %s]", sender:Nick(), network_id, network_name, protocol )
         sender:Kick( string_format( "Server received an unexpected network message. [ID: %d, Name: %s, %s]", network_id, network_name, protocol ) )
@@ -341,7 +342,7 @@ else
     ---@param unreliable boolean?
     detour.attach( function( fn, network_name, unreliable )
         if network_ids[ network_name ] == nil then
-            if LUA_SERVER then
+            if lua_server then
                 error( string_format( "Failed to start network message '%s', network does not exist.", network_name ), 2 )
             end
 

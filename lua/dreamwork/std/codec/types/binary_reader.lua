@@ -24,7 +24,7 @@ local rbit_lshift, rbit_rshift = rbit.lshift, rbit.rshift
 local class = std.class
 local bytepack = std.bytepack
 
-local base16 = std.base16
+local base16 = std.codec.base16
 local base16_encode = base16.encode
 
 local pack = std.pack
@@ -35,7 +35,7 @@ local pack_readBytes = pack.readBytes
 local pack_readTerminatedString = pack.readTerminatedString
 
 local error = std.error
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local tostring = std.tostring
 local EndOfFileError = std.EndOfFileError

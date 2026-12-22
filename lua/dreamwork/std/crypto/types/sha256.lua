@@ -5,7 +5,7 @@ local glua_util = dreamwork_engine.requireLibrary( "util" )
 local util_SHA256 = glua_util.SHA256
 
 local std = dreamwork.std
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 ---@class dreamwork.std.crypto
 local crypto = std.crypto
@@ -56,7 +56,7 @@ local type = std.type
 ---@field protected h8 integer The eighth word of the hash state ( int32 ).
 ---@field protected message_length integer The total length of the message in bytes.
 ---@field protected buffer string The unprocessed tail of the message, less than 64 bytes.
-local SHA256 = class.base( "SHA256" )
+local SHA256 = class.base( "crypto.SHA256" )
 
 --- [SHARED AND MENU]
 ---
@@ -690,7 +690,7 @@ if util_SHA256 == nil then
 
 else
 
-    local base16_decode = std.base16.decode
+    local base16_decode = std.codec.base16.decode
 
     --- [SHARED AND MENU]
     ---

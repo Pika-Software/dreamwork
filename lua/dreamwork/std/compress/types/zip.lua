@@ -1,10 +1,13 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.compress
+local compress = std.compress
 
 local class = std.class
 
 local bit = std.bit
-local bit_band, bit_bor, bit_lshift, bit_rshift = bit.band, bit.bor, bit.lshift, bit.rshift
+local bit_band, bit_bor = bit.band, bit.bor
+local bit_lshift, bit_rshift = bit.lshift, bit.rshift
 
 local math = std.math
 local math_floor = math.floor
@@ -26,26 +29,26 @@ local bytepack = std.bytepack
 local bytepack_readTime, bytepack_writeTime = bytepack.readTime, bytepack.writeTime
 local bytepack_readDate, bytepack_writeDate = bytepack.readDate, bytepack.writeDate
 
-local deflate = std.deflate
+local deflate = compress.deflate
 local deflate_compress = deflate.compress
 local deflate_decompress = deflate.decompress
 
-local lzma = std.lzma
+local lzma = compress.lzma
 local lzma_compress = lzma.compress
 local lzma_decompress = lzma.decompress
 
 local pack = std.pack
 local pack_writeUInt64LE = pack.writeUInt64LE
 
-local CRC32 = std.CRC32
-local crc32_digest = CRC32.digest
-
-local BinaryReader = std.BinaryReader
-local BinaryWriter = std.BinaryWriter
-
 local error = std.error
 local pcall = std.pcall
+
+local CRC32 = std.checksum.CRC32
+local CRC32_digest = CRC32.digest
+
 local DecodeError = std.DecodeError
+local BinaryReader = std.BinaryReader
+local BinaryWriter = std.BinaryWriter
 
 --- `PK\3\4` as little endian uint32.
 ---
@@ -123,7 +126,7 @@ local DIRECTORY_ATTRIBUTE = 0x10
 ---@type integer
 local END_SEARCH_LENGTH = 22 + 0xFFFF
 
----@type dreamwork.std.deflate.Options
+---@type dreamwork.std.compress.deflate.Options
 local deflate_options = { level = 6 }
 
 --- [SHARED AND MENU]
@@ -141,30 +144,30 @@ local deflate_options = { level = 6 }
 --- print( Zip( data ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.Zip : dreamwork.std.Object
----@field __class dreamwork.std.ZipClass
+---@class dreamwork.std.compress.Zip : dreamwork.std.Object
+---@field __class dreamwork.std.compress.ZipClass
 ---@field comment string The comment of the archive.
----@field files dreamwork.std.Zip.File[] The files of the archive.
+---@field files dreamwork.std.compress.Zip.File[] The files of the archive.
 ---@field file_count integer The number of files.
 ---@field file_indexes table<string, integer> The indexes of files in `files` by their paths.
 ---@field data string | nil The parsed archive data, the content of not yet read files.
-local Zip = class.base( "Zip", false, nil )
+local Zip = class.base( "compress.Zip", false, nil )
 
 --- [SHARED AND MENU]
 ---
 --- The class used to create new `Zip` objects.
 ---
 --- ```lua
---- local zip = std.Zip()
+--- local zip = std.compress.Zip()
 --- zip:addFile( "docs/readme.txt", "hello" )
---- print( std.Zip( zip:compile() ):readFile( "docs/readme.txt" ) ) -- hello
+--- print( std.compress.Zip( zip:compile() ):readFile( "docs/readme.txt" ) ) -- hello
 --- ```
 ---
----@class dreamwork.std.ZipClass : dreamwork.std.Zip, dreamwork.std.Class
----@field __base dreamwork.std.Zip
----@overload fun( data: string? ): dreamwork.std.Zip
+---@class dreamwork.std.compress.ZipClass : dreamwork.std.compress.Zip, dreamwork.std.Class
+---@field __base dreamwork.std.compress.Zip
+---@overload fun( data: string? ): dreamwork.std.compress.Zip
 local ZipClass = class.create( Zip )
-std.Zip = ZipClass
+compress.Zip = ZipClass
 
 ZipClass.Signature = LOCAL_HEADER_SIGNATURE
 
@@ -175,10 +178,10 @@ function Zip:__represent()
     return string_format( "Zip: %p [%d files]", self, self.file_count )
 end
 
----@param zip dreamwork.std.Zip
+---@param zip dreamwork.std.compress.Zip
 ---@param index integer | nil
 ---@return integer | nil
----@return dreamwork.std.Zip.File | nil
+---@return dreamwork.std.compress.Zip.File | nil
 local function zip_next( zip, index )
     index = (index or 0) + 1
 
@@ -189,7 +192,7 @@ local function zip_next( zip, index )
     return index, zip.files[ index ]
 end
 
----@return fun( zip: dreamwork.std.Zip, index: ( integer | nil ) ): ( integer | nil ), ( dreamwork.std.Zip.File | nil )
+---@return fun( zip: dreamwork.std.compress.Zip, index: ( integer | nil ) ): ( integer | nil ), ( dreamwork.std.compress.Zip.File | nil )
 ---@protected
 function Zip:__pairs()
     return zip_next
@@ -443,8 +446,8 @@ function Zip:parse( data )
     self.data = data
 end
 
----@param zip dreamwork.std.Zip
----@param file dreamwork.std.Zip.File
+---@param zip dreamwork.std.compress.Zip
+---@param file dreamwork.std.compress.Zip.File
 ---@return string compressed
 local function getCompressed( zip, file )
     local compressed = file.compressed
@@ -460,8 +463,8 @@ local function getCompressed( zip, file )
     return string_sub( zip.data, offset, offset + file.compressed_size - 1 )
 end
 
----@param zip dreamwork.std.Zip
----@param file dreamwork.std.Zip.File
+---@param zip dreamwork.std.compress.Zip
+---@param file dreamwork.std.compress.Zip.File
 ---@return string content
 local function getContent( zip, file )
     local content = file.content
@@ -642,7 +645,7 @@ Zip.__tostring = Zip.compile
 --- Returns the file of the archive.
 ---
 ---@param file_path string The path of the file inside of the archive.
----@return dreamwork.std.Zip.File | nil file The file, `nil` if there is no such file.
+---@return dreamwork.std.compress.Zip.File | nil file The file, `nil` if there is no such file.
 ---@nodiscard
 function Zip:getFile( file_path )
     local index = self.file_indexes[ file_path ]
@@ -671,8 +674,8 @@ function Zip:readFile( file_path )
     return getContent( self, self.files[ index ] )
 end
 
----@param zip dreamwork.std.Zip
----@param file dreamwork.std.Zip.File
+---@param zip dreamwork.std.compress.Zip
+---@param file dreamwork.std.compress.Zip.File
 local function insertFile( zip, file )
     local file_path = file.path
 
@@ -699,8 +702,8 @@ end
 ---@param file_path string The path of the file inside of the archive, e.g. `docs/readme.txt`.
 ---@param content string The file content.
 ---@param level integer? The compression level ( 0 - 9 ), `0` stores the content without compression, `6` by default for deflate, `5` for LZMA.
----@param method dreamwork.std.Zip.Method? The compression method, `0` (stored), `8` (deflate) or `14` (LZMA), `8` by default.
----@return dreamwork.std.Zip.File file The added file.
+---@param method dreamwork.std.compress.Zip.Method? The compression method, `0` (stored), `8` (deflate) or `14` (LZMA), `8` by default.
+---@return dreamwork.std.compress.Zip.File file The added file.
 ---@async
 function Zip:addFile( file_path, content, level, method )
     if method == nil then
@@ -729,12 +732,12 @@ function Zip:addFile( file_path, content, level, method )
         end
     end
 
-    ---@type dreamwork.std.Zip.File
+    ---@type dreamwork.std.compress.Zip.File
     local file = {
         path = file_path,
         size = size,
         compressed_size = #compressed,
-        checksum = crc32_digest( content ),
+        checksum = CRC32_digest( content ),
         method = method,
         flags = 0,
         timestamp = time_now(),
@@ -756,13 +759,13 @@ end
 --- Directories don't have to be added for their files, but some tools show empty directories only this way.
 ---
 ---@param directory_path string The path of the directory inside of the archive, `/` is appended if missing.
----@return dreamwork.std.Zip.File file The added directory entry.
+---@return dreamwork.std.compress.Zip.File file The added directory entry.
 function Zip:addDirectory( directory_path )
     if string_byte( directory_path, -1 ) ~= 0x2F --[[ / ]] then
         directory_path = directory_path .. "/"
     end
 
-    ---@type dreamwork.std.Zip.File
+    ---@type dreamwork.std.compress.Zip.File
     local file = {
         path = directory_path,
         size = 0,
@@ -827,7 +830,7 @@ function Zip:verify()
         local file = files[ i ]
 
         local success, content = pcall( getContent, self, file )
-        if not (success and #content == file.size and crc32_digest( content ) == file.checksum) then
+        if not (success and #content == file.size and CRC32_digest( content ) == file.checksum) then
             return false, file.path
         end
     end

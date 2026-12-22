@@ -1,7 +1,7 @@
 ---@class dreamwork.std
 local std = dreamwork.std
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local ffi_cast, ffi_copy, ffi_string
 local uint8_ptr_t, uint8_array_t

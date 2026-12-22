@@ -4,7 +4,7 @@ local std = dreamwork.std
 local raw = std.raw
 local raw_type = raw.type
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -23,7 +23,7 @@ local math_huge = math.huge
 
 local class = std.class
 
-local isVector3 = std.isVector3
+local isVector3 = std.Vector3.is
 local setmetatable = std.setmetatable
 
 local Angle3Class = std.Angle3
@@ -43,7 +43,7 @@ local Vector3Class = std.Vector3
     Euler angles follow the Source engine convention ( same as `AngleQuaternion` ):
     q = yaw( Z ) * pitch( Y ) * roll( X )
 
-    When `std.ffi` is available, quaternions are `struct { double w, x, y, z; }` cdata
+    When `std.jit.ffi` is available, quaternions are `struct { double w, x, y, z; }` cdata
     objects, otherwise they are plain tables with `w`, `x`, `y` and `z` keys.
 
     NOTE: In FFI mode `Quaternion` is used as the `ffi.metatype` metatable, LuaJIT
@@ -106,6 +106,7 @@ local Quaternion = class.base( "Quaternion", false )
 --- ```
 ---
 ---@class dreamwork.std.QuaternionClass : dreamwork.std.Quaternion, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `Quaternion`.
 ---@field __base dreamwork.std.Quaternion
 ---@overload fun( r: number?, i: number?, j: number?, k: number? ): dreamwork.std.Quaternion
 local QuaternionClass = class.create( Quaternion )
@@ -174,7 +175,7 @@ else
 
 end
 
-std.isQuaternion = isQuaternion
+QuaternionClass.is = isQuaternion
 
 ---@param r number?
 ---@param i number?

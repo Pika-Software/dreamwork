@@ -1,4 +1,3 @@
----@class dreamwork.std
 local std = dreamwork.std
 
 local class = std.class
@@ -37,18 +36,18 @@ local clearTimeout = std.clearTimeout
 
 local Emitter = std.Emitter
 local Queue = std.Queue
-local HTTPError = std.HTTPError
 
 ---@class dreamwork.std.http
 local http = std.http
 
 local Stream = http.Stream
+local HTTPError = http.Error
 
 
 --- Seconds before a reconnect when the server sent no `retry:` field.
 local DEFAULT_RETRY = 3
 
---- Bytes of an error response body kept as the `HTTPError` message.
+--- Bytes of an error response body kept as the `http.Error` message.
 local ERROR_BODY_LIMIT = 4096
 
 local STATUS_CONNECTING = 0
@@ -78,7 +77,7 @@ local status_names = {
 ---@field timeout integer | nil The pending reconnect timer.
 ---@field retry number Seconds before a reconnect.
 ---@field last_event_id string The id of the last dispatched event, sent back as `Last-Event-ID` on reconnects.
----@field error dreamwork.std.HTTPError | nil The fatal failure, thrown by `:read` once the received events are read.
+---@field error dreamwork.std.http.Error | nil The fatal failure, thrown by `:read` once the received events are read.
 ---@field queue dreamwork.std.Queue<string[]> Received events not read yet, as `{ type, data, id }`.
 ---@field waiter thread | nil The coroutine suspended in `:read`.
 ---@field pending string Received bytes of the current, not finished line.
@@ -288,7 +287,7 @@ end
 ---
 ---@param source dreamwork.std.http.EventSource
 ---@param state dreamwork.std.http.EventSource.State
----@param err dreamwork.std.HTTPError?
+---@param err dreamwork.std.http.Error?
 local function close( source, state, err )
     if state.status == STATUS_CLOSED then return end
 
@@ -323,7 +322,7 @@ local connect
 ---
 ---@param source dreamwork.std.http.EventSource
 ---@param state dreamwork.std.http.EventSource.State
----@param err dreamwork.std.HTTPError? The connection failure, `nil` if the body just ended.
+---@param err dreamwork.std.http.Error? The connection failure, `nil` if the body just ended.
 local function disconnect( source, state, err )
     state.stream = nil
 
@@ -431,7 +430,6 @@ function connect( source, state )
     end )
 end
 
-
 --- [CLIENT AND MENU]
 ---
 --- Settings of an `http.EventSource`.
@@ -452,7 +450,7 @@ end
 --- streaming HTTP APIs that answer a `POST` with events work too. The server must allow cross-origin requests
 --- ( `Access-Control-Allow-Origin` ), and `Access-Control-Allow-Headers: Last-Event-ID` to resume after reconnects.
 ---
---- A response other than `200` with `text/event-stream` closes the source with an `HTTPError` ( the body is its message ),
+--- A response other than `200` with `text/event-stream` closes the source with an `http.Error` ( the body is its message ),
 --- `204` closes it without an error. A source stays alive while it is connecting, open or waiting for a reconnect,
 --- even without references to it, call `close` to release it.
 ---
@@ -561,7 +559,7 @@ end
 ---
 --- Returns the next received event, waiting for it if needed.
 ---
---- Throws the `HTTPError` that closed the source ( unexpected status or content type, a lost connection
+--- Throws the `http.Error` that closed the source ( unexpected status or content type, a lost connection
 --- without reconnecting ) after the events received before it were read, then again on every call.
 ---
 ---@return string | nil event_type The `event:` field, `"message"` if the event has none; `nil` once the source is closed.
@@ -603,7 +601,7 @@ end
 
 ---@alias dreamwork.std.http.EventSource.OpenHandler fun( source: dreamwork.std.http.EventSource, status: integer, headers: table<string, string> )
 ---@alias dreamwork.std.http.EventSource.MessageHandler fun( source: dreamwork.std.http.EventSource, data: string, event_type: string, id: string )
----@alias dreamwork.std.http.EventSource.ErrorHandler fun( source: dreamwork.std.http.EventSource, err: dreamwork.std.HTTPError )
+---@alias dreamwork.std.http.EventSource.ErrorHandler fun( source: dreamwork.std.http.EventSource, err: dreamwork.std.http.Error )
 ---@alias dreamwork.std.http.EventSource.CloseHandler fun( source: dreamwork.std.http.EventSource )
 
 --- [CLIENT AND MENU]
@@ -672,7 +670,7 @@ end
 --- Waits until the given event fires, then resumes with that event's arguments.
 ---
 --- `"close"` returns immediately on a closed source. Awaiting any other event throws the source's
---- `HTTPError` if it closes first, or a plain error when it was closed without one.
+--- `http.Error` if it closes first, or a plain error when it was closed without one.
 ---
 ---@param event dreamwork.std.http.EventSource.Event
 ---@return any ...
@@ -680,7 +678,7 @@ end
 ---
 ---@overload fun( self: dreamwork.std.http.EventSource, event: "open" ): dreamwork.std.http.EventSource, integer, table<string, string>
 ---@overload fun( self: dreamwork.std.http.EventSource, event: "message" ): dreamwork.std.http.EventSource, string, string, string
----@overload fun( self: dreamwork.std.http.EventSource, event: "error" ): dreamwork.std.http.EventSource, dreamwork.std.HTTPError
+---@overload fun( self: dreamwork.std.http.EventSource, event: "error" ): dreamwork.std.http.EventSource, dreamwork.std.http.Error
 ---@overload fun( self: dreamwork.std.http.EventSource, event: "close" ): dreamwork.std.http.EventSource
 function EventSource:await( event )
     check_event( event )

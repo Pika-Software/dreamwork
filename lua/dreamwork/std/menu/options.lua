@@ -4,9 +4,8 @@ local console = std.console
 local console_Command = console.Command
 local console_Variable = console.Variable
 
-local window = std.window
-
-local LUA_MENU = std.LUA_MENU
+local window = std.gfx.window
+local lua = std.lua
 
 ---@class dreamwork.std.menu
 local menu = std.menu
@@ -242,7 +241,7 @@ function options.getNoFocusSleep()
     return console_Variable.getNumber( "engine_no_focus_sleep" )
 end
 
-if LUA_MENU then
+if lua.menu then
 
     --- [MENU]
     ---

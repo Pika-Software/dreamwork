@@ -11,10 +11,12 @@ local coroutine_running = coroutine.running
 
 local game = std.game
 
+local lua = std.lua
+
 ---@class dreamwork.std.futures
 local futures = std.futures
-
 local futures_pending = futures.pending
+
 
 --- Creates a queue of coroutines that sleep until `game[ counter_name ]` reaches their target,
 --- checked by an engine hook handler that runs after `std.game` updates the counter ( priority `1000` ).
@@ -84,7 +86,7 @@ end
 local futures_tick = waiting_queue( "Tick", "std.futures.tick", "tick_count", "futures.tick" )
 futures.tick = futures_tick
 
-if std.LUA_CLIENT or std.LUA_MENU then
+if lua.client or lua.menu then
 
     --- [CLIENT AND MENU]
     ---
@@ -94,7 +96,7 @@ if std.LUA_CLIENT or std.LUA_MENU then
     --- after `game.frame_count` is updated.
     ---
     ---@async
-    futures.frame = waiting_queue( std.LUA_CLIENT and "PreRender" or "DrawOverlay", "std.futures.frame", "frame_count", "futures.frame" )
+    futures.frame = waiting_queue( lua.client and "PreRender" or "DrawOverlay", "std.futures.frame", "frame_count", "futures.frame" )
 
 end
 

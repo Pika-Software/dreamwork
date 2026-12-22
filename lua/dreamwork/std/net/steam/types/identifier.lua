@@ -989,4 +989,4 @@ function IdentifierClass.parse( str )
     return object
 end
 
-std.protobuf.Type.bind( "dreamwork.SteamID", IdentifierClass )
+std.codec.protobuf.Type.bind( "dreamwork.SteamID", IdentifierClass )

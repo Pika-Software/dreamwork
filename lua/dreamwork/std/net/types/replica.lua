@@ -1,3 +1,4 @@
+local dreamwork = dreamwork
 local dreamwork_engine = dreamwork.engine
 local dreamwork_Logger = dreamwork.Logger
 local protobuf_findType = dreamwork.protobuf_findType
@@ -9,8 +10,11 @@ local sandbox_prefix = dreamwork_sandbox.prefix
 
 local engine_hook = dreamwork_engine.hook
 
----@class dreamwork.std
+
 local std = dreamwork.std
+
+---@class dreamwork.std.net
+local net = std.net
 
 local gc = std.gc
 local gc_setTableRules = gc.setTableRules
@@ -32,20 +36,21 @@ local string_format = string.format
 local table = std.table
 local table_concat = table.concat
 
-local pcall = std.pcall
-
 local class = std.class
 local class_new = class.new
 
-local isObject = std.isObject
-
-local protobuf = std.protobuf
+local protobuf = std.codec.protobuf
 local protobuf_Type = protobuf.Type
 
-local Emitter = std.Emitter
-local Network = std.Network
+local lua = std.lua
+local lua_server = lua.server
 
-local LUA_SERVER = std.LUA_SERVER
+local pcall = std.pcall
+local isObject = std.isObject
+
+local Emitter = std.Emitter
+local Network = std.net.Message
+
 
 --- The metatable of `protobuf.Type` objects.
 local type_metatable = raw_get( protobuf_Type, "__base" )
@@ -53,9 +58,10 @@ local type_metatable = raw_get( protobuf_Type, "__base" )
 --- The metatable of `protobuf.Enum` objects.
 local enum_metatable = raw_get( protobuf.Enum, "__base" )
 
+
 --[[
 
-        Replica Protocol ( one `std.Network` message each, a `dreamwork.replica.Packet` )
+        Replica Protocol ( one `std.net.Message` message each, a `dreamwork.replica.Packet` )
 
         op, replica name
         |
@@ -120,16 +126,16 @@ local protocol = protobuf.parse( [[
 ]], "dreamwork/replica.proto" )
 
 local Packet = protocol.types[ "dreamwork.replica.Packet" ]
----@cast Packet dreamwork.std.protobuf.Type
+---@cast Packet dreamwork.std.codec.protobuf.Type
 
 --- [SHARED]
 ---
---- A protobuf message that is synchronized from the server to the clients, built on top of `std.Network`.
+--- A protobuf message that is synchronized from the server to the clients, built on top of `std.net.Message`.
 ---
----@class dreamwork.std.Replica : dreamwork.std.Object
----@field __class dreamwork.std.ReplicaClass
+---@class dreamwork.std.net.Replica : dreamwork.std.Object
+---@field __class dreamwork.std.net.ReplicaClass
 ---@field [string] any The fields of the message.
-local Replica = class.base( "Replica", true )
+local Replica = class.base( "net.Replica", true )
 
 --- [SHARED]
 ---
@@ -156,7 +162,7 @@ local Replica = class.base( "Replica", true )
 --- ```lua
 --- protobuf.load( "proto/scores.proto" )
 ---
---- local scores = std.Replica( "scores", "my_pkg.Scores" )
+--- local scores = std.net.Replica( "scores", "my_pkg.Scores" )
 ---
 --- scores.round = 1
 --- scores.teams = { red = { kills = 0 }, blue = { kills = 0 } }
@@ -170,11 +176,11 @@ local Replica = class.base( "Replica", true )
 --- modifying them in place is not seen, assign them again to send them.
 ---
 --- The server owns the data, it sends everything to the subscribed clients that pass `filter`.
---- Clients can only write if the server has created the replica with `can_receive`, like `std.Network`,
+--- Clients can only write if the server has created the replica with `can_receive`, like `std.net.Message`,
 --- every write is accepted then, use `Replica:setPermit` to check them:
 ---
 --- ```lua
---- local settings = std.Replica( "settings", "my_pkg.Settings", true )
+--- local settings = std.net.Replica( "settings", "my_pkg.Settings", true )
 ---
 --- settings:setPermit( function( _, client )
 ---     return client.is_admin
@@ -185,11 +191,11 @@ local Replica = class.base( "Replica", true )
 ---
 --- Methods take priority over the fields, use `Replica:get` and `Replica:set` for fields like `ready`.
 ---
----@class dreamwork.std.ReplicaClass : dreamwork.std.Replica, dreamwork.std.Class
----@field __base dreamwork.std.Replica
----@overload fun( name: string, type_name: string, can_receive: boolean? ): dreamwork.std.Replica
+---@class dreamwork.std.net.ReplicaClass : dreamwork.std.net.Replica, dreamwork.std.Class
+---@field __base dreamwork.std.net.Replica
+---@overload fun( name: string, type_name: string, can_receive: boolean? ): dreamwork.std.net.Replica
 local ReplicaClass = class.create( Replica )
-std.Replica = ReplicaClass
+net.Replica = ReplicaClass
 
 --- [SHARED]
 ---
@@ -198,13 +204,13 @@ std.Replica = ReplicaClass
 --- A node removed from its replica is detached, its values stay readable,
 --- but writes to it are not synchronized anymore.
 ---
----@class dreamwork.std.Replica.Node : dreamwork.std.Object
----@field [dreamwork.std.Replica.Key] any The fields of the message or the values of the map.
-local Node = class.base( "Replica.Node", true )
+---@class dreamwork.std.net.Replica.Node : dreamwork.std.Object
+---@field [dreamwork.std.net.Replica.Key] any The fields of the message or the values of the map.
+local Node = class.base( "net.Replica.Node", true )
 
 --- The keys of the nodes: field names of messages, keys of maps.
 ---
----@alias dreamwork.std.Replica.Key string | number | boolean
+---@alias dreamwork.std.net.Replica.Key string | number | boolean
 
 --- Called when a value is changed, by a local write or by the other side.
 ---
@@ -212,136 +218,136 @@ local Node = class.base( "Replica.Node", true )
 --- `sender` is the writing client for client writes on the server, `nil` otherwise,
 --- `is_remote` is `true` if the change came from the other side.
 ---
----@alias dreamwork.std.Replica.ChangeFn fun( replica: dreamwork.std.Replica, path: dreamwork.std.Replica.Key[], value: any, old_value: any, sender: dreamwork.std.Client | nil, is_remote: boolean )
+---@alias dreamwork.std.net.Replica.ChangeFn fun( replica: dreamwork.std.net.Replica, path: dreamwork.std.net.Replica.Key[], value: any, old_value: any, sender: dreamwork.std.Client | nil, is_remote: boolean )
 
 --- Decides if the client receives the top-level field of the replica.
 ---
----@alias dreamwork.std.Replica.FilterFn fun( replica: dreamwork.std.Replica, client: dreamwork.std.Client, field: string ): boolean
+---@alias dreamwork.std.net.Replica.FilterFn fun( replica: dreamwork.std.net.Replica, client: dreamwork.std.Client, field: string ): boolean
 
 --- Decides if the client can write the value at the path, `value` is a plain copy, messages are not nodes yet.
 ---
----@alias dreamwork.std.Replica.PermitFn fun( replica: dreamwork.std.Replica, client: dreamwork.std.Client, path: dreamwork.std.Replica.Key[], value: any ): boolean
+---@alias dreamwork.std.net.Replica.PermitFn fun( replica: dreamwork.std.net.Replica, client: dreamwork.std.Client, path: dreamwork.std.net.Replica.Key[], value: any ): boolean
 
 --- How a field or map value is stored:
 --- `value` as is, `list` as a copy, `message` and `map` as nodes.
 ---
----@alias dreamwork.std.Replica.SlotKind "value" | "list" | "message" | "map"
+---@alias dreamwork.std.net.Replica.SlotKind "value" | "list" | "message" | "map"
 
----@class dreamwork.std.Replica.Slot
+---@class dreamwork.std.net.Replica.Slot
 ---@field name string The field name.
 ---@field number integer The field number.
----@field kind dreamwork.std.Replica.SlotKind
----@field type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string The field type, the entry type of maps.
----@field value_kind dreamwork.std.Replica.SlotKind | nil The kind of the map values.
----@field value_schema dreamwork.std.Replica.Schema | nil The schema of the map values of `message` kind.
----@field enum dreamwork.std.protobuf.Enum | nil The enum of the values ( the map values for maps ), names are stored as numbers.
+---@field kind dreamwork.std.net.Replica.SlotKind
+---@field type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string The field type, the entry type of maps.
+---@field value_kind dreamwork.std.net.Replica.SlotKind | nil The kind of the map values.
+---@field value_schema dreamwork.std.net.Replica.Schema | nil The schema of the map values of `message` kind.
+---@field enum dreamwork.std.codec.protobuf.Enum | nil The enum of the values ( the map values for maps ), names are stored as numbers.
 
----@class dreamwork.std.Replica.Schema
----@field type dreamwork.std.protobuf.Type
+---@class dreamwork.std.net.Replica.Schema
+---@field type dreamwork.std.codec.protobuf.Type
 ---@field defaults table The decoded empty message, `nil` for fields with presence.
----@field by_name table<string, dreamwork.std.Replica.Slot>
----@field by_number table<integer, dreamwork.std.Replica.Slot>
+---@field by_name table<string, dreamwork.std.net.Replica.Slot>
+---@field by_number table<integer, dreamwork.std.net.Replica.Slot>
 
 --- The schemas of the message types.
 ---
----@type table<dreamwork.std.protobuf.Type, dreamwork.std.Replica.Schema>
+---@type table<dreamwork.std.codec.protobuf.Type, dreamwork.std.net.Replica.Schema>
 local schemas = {}
 gc_setTableRules( schemas, true, false )
 
 --- The values of the replicas and nodes.
 ---
----@type table<dreamwork.std.Replica | dreamwork.std.Replica.Node, table>
+---@type table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, table>
 local node_values = {}
 gc_setTableRules( node_values, true, false )
 
 --- The schemas of the replicas and message nodes.
 ---
----@type table<dreamwork.std.Replica | dreamwork.std.Replica.Node, dreamwork.std.Replica.Schema>
+---@type table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, dreamwork.std.net.Replica.Schema>
 local node_schemas = {}
 gc_setTableRules( node_schemas, true, false )
 
 --- The map fields of the map nodes.
 ---
----@type table<dreamwork.std.Replica.Node, dreamwork.std.Replica.Slot>
+---@type table<dreamwork.std.net.Replica.Node, dreamwork.std.net.Replica.Slot>
 local node_maps = {}
 gc_setTableRules( node_maps, true, false )
 
 --- The parents of the nodes, `nil` for replicas and detached nodes.
 ---
----@type table<dreamwork.std.Replica.Node, dreamwork.std.Replica | dreamwork.std.Replica.Node>
+---@type table<dreamwork.std.net.Replica.Node, dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node>
 local node_parents = {}
 gc_setTableRules( node_parents, true, false )
 
 --- The keys of the nodes in their parents.
 ---
----@type table<dreamwork.std.Replica.Node, dreamwork.std.Replica.Key>
+---@type table<dreamwork.std.net.Replica.Node, dreamwork.std.net.Replica.Key>
 local node_keys = {}
 gc_setTableRules( node_keys, true, false )
 
 --- The replicas the nodes belong to, replicas belong to themselves, `nil` for detached nodes.
 ---
----@type table<dreamwork.std.Replica | dreamwork.std.Replica.Node, dreamwork.std.Replica>
+---@type table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, dreamwork.std.net.Replica>
 local node_roots = {}
 gc_setTableRules( node_roots, true, false )
 
 --- The names of the replicas.
 ---
----@type table<dreamwork.std.Replica, string>
+---@type table<dreamwork.std.net.Replica, string>
 local names = {}
 
 --- The replicas by their names.
 ---
----@type table<string, dreamwork.std.Replica>
+---@type table<string, dreamwork.std.net.Replica>
 local replicas = {}
 
 --- The changed keys of every node since the last flush.
 ---
----@type table<dreamwork.std.Replica, table<dreamwork.std.Replica | dreamwork.std.Replica.Node, table<dreamwork.std.Replica.Key, boolean>>>
+---@type table<dreamwork.std.net.Replica, table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, table<dreamwork.std.net.Replica.Key, boolean>>>
 local dirty = {}
 
 --- The nodes created since the last flush, they are sent whole with their parent key.
 ---
----@type table<dreamwork.std.Replica, table<dreamwork.std.Replica.Node, boolean>>
+---@type table<dreamwork.std.net.Replica, table<dreamwork.std.net.Replica.Node, boolean>>
 local fresh = {}
 
 --- The replicas that have something to send.
 ---
----@type table<dreamwork.std.Replica, boolean>
+---@type table<dreamwork.std.net.Replica, boolean>
 local dirty_roots = {}
 
 --- The finish callbacks of the transfers of the replicas.
 ---
----@type table<dreamwork.std.Replica, dreamwork.std.Network.FinishFn>
+---@type table<dreamwork.std.net.Replica, dreamwork.std.net.Message.FinishFn>
 local finish_callbacks = {}
 
 --- The `filter` functions of the replicas.
 ---
----@type table<dreamwork.std.Replica, dreamwork.std.Replica.FilterFn>
+---@type table<dreamwork.std.net.Replica, dreamwork.std.net.Replica.FilterFn>
 local filters = {}
 
 --- `true` for the replicas that accept writes from the clients.
 ---
----@type table<dreamwork.std.Replica, boolean>
+---@type table<dreamwork.std.net.Replica, boolean>
 local receivers = {}
 
 --- The `permit` functions of the replicas.
 ---
----@type table<dreamwork.std.Replica, dreamwork.std.Replica.PermitFn>
+---@type table<dreamwork.std.net.Replica, dreamwork.std.net.Replica.PermitFn>
 local permits = {}
 
 --- The subscribed clients of the replicas.
 ---
----@type table<dreamwork.std.Replica, table<dreamwork.std.Client, boolean>>
+---@type table<dreamwork.std.net.Replica, table<dreamwork.std.Client, boolean>>
 local subscribers = {}
 
 --- The clients waiting for a full snapshot.
 ---
----@type table<dreamwork.std.Replica, table<dreamwork.std.Client, boolean>>
+---@type table<dreamwork.std.net.Replica, table<dreamwork.std.Client, boolean>>
 local stale = {}
 
 --- The denied writes to correct, per client.
 ---
----@type table<dreamwork.std.Replica, table<dreamwork.std.Client, table<dreamwork.std.Replica | dreamwork.std.Replica.Node, table<dreamwork.std.Replica.Key, boolean>>>>
+---@type table<dreamwork.std.net.Replica, table<dreamwork.std.Client, table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, table<dreamwork.std.net.Replica.Key, boolean>>>>
 local corrections = {}
 
 --- The clients that subscribed to replicas the server has not created yet.
@@ -351,20 +357,20 @@ local pending = {}
 
 --- `true` once the client has received the first snapshot.
 ---
----@type table<dreamwork.std.Replica, boolean>
+---@type table<dreamwork.std.net.Replica, boolean>
 local ready_states = {}
 
 --- `true` if the server accepts writes from the client.
 ---
----@type table<dreamwork.std.Replica, boolean>
+---@type table<dreamwork.std.net.Replica, boolean>
 local writable_states = {}
 
 --- Replica `"change"` and `"ready"` handlers.
-local events = Emitter( "Replica" )
+local events = Emitter( "net.Replica" )
 
 local network = Network( "dreamwork.replica", true )
 
-if LUA_SERVER then
+if lua_server then
     network.limit = 4 * 1024 * 1024
 end
 
@@ -375,7 +381,7 @@ local function is_message_type( value )
 end
 
 ---@param field_type any
----@return dreamwork.std.protobuf.Enum | nil
+---@return dreamwork.std.codec.protobuf.Enum | nil
 local function enum_of( field_type )
     if raw_type( field_type ) == "table" and debug_getmetatable( field_type ) == enum_metatable then
         return field_type
@@ -386,8 +392,8 @@ end
 
 --- Messages of bound classes are values, the others are nodes.
 ---
----@param field_type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
----@return dreamwork.std.Replica.SlotKind
+---@param field_type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
+---@return dreamwork.std.net.Replica.SlotKind
 local function single_kind( field_type )
     -- `special` marks the generated `protobuf.nullable` / `list` / `tree` types, their Lua values are not messages
     ---@diagnostic disable-next-line: invisible
@@ -398,11 +404,11 @@ local function single_kind( field_type )
     return "value"
 end
 
----@type fun( message_type: dreamwork.std.protobuf.Type ): dreamwork.std.Replica.Schema
+---@type fun( message_type: dreamwork.std.codec.protobuf.Type ): dreamwork.std.net.Replica.Schema
 local schema_of
 
----@param message_type dreamwork.std.protobuf.Type
----@return dreamwork.std.Replica.Schema
+---@param message_type dreamwork.std.codec.protobuf.Type
+---@return dreamwork.std.net.Replica.Schema
 function schema_of( message_type )
     local schema = schemas[ message_type ]
     if schema ~= nil then
@@ -421,24 +427,24 @@ function schema_of( message_type )
         local name = descriptor.name
 
         local field_type, field_kind = message_type:getFieldType( name )
-        ---@cast field_type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
+        ---@cast field_type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
 
-        ---@type dreamwork.std.Replica.Slot
+        ---@type dreamwork.std.net.Replica.Slot
         local slot = { name = name, number = descriptor.number, kind = "value", type = field_type }
 
         if field_kind == "map" then
-            ---@cast field_type dreamwork.std.protobuf.Type
+            ---@cast field_type dreamwork.std.codec.protobuf.Type
             slot.kind = "map"
 
             local value_type = field_type:getFieldType( "value" )
-            ---@cast value_type dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string
+            ---@cast value_type dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string
 
             local value_kind = single_kind( value_type )
             slot.value_kind = value_kind
             slot.enum = enum_of( value_type )
 
             if value_kind == "message" then
-                ---@cast value_type dreamwork.std.protobuf.Type
+                ---@cast value_type dreamwork.std.codec.protobuf.Type
                 slot.value_schema = schema_of( value_type )
             end
         elseif field_kind == "repeated" then
@@ -458,10 +464,10 @@ end
 
 --- Returns how the value of the key is stored in the node.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@param key any
----@return dreamwork.std.Replica.SlotKind | nil kind `nil` if the message has no such field.
----@return dreamwork.std.Replica.Schema | dreamwork.std.Replica.Slot | dreamwork.std.protobuf.Enum | nil info The schema of `message` values, the map field of `map` values, the enum of `value` and `list` values.
+---@return dreamwork.std.net.Replica.SlotKind | nil kind `nil` if the message has no such field.
+---@return dreamwork.std.net.Replica.Schema | dreamwork.std.net.Replica.Slot | dreamwork.std.codec.protobuf.Enum | nil info The schema of `message` values, the map field of `map` values, the enum of `value` and `list` values.
 local function slot_info( node, key )
     local map_slot = node_maps[ node ]
     if map_slot ~= nil then
@@ -484,7 +490,7 @@ local function slot_info( node, key )
     return kind, slot.enum
 end
 
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@return integer
 local function node_depth( node )
     local depth = 0
@@ -503,9 +509,9 @@ end
 
 --- Returns the keys from the replica to the key of the node.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key
----@return dreamwork.std.Replica.Key[] path
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key
+---@return dreamwork.std.net.Replica.Key[] path
 ---@return integer depth
 local function node_path( node, key )
     local depth = node_depth( node ) + 1
@@ -521,7 +527,7 @@ end
 
 --- Detaches the node and its children from their replica.
 ---
----@param node dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica.Node
 local function node_detach( node )
     node_parents[ node ] = nil
     node_keys[ node ] = nil
@@ -536,7 +542,7 @@ end
 
 --- Returns a plain deep copy of the node.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@return table
 local function node_copy( node )
     local copy = {}
@@ -563,7 +569,7 @@ local function plain_value( value )
 end
 
 ---@param list table
----@param enum dreamwork.std.protobuf.Enum | nil The enum of the values, names are copied as numbers.
+---@param enum dreamwork.std.codec.protobuf.Enum | nil The enum of the values, names are copied as numbers.
 ---@return table
 local function list_copy( list, enum )
     local copy = {}
@@ -603,24 +609,24 @@ local function list_equal( a, b )
     return true
 end
 
----@type fun( node: dreamwork.std.Replica | dreamwork.std.Replica.Node, key: any, value: any, mark: boolean, sender: dreamwork.std.Client | nil, is_remote: boolean )
+---@type fun( node: dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, key: any, value: any, mark: boolean, sender: dreamwork.std.Client | nil, is_remote: boolean )
 local node_store
 
----@type fun( node: dreamwork.std.Replica | dreamwork.std.Replica.Node, source: table, mark: boolean, sender: dreamwork.std.Client | nil, is_remote: boolean )
+---@type fun( node: dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, source: table, mark: boolean, sender: dreamwork.std.Client | nil, is_remote: boolean )
 local node_merge
 
 --- Creates a node with the values of the plain table or node.
 ---
----@param root dreamwork.std.Replica | nil
----@param parent dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key
+---@param root dreamwork.std.net.Replica | nil
+---@param parent dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key
 ---@param kind "message" | "map"
----@param info dreamwork.std.Replica.Schema | dreamwork.std.Replica.Slot
+---@param info dreamwork.std.net.Replica.Schema | dreamwork.std.net.Replica.Slot
 ---@param source table
 ---@param mark boolean
----@return dreamwork.std.Replica.Node
+---@return dreamwork.std.net.Replica.Node
 local function node_build( root, parent, key, kind, info, source, mark )
-    ---@type dreamwork.std.Replica.Node
+    ---@type dreamwork.std.net.Replica.Node
     local node = class_new( Node )
 
     node_values[ node ] = {}
@@ -629,10 +635,10 @@ local function node_build( root, parent, key, kind, info, source, mark )
     node_roots[ node ] = root
 
     if kind == "map" then
-        ---@cast info dreamwork.std.Replica.Slot
+        ---@cast info dreamwork.std.net.Replica.Slot
         node_maps[ node ] = info
     else
-        ---@cast info dreamwork.std.Replica.Schema
+        ---@cast info dreamwork.std.net.Replica.Schema
         node_schemas[ node ] = info
     end
 
@@ -645,9 +651,9 @@ local function node_build( root, parent, key, kind, info, source, mark )
     return node
 end
 
----@param root dreamwork.std.Replica
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key
+---@param root dreamwork.std.net.Replica
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key
 local function mark_dirty( root, node, key )
     local nodes = dirty[ root ]
 
@@ -663,7 +669,7 @@ end
 
 --- Stores the value, messages and maps are merged into the existing node.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@param key any
 ---@param value any
 ---@param mark boolean `true` to send the change.
@@ -685,7 +691,7 @@ function node_store( node, key, value, mark, sender, is_remote )
     local root = node_roots[ node ]
 
     if value ~= nil and (kind == "message" or kind == "map") then
-        ---@cast info dreamwork.std.Replica.Schema | dreamwork.std.Replica.Slot
+        ---@cast info dreamwork.std.net.Replica.Schema | dreamwork.std.net.Replica.Slot
 
         local source = node_values[ value ]
         if node_values[ old ] ~= nil then
@@ -704,7 +710,7 @@ function node_store( node, key, value, mark, sender, is_remote )
         value = node_build( root, node, key, kind, info, source or value, mark )
     elseif kind == "list" then
         if value ~= nil then
-            ---@cast info dreamwork.std.protobuf.Enum | nil
+            ---@cast info dreamwork.std.codec.protobuf.Enum | nil
             value = list_copy( value, info )
         end
 
@@ -712,7 +718,7 @@ function node_store( node, key, value, mark, sender, is_remote )
     else
         -- enum names are stored as numbers, like the other side decodes them
         if info ~= nil and raw_type( value ) == "string" then
-            ---@cast info dreamwork.std.protobuf.Enum
+            ---@cast info dreamwork.std.codec.protobuf.Enum
             value = info.values[ value ] or value
         end
 
@@ -748,7 +754,7 @@ function node_merge( node, source, mark, sender, is_remote )
             end
         end
     else
-        ---@type dreamwork.std.Replica.Key[] | nil
+        ---@type dreamwork.std.net.Replica.Key[] | nil
         local removed
         local removed_count = 0
 
@@ -777,13 +783,13 @@ end
 
 --- Stores a local write.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@param key any
 ---@param value any
 local function local_set( node, key, value )
     local root = node_roots[ node ]
 
-    if root ~= nil and not LUA_SERVER then
+    if root ~= nil and not lua_server then
         if not ready_states[ root ] then
             error( string_format( "Replica '%s' is not synchronized yet, wait for `Replica:ready`.", names[ root ] ), 3 )
         elseif not writable_states[ root ] then
@@ -797,9 +803,9 @@ local function local_set( node, key, value )
     end
 end
 
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key | nil
----@return dreamwork.std.Replica.Key | nil
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key | nil
+---@return dreamwork.std.net.Replica.Key | nil
 ---@return any
 local function node_next( node, key )
     return raw_next( node_values[ node ], key )
@@ -842,8 +848,8 @@ end
 
 --- Returns the wire key of the key in the node.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key
 ---@return table
 local function wire_key( node, key )
     if node_maps[ node ] == nil then
@@ -870,9 +876,9 @@ end
 
 --- Returns the key in the node of the wire key, `nil` if it is not valid.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@param key table
----@return dreamwork.std.Replica.Key | nil
+---@return dreamwork.std.net.Replica.Key | nil
 local function read_key( node, key )
     if node_maps[ node ] == nil then
         local number = key.field
@@ -898,8 +904,8 @@ end
 
 --- Builds the entry of the key of the node with its current value.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
----@param key dreamwork.std.Replica.Key
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+---@param key dreamwork.std.net.Replica.Key
 ---@return table entry
 ---@return string top_key The top-level field of the entry.
 local function entry_build( node, key )
@@ -944,19 +950,19 @@ end
 
 --- Finds the node and key of the entry and decodes its value.
 ---
----@param root dreamwork.std.Replica
+---@param root dreamwork.std.net.Replica
 ---@param entry table
----@return dreamwork.std.Replica | dreamwork.std.Replica.Node | nil node `nil` if the path does not exist.
----@return dreamwork.std.Replica.Key[] path
+---@return dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node | nil node `nil` if the path does not exist.
+---@return dreamwork.std.net.Replica.Key[] path
 ---@return any value
 local function entry_read( root, entry )
     local wire_path = entry.path
     local depth = #wire_path
 
-    ---@type dreamwork.std.Replica.Key[]
+    ---@type dreamwork.std.net.Replica.Key[]
     local path = {}
 
-    ---@type dreamwork.std.Replica | dreamwork.std.Replica.Node
+    ---@type dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
     local node = root
 
     for i = 1, depth, 1 do
@@ -995,8 +1001,8 @@ end
 
 --- Builds the entries of the changed keys.
 ---
----@param root dreamwork.std.Replica
----@param nodes table<dreamwork.std.Replica | dreamwork.std.Replica.Node, table<dreamwork.std.Replica.Key, boolean>>
+---@param root dreamwork.std.net.Replica
+---@param nodes table<dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, table<dreamwork.std.net.Replica.Key, boolean>>
 ---@return table[] entries
 ---@return string[] top_keys
 ---@return integer count
@@ -1019,7 +1025,7 @@ end
 
 ---@param packet table
 ---@param target ( dreamwork.std.Client | dreamwork.std.Client[] )?
----@param callback dreamwork.std.Network.FinishFn?
+---@param callback dreamwork.std.net.Message.FinishFn?
 local function packet_send( packet, target, callback )
     network:send( Packet:encode( packet ), target, callback )
 end
@@ -1030,19 +1036,19 @@ local function send_control( op, name )
     packet_send( { op = op, name = name } )
 end
 
----@type fun( root: dreamwork.std.Replica )
+---@type fun( root: dreamwork.std.net.Replica )
 local flush
 
 --- Initializes the realm specific state of a new replica.
 ---
----@type fun( root: dreamwork.std.Replica, name: string )
+---@type fun( root: dreamwork.std.net.Replica, name: string )
 local init_realm
 
-if LUA_SERVER then
+if lua_server then
 
     --- Returns the top-level fields the client can see, `nil` for all of them.
     ---
-    ---@param root dreamwork.std.Replica
+    ---@param root dreamwork.std.net.Replica
     ---@param client dreamwork.std.Client
     ---@param cache table<string, boolean>
     ---@param key string
@@ -1064,7 +1070,7 @@ if LUA_SERVER then
 
     --- Sends the entries to the clients, grouped by what `filter` lets them see.
     ---
-    ---@param root dreamwork.std.Replica
+    ---@param root dreamwork.std.net.Replica
     ---@param entries table[]
     ---@param top_keys string[]
     ---@param count integer
@@ -1123,7 +1129,7 @@ if LUA_SERVER then
 
     --- Sends the whole message to the clients, without the fields `filter` hides from them.
     ---
-    ---@param root dreamwork.std.Replica
+    ---@param root dreamwork.std.net.Replica
     ---@param clients dreamwork.std.Client[]
     ---@param client_count integer
     local function send_snapshot( root, clients, client_count )
@@ -1209,7 +1215,7 @@ if LUA_SERVER then
         end
     end
 
-    ---@param root dreamwork.std.Replica
+    ---@param root dreamwork.std.net.Replica
     ---@param client dreamwork.std.Client
     local function subscribe( root, client )
         subscribers[ root ][ client ] = true
@@ -1219,10 +1225,10 @@ if LUA_SERVER then
 
     --- Sends the server value back to the client.
     ---
-    ---@param root dreamwork.std.Replica
+    ---@param root dreamwork.std.net.Replica
     ---@param client dreamwork.std.Client
-    ---@param node dreamwork.std.Replica | dreamwork.std.Replica.Node
-    ---@param key dreamwork.std.Replica.Key
+    ---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
+    ---@param key dreamwork.std.net.Replica.Key
     local function correct( root, client, node, key )
         local client_corrections = corrections[ root ]
 
@@ -1301,7 +1307,7 @@ if LUA_SERVER then
             end
 
             if allowed then
-                ---@cast node dreamwork.std.Replica | dreamwork.std.Replica.Node
+                ---@cast node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
                 node_store( node, path[ depth ], value, true, sender, true )
             elseif depth ~= 0 then
                 -- the deepest existing node is corrected, the whole value the client has wrong
@@ -1333,8 +1339,8 @@ if LUA_SERVER then
         end
     end )
 
-    ---@param root dreamwork.std.Replica
-    ---@return dreamwork.std.Network.FinishFn
+    ---@param root dreamwork.std.net.Replica
+    ---@return dreamwork.std.net.Message.FinishFn
     local function finish_callback( root )
         return function( _, success, peer )
             if not success and peer ~= nil and peer.is_connected and subscribers[ root ][ peer ] then
@@ -1430,8 +1436,8 @@ else
         end
     end )
 
-    ---@param root dreamwork.std.Replica
-    ---@return dreamwork.std.Network.FinishFn
+    ---@param root dreamwork.std.net.Replica
+    ---@return dreamwork.std.net.Message.FinishFn
     local function finish_callback( root )
         return function( _, success )
             if not success then
@@ -1452,7 +1458,7 @@ end
 
 do
 
-    ---@type dreamwork.std.Replica[]
+    ---@type dreamwork.std.net.Replica[]
     local flush_list = {}
 
     engine_hook.catch( "Tick", "net.replica.class", function()
@@ -1481,7 +1487,7 @@ end
 do
 
     ---@param name string The name of the replica.
-    ---@return dreamwork.std.Replica | nil object The existing replica with this name.
+    ---@return dreamwork.std.net.Replica | nil object The existing replica with this name.
     ---@protected
     function ReplicaClass:__new( name )
         local owner = sandbox_owner( 2 )
@@ -1495,7 +1501,7 @@ do
     ---@return string
     ---@protected
     function Replica:__represent()
-        return string_format( "Replica: %p [%s]", self, names[ self ] )
+        return string_format( "net.Replica: %p [%s]", self, names[ self ] )
     end
 
     ---@param name string The name of the replica, must be the same on the server and the client.
@@ -1507,7 +1513,7 @@ do
 
         local message_type = protobuf_findType( owner, type_name )
         if message_type == nil then
-            -- level 4 is the caller of `std.Replica`, above `class.init` and `__call`
+            -- level 4 is the caller of `std.net.Replica`, above `class.init` and `__call`
             error( string_format( "message type '%s' was not found", type_name ), 4 )
         end
 
@@ -1601,7 +1607,7 @@ end
 ---
 --- Returns the message type of the replica.
 ---
----@return dreamwork.std.protobuf.Type message_type The message type.
+---@return dreamwork.std.codec.protobuf.Type message_type The message type.
 ---@nodiscard
 function Replica:getType()
     return node_schemas[ self ].type
@@ -1614,7 +1620,7 @@ end
 ---@return boolean is_ready `true` if the replica is synchronized.
 ---@nodiscard
 function Replica:isReady()
-    return LUA_SERVER or ready_states[ self ]
+    return lua_server or ready_states[ self ]
 end
 
 --- [SHARED]
@@ -1624,7 +1630,7 @@ end
 ---@return boolean is_writable `true` if the server accepts writes from this client.
 ---@nodiscard
 function Replica:isWritable()
-    return LUA_SERVER or (ready_states[ self ] and writable_states[ self ])
+    return lua_server or (ready_states[ self ] and writable_states[ self ])
 end
 
 --- [SHARED]
@@ -1632,9 +1638,9 @@ end
 --- Calls the handler once the replica has received the first snapshot,
 --- right away if it already has and always on the server.
 ---
----@param handler fun( replica: dreamwork.std.Replica ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler fun( replica: dreamwork.std.net.Replica ) | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function Replica:ready( handler )
-    if LUA_SERVER or ready_states[ self ] then
+    if lua_server or ready_states[ self ] then
         handler( self )
     else
         events:once( self, "ready", handler )
@@ -1649,7 +1655,7 @@ end
 ---
 --- If the handler is already attached, it will not be attached twice.
 ---
----@param handler dreamwork.std.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler dreamwork.std.net.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function Replica:attach( handler )
     events:attach( self, "change", handler )
 end
@@ -1659,7 +1665,7 @@ end
 --- Attaches a change handler that automatically detaches
 --- itself right before being invoked, so it only ever runs once.
 ---
----@param handler dreamwork.std.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
+---@param handler dreamwork.std.net.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The callback or callable object.
 function Replica:once( handler )
     events:once( self, "change", handler )
 end
@@ -1668,7 +1674,7 @@ end
 ---
 --- Detaches a previously attached change handler.
 ---
----@param handler dreamwork.std.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
+---@param handler dreamwork.std.net.Replica.ChangeFn | dreamwork.std.Hook | dreamwork.std.Event The exact handler reference.
 ---@return boolean removed `true` if the handler was attached.
 function Replica:detach( handler )
     return events:detach( self, "change", handler )
@@ -1686,8 +1692,8 @@ end
 ---
 --- Waits for the next change.
 ---
----@return dreamwork.std.Replica replica The replica.
----@return dreamwork.std.Replica.Key[] path The keys from the replica to the value.
+---@return dreamwork.std.net.Replica replica The replica.
+---@return dreamwork.std.net.Replica.Key[] path The keys from the replica to the value.
 ---@return any value The new value.
 ---@return any old_value The old value.
 ---@return dreamwork.std.Client | nil sender The writing client for client writes on the server.
@@ -1697,7 +1703,7 @@ function Replica:await()
     return events:await( self, "change" )
 end
 
-if LUA_SERVER then
+if lua_server then
 
     --- [SERVER]
     ---
@@ -1734,7 +1740,7 @@ if LUA_SERVER then
     --- The function is called once per client and changed field, the replica is synchronized again after the change.
     --- If the result changes for other reasons, call `Replica:sync` for the affected clients.
     ---
-    ---@param fn dreamwork.std.Replica.FilterFn | nil The filter, `nil` to send everything.
+    ---@param fn dreamwork.std.net.Replica.FilterFn | nil The filter, `nil` to send everything.
     function Replica:setFilter( fn )
         filters[ self ] = fn
         self:sync()
@@ -1746,7 +1752,7 @@ if LUA_SERVER then
     ---
     --- Only used if the replica was created with `can_receive`. Denied writes are reverted on the writing client.
     ---
-    ---@param fn dreamwork.std.Replica.PermitFn | nil The permit, `nil` to accept every write.
+    ---@param fn dreamwork.std.net.Replica.PermitFn | nil The permit, `nil` to accept every write.
     function Replica:setPermit( fn )
         permits[ self ] = fn
     end
@@ -1758,14 +1764,14 @@ end
 --- Returns the iterator over the values of the replica or node, like `pairs`.
 ---
 --- ```lua
---- for key, value in std.Replica.pairs( scores.teams ) do
+--- for key, value in std.net.Replica.pairs( scores.teams ) do
 ---     print( key, value )
 --- end
 --- ```
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node The replica or node.
----@return fun( node: dreamwork.std.Replica | dreamwork.std.Replica.Node, key: dreamwork.std.Replica.Key | nil ): dreamwork.std.Replica.Key | nil, any
----@return dreamwork.std.Replica | dreamwork.std.Replica.Node
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node The replica or node.
+---@return fun( node: dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node, key: dreamwork.std.net.Replica.Key | nil ): dreamwork.std.net.Replica.Key | nil, any
+---@return dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node
 ---@nodiscard
 function ReplicaClass.pairs( node )
     return node_next, node
@@ -1775,7 +1781,7 @@ end
 ---
 --- Returns a plain deep copy of the replica or node, it can be encoded with the message type.
 ---
----@param node dreamwork.std.Replica | dreamwork.std.Replica.Node The replica or node.
+---@param node dreamwork.std.net.Replica | dreamwork.std.net.Replica.Node The replica or node.
 ---@return table copy The copy.
 ---@nodiscard
 function ReplicaClass.toTable( node )

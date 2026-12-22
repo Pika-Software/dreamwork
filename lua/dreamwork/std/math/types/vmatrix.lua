@@ -2,7 +2,7 @@
 local std = dreamwork.std
 local class = std.class
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local debug = std.debug
 local debug_getmetatable = debug.getmetatable
@@ -20,7 +20,7 @@ local math_cos, math_sin = math.cos, math.sin
 
 local setmetatable = std.setmetatable
 
-local isVector3 = std.isVector3
+local isVector3 = std.Vector3.is
 local Vector3Class = std.Vector3
 local Angle3Class = std.Angle3
 local QuaternionClass = std.Quaternion
@@ -39,7 +39,7 @@ local QuaternionClass = std.Quaternion
 
     Vectors are column vectors, so `A * B` means "transform by `B`, then by `A`".
 
-    When `std.ffi` is available, matrices are `struct { double m11, ..., m44; }` cdata
+    When `std.jit.ffi` is available, matrices are `struct { double m11, ..., m44; }` cdata
     objects, otherwise they are plain tables with `m11` ... `m44` keys.
 
     NOTE: In FFI mode `VMatrix` is used as the `ffi.metatype` metatable, LuaJIT
@@ -107,6 +107,7 @@ local VMatrix = class.base( "VMatrix", false )
 --- ```
 ---
 ---@class dreamwork.std.VMatrixClass : dreamwork.std.VMatrix, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `VMatrix`.
 ---@field __base dreamwork.std.VMatrix
 ---@overload fun( ...: number? ): dreamwork.std.VMatrix
 local VMatrixClass = class.create( VMatrix )
@@ -174,7 +175,7 @@ else
 
 end
 
-std.isVMatrix = isVMatrix
+VMatrixClass.is = isVMatrix
 
 ---@param m11 number?
 ---@param m12 number?

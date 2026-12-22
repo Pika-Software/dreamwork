@@ -63,7 +63,7 @@ garrysmod/addons/my_addon/packages/my_lib/lua/init.lua
 ```
 
 Every file of the package is kept in memory at `/packages/{author}/{name}@{version}` in the virtual file system, relative `File` and `Directory` paths of the package code point there.
-Named objects created by a package (`Timer`, `Network`, `Message`, `Replica`, `http.Server`, fonts, localizations) get the `{id}::` prefix, e.g. `pika_software/my_pkg@1.2.0::tick`, so packages never collide.
+Named objects created by a package (`Timer`, `net.Message`, `net.UserMessage`, `net.Replica`, `net.Datagram`, `net.FileSet`, `http.Server`, fonts, localizations) get the `{id}::` prefix, e.g. `pika_software/my_pkg@1.2.0::tick`, so packages never collide.
 Nothing is mounted into the game (its file system mixes the files of every mount), so the engine does not load the materials, models or sounds of packages by itself.
 
 ### `package.json`
@@ -220,10 +220,10 @@ local item = Item:decode( data ) -- ItemClass, item.name == "crowbar"
 local data = Item:encode( item )
 ```
 
-`BinaryWriter:writeProto` and `BinaryReader:readProto` add a length prefix, so a `Network` [SHARED] or a `Message` [SHARED] [MENU] can carry the message. A bound object and the built-in `std` objects already know their type.
+`BinaryWriter:writeProto` and `BinaryReader:readProto` add a length prefix, so a `net.Message` [SHARED] or a `net.UserMessage` [SHARED] [MENU] can carry the message. A bound object and the built-in `std` objects already know their type.
 
 ```lua
-local items = Network( "items" )
+local items = net.Message( "items" )
 
 items:transmit( function( _, writer )
     writer:writeProto( item )
@@ -325,23 +325,27 @@ Lua files are packed as they are, the clients still get them preprocessed. The s
 
 ## File Transport
 
-`dreamwork.transport` [SHARED] delivers files from the server to the clients. Files are given to it through `std.FileChannel` channels; the package manager sends client packages with the `dreamwork.packages` channel.
+`dreamwork.transport` [SHARED] delivers files from the server to the clients. Files are given to it through named `std.net.FileSet` sets; the package manager sends client packages with the `dreamwork.packages` channel.
 
 ```lua
 -- server
-local maps = std.FileChannel( "maps" )
+local maps = net.FileSet( "maps" )
 maps:addFile( "lobby.json", content )
 maps:setReady( true ) -- clients receive only the files of ready channels
 
 -- client
-local maps = std.FileChannel( "maps" )
-maps.Updated:attach( function( files ) print( files[ "lobby.json" ].content ) end )
+local maps = net.FileSet( "maps" )
+
+maps.Updated:attach( function( files )
+    print( files[ "lobby.json" ].content )
+end )
+
 local files = maps:getFiles() -- the files received so far, also before the channel was made
 ```
 
 - Inside a package, the channel name is prefixed with the package id (`{id}::maps`) and the channel is dropped when the package unloads.
 - Only the `dreamwork.packages` channel holds new clients back (`CheckPassword`) until its files are ready.
-- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `std.Network`.
+- The list of files (channels, names, SHA-1 hashes and sizes) always goes over `net.Message`.
 - The server compresses every file once, in the background as soon as it is added, and keeps the compressed files in `data/dreamwork/cache/transport-server` for its next start (files not used for `dreamwork_cache_lifetime` days are deleted). Changing `dreamwork_transport_compression` compresses them again.
 - A client asks only for the files it has no cached copy of. The server joins their compressed contents into one **bundle** and splits it into **segments**; the client decompresses every file alone, so a damaged file fails alone.
 - Clients that miss the same files share one bundle, the bundle of all ready files is made as soon as they change, and the same content in several channels is sent once. Bundles not used for a `dreamwork_gc_interval` are dropped (except the bundle of all ready files), and the least recently used ones over 256 MiB.
@@ -357,7 +361,7 @@ Pick one with `dreamwork_transport` (or `dreamwork_sci transport config type <na
 
 | Transport | Server needs                   | How segments travel                                                                                                                              |
 | --------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `network` | nothing                        | `std.Network` over the game connection. Works everywhere, but is the slowest and shares bandwidth with the game.                                 |
+| `network` | nothing                        | `net.Message` over the game connection. Works everywhere, but is the slowest and shares bandwidth with the game.                                 |
 | `http`    | HolyLib                        | `http.Server` inside srcds on `dreamwork_transport_http_port`. Segments are base64 (HolyLib cuts bodies at `\0`), so transfers are ~33% larger.  |
 | `static`  | a web server (Caddy, nginx, …) | Raw segment files written to `data/dreamwork/transport/<bundle>-<index>.dat`, served by your web server. No HolyLib, no base64, not kept in RAM. |
 
@@ -448,7 +452,7 @@ dreamwork_transport_http_url https://example.com/dreamwork/transport/
 
 - Cached materials are kept in `data/dreamwork/cache/materials`. Mounted addons are kept in `data/dreamwork/tmp/`, Workshop downloads in `data/dreamwork/cache/workshop/`.
 - A file is registered when it is written. `cleanup.access` moves that time forward while the file is still in use, so it expires `dreamwork_cache_lifetime` or `dreamwork_temporary_lifetime` after the last use.
-- The transport cache has its own limits, see [File Transport](#file-transport). Bodies kept by HTTP `store` requests (`data/dreamwork/cache/http`) and downloaded [worklets](docs/worklets.md) (`data/dreamwork/cache/worklets`) follow `dreamwork_cache_lifetime`.
+- The transport cache has its own limits, see [File Transport](#file-transport). Bodies kept by HTTP `store` requests (`data/dreamwork/cache/http`) and downloaded [worklets](website/src/content/docs/guides/worklets.md) (`data/dreamwork/cache/worklets`) follow `dreamwork_cache_lifetime`.
 
 | Variable                       | Default | Description                                                              |
 | ------------------------------ | ------- | ------------------------------------------------------------------------ |
@@ -469,17 +473,17 @@ dreamwork_transport_http_url https://example.com/dreamwork/transport/
 
 DreamWork works without any of these, but picks them up when they are installed:
 
-| Module                                                                                                                            | Used for                                                                                                                                   |
-| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [HolyLib](https://holylib.raphaelit7.com/)                                                                                        | FFI (`std.ffi`), `debug.getregistry`, threaded LZMA, `http.Server` / transport `http`, `os.getenv`, and fixed `newproxy`/`__gc` behaviour. |
-| [`gm_getregistry`](https://github.com/wrefgtzweve/gm_getregistry)                                                                 | `debug.getregistry` when HolyLib is not present.                                                                                           |
-| [`reqwest`](https://github.com/WilliamVenner/gmsv_reqwest) / [`chttp`](https://github.com/timschumi/gmod-chttp)                   | Preferred HTTP clients (then the built-in `HTTP`).                                                                                         |
-| [`gwsockets`](https://github.com/FredyH/GWSockets) / [`gm_tungstenite`](https://github.com/shockpast/gm_tungstenite)              | Native WebSocket backends (then a `WebClient` / browser fallback on client and menu).                                                      |
-| [`gm_asyncio`](https://github.com/Pika-Software/gm_asyncio) / [`gm_async_write`](https://github.com/WilliamVenner/gm_async_write) | Async file I/O for the VFS (`DATA` reads/writes).                                                                                          |
-| [`gmsv_workshop`](https://github.com/WilliamVenner/gmsv_workshop)                                                                 | Server-side Steam Workshop downloads (`steam.workshop`).                                                                                   |
-| [`gmsv_serverstat`](https://github.com/WilliamVenner/gmsv_serverstat)                                                             | Server hardware / process stats (`std.server.hardware`).                                                                                   |
-| [`gm_bytecode`](https://github.com/unknown-gd/gm_bytecode)                                                                        | LuaJIT bytecode loading (`std.loadbytecode`).                                                                                              |
-| [`gm_mcp`](https://github.com/unknown-gd/gm_mcp)                                                                                  | The MCP bridge.                                                                                                                            |
+| Module                                                                                                                            | Used for                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [HolyLib](https://holylib.raphaelit7.com/)                                                                                        | FFI (`std.jit.ffi`), `debug.getregistry`, threaded LZMA, `http.Server` / transport `http`, `os.getenv`, and fixed `newproxy`/`__gc` behaviour. |
+| [`gm_getregistry`](https://github.com/wrefgtzweve/gm_getregistry)                                                                 | `debug.getregistry` when HolyLib is not present.                                                                                               |
+| [`reqwest`](https://github.com/WilliamVenner/gmsv_reqwest) / [`chttp`](https://github.com/timschumi/gmod-chttp)                   | Preferred HTTP clients (then the built-in `HTTP`).                                                                                             |
+| [`gwsockets`](https://github.com/FredyH/GWSockets) / [`gm_tungstenite`](https://github.com/shockpast/gm_tungstenite)              | Native WebSocket backends (then a `web.Client` / browser fallback on client and menu).                                                         |
+| [`gm_asyncio`](https://github.com/Pika-Software/gm_asyncio) / [`gm_async_write`](https://github.com/WilliamVenner/gm_async_write) | Async file I/O for the VFS (`DATA` reads/writes).                                                                                              |
+| [`gmsv_workshop`](https://github.com/WilliamVenner/gmsv_workshop)                                                                 | Server-side Steam Workshop downloads (`steam.workshop`).                                                                                       |
+| [`gmsv_serverstat`](https://github.com/WilliamVenner/gmsv_serverstat)                                                             | Server hardware / process stats (`std.server.hardware`).                                                                                       |
+| [`gm_bytecode`](https://github.com/unknown-gd/gm_bytecode)                                                                        | LuaJIT bytecode loading (`std.loadbytecode`).                                                                                                  |
+| [`gm_mcp`](https://github.com/unknown-gd/gm_mcp)                                                                                  | The MCP bridge.                                                                                                                                |
 
 ## Bugs and Suggestions
 

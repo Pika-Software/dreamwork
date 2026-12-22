@@ -1,5 +1,5 @@
 local std = dreamwork.std
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 ---@class dreamwork.std.crypto
 local crypto = std.crypto
@@ -760,7 +760,7 @@ end
 --- local nonce = string.rep( "n", 12 )
 --- local boxed = std.crypto.chacha20.encrypt( "hi", key, nonce )
 ---
---- print( std.base16.encode( boxed ) ) -- EEB1
+--- print( std.codec.base16.encode( boxed ) ) -- EEB1
 --- print( std.crypto.chacha20.encrypt( boxed, key, nonce ) ) -- hi
 --- ```
 ---

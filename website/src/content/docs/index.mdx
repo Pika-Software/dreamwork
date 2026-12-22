@@ -1,0 +1,95 @@
+---
+title: dreamwork
+description: A cross-realm Lua runtime and package manager for Garry's Mod.
+template: splash
+hero:
+  title: dream<span>work</span>
+  tagline: A cross-realm Lua runtime (standard library) and package manager for Garry's Mod.
+  actions:
+    - text: API reference
+      link: api/
+      icon: right-arrow
+    - text: Guides
+      link: guides/worklets/
+      icon: open-book
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/Pika-Software/dreamwork
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+:::caution[Early alpha]
+The project is still in development. Expect bugs and API changes between releases.
+:::
+
+## What is inside
+
+<CardGrid>
+	<Card title="Server, client and menu" icon="laptop">
+		One standard library on all three realms. Check the realm at runtime with
+		`lua.server` / `lua.client` / `lua.menu`, or at load time with `#if LUA_SERVER`.
+	</Card>
+	<Card title="Packages" icon="puzzle">
+		Directories or `.zip` archives with a `package.json`. Dependencies, versions,
+		and automatic cleanup of hooks, timers and networks when a package unloads.
+	</Card>
+	<Card title="Networking" icon="rocket">
+		`net.Message`, `net.Replica`, `net.Datagram` and `net.FileSet`, with
+		protobuf schemas and large payloads split for you.
+	</Card>
+	<Card title="Async" icon="random">
+		Futures and coroutines for HTTP, files, WebSockets and the network,
+		with `await` instead of nested callbacks.
+	</Card>
+	<Card title="Graphics" icon="seti:image">
+		2D vector graphics, fonts, render targets, meshes and Source model formats
+		(MDL, VVD, VTX) read and written in Lua.
+	</Card>
+	<Card title="Fast on LuaJIT" icon="star">
+		Codecs, checksums, compression and crypto written for the JIT, documented
+		with LuaLS annotations so editors show the types.
+	</Card>
+</CardGrid>
+
+## A small package
+
+Every package file goes through the `sigil` preprocessor, so server code never reaches clients.
+
+```json title="package.json"
+{
+  "name": "dw_ping",
+  "version": "0.1.0",
+  "realms": [ "server", "client" ]
+}
+```
+
+```lua title="lua/init.lua"
+-- the real name gets the package prefix: "dw_ping@0.1.0::ping"
+local network = net.Message( "ping", true )
+
+#if LUA_SERVER
+
+network:attach( function( _, reader, sender )
+    Logger:info( "%s says '%s'.", sender.name, reader:readString() )
+end )
+
+#else
+
+network:transmit( function( _, writer )
+    writer:writeString( "ping" )
+end )
+
+#endif
+```
+
+## Where to go next
+
+<CardGrid>
+	<LinkCard title="Standard library" description="Every std library, class and alias." href="api/" />
+	<LinkCard title="std.net" description="Messages, replicas and datagrams." href="api/library/net/" />
+	<LinkCard title="std.futures" description="Futures, tasks and coroutines." href="api/library/futures/" />
+	<LinkCard title="std.gfx" description="2D graphics, meshes and models." href="api/library/gfx/" />
+</CardGrid>

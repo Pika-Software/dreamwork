@@ -39,7 +39,7 @@ local hmac_digestWithPads = hmac.digestWithPads
 ---     length = 8
 --- } )
 ---
---- print( std.base16.encode( bytes ) ) -- 9CA0D662557439E3
+--- print( std.codec.base16.encode( bytes ) ) -- 9CA0D662557439E3
 --- ```
 ---
 ---@class dreamwork.std.crypto.hkdf

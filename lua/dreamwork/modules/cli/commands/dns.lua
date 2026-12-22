@@ -25,8 +25,6 @@ local string_match = std.string.match
 local math_floor = std.math.floor
 local time_now = std.time.now
 
-local LUA_MENU = std.LUA_MENU
-
 
 --- The names of the known record types by their codes.
 ---

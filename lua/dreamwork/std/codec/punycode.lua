@@ -1,5 +1,7 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.codec
+local codec = std.codec
 
 local len = std.len
 
@@ -25,7 +27,7 @@ local utf8 = std.utf8
 local utf8_pack = utf8.pack
 local utf8_unpack = utf8.unpack
 
-local ffi = std.ffi
+local ffi = std.jit.ffi
 local ffi_string, uint8_array_t
 
 if ffi ~= nil then
@@ -124,9 +126,9 @@ end
 --- ```lua
 --- print( punycode.encode( "münchen.de" ) ) -- xn--mnchen-3ya.de
 --- ```
----@class dreamwork.std.punycode
+---@class dreamwork.std.codec.punycode
 local punycode = {}
-std.punycode = punycode
+codec.punycode = punycode
 
 --- [SHARED AND MENU]
 ---

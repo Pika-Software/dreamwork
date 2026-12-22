@@ -52,27 +52,31 @@ local json = std.json
 local json_query = json.query
 local json_serialize = json.serialize
 
+local futures = std.futures
+local futures_run = futures.run
+
+local net = std.net
+local net_Message = net.Message
+
+local lua = std.lua
+local lua_client = lua.client
+local lua_server = lua.server
+local lua_menu = lua.menu
+
+local isError = std.Error.is
+
 local pcall = std.pcall
 local tostring = std.tostring
 local loadstring = std.loadstring
 
 local Emitter = std.Emitter
-local Network = std.Network
 
-local futures_run = std.futures.run
-
-local isError = std.isError
-
-local LUA_SERVER = std.LUA_SERVER
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_MENU = std.LUA_MENU
 
 --- The native bridge is loaded in the server and menu states.
-local LUA_HOST = LUA_SERVER or LUA_MENU
+local LUA_HOST = lua_server or lua_menu
 
 --- The realm reported for errors of host execs, `"server"` or `"menu"`.
-local HOST_REALM = std.LUA_REALM
-
+local HOST_REALM = lua.realm
 
 --- Max Lua payload accepted from the bridge / network (matches the native bridge).
 local MAX_LUA_CODE_BYTES = 60 * 1024
@@ -101,7 +105,7 @@ local MAX_WINDOW_ERRORS = 32
 --- JPEG quality used by `render.Capture`.
 local SCREENSHOT_QUALITY = 45
 
---- Network opcodes (one reliable Network message each; large payloads are segmented by `std.Network`).
+--- Network opcodes (one reliable Network message each; large payloads are segmented by `net.Message`).
 local MSG_EXEC = 1
 local MSG_EXEC_RESULT = 2
 local MSG_SCREENSHOT = 3
@@ -115,7 +119,7 @@ local PAYLOAD_LENGTH_BITS = 32
 --- [SHARED]
 ---
 --- Dreamwork MCP: bridges the native [`mcp`](https://github.com/unknown-gd/gm_mcp) module to Garry's Mod
---- and shuttles client-side exec / screenshot traffic over `std.Network`.
+--- and shuttles client-side exec / screenshot traffic over `net.Message`.
 ---
 --- Listening starts only after `mcp.enable` / `mcp.sync` calls the native `mcp.start()` (realm ports
 --- `17905` server / `17906` menu). In the menu state the bridge runs standalone: `state = "menu"`
@@ -145,7 +149,7 @@ dreamwork.mcp = mcp
 
 -- the settings of the MCP module, set by the `mcp config` console command (`dreamwork_sci` / `dreamwork_cci` / `dreamwork_mci`)
 
---- Server and menu: `"1"` / `"0"` force the bridge on / off, `""` follows `developer` (`std.DEVELOPER ~= 0`).
+--- Server and menu: `"1"` / `"0"` force the bridge on / off, `""` follows `developer` (`dreamwork.DEBUG`).
 ---@type string
 local enabled = ""
 
@@ -157,7 +161,7 @@ local enabled_variable
 local DEFAULT_BIND_HOST = "127.0.0.1"
 
 --- Default MCP bind port for this realm (`17905` server, `17906` menu).
-local DEFAULT_BIND_PORT = LUA_MENU and 17906 or 17905
+local DEFAULT_BIND_PORT = lua_menu and 17906 or 17905
 
 --- Server and menu: bind host for `mcp.start`.
 ---@type string
@@ -222,7 +226,7 @@ do
         bind_port = port_variable.value
     end
 
-    if LUA_CLIENT then
+    if lua_client then
         ---@type dreamwork.std.console.Variable<boolean>
         local variable = console_Variable( {
             name = dreamwork.selectVariableName( "mcp_allow_exec" ),
@@ -261,7 +265,7 @@ end
 --- [SERVER AND MENU]
 ---
 --- Resolves whether the bridge should accept commands.
---- Uses the `mcp_enabled` override when set; otherwise follows `std.DEVELOPER ~= 0`.
+--- Uses the `mcp_enabled` override when set; otherwise follows debug mode.
 ---
 ---@return boolean
 function mcp.isEnabled()
@@ -271,7 +275,7 @@ function mcp.isEnabled()
         return false
     end
 
-    return std.DEVELOPER ~= 0
+    return dreamwork.DEBUG
 end
 
 --- Error / lifecycle events: `"error"`, `"command"`, `"enable"`, `"disable"`.
@@ -320,7 +324,7 @@ local function report_error( fmt, ... )
 end
 
 --- Shared Network channel for client exec / screenshot traffic.
----@type dreamwork.std.Network | nil
+---@type dreamwork.std.net.Message | nil
 local network
 
 --- `false` once creation failed permanently (server did not register the channel).
@@ -328,13 +332,13 @@ local network
 local network_unavailable = false
 
 ---@param silent boolean?
----@return dreamwork.std.Network | nil
+---@return dreamwork.std.net.Message | nil
 local function get_network( silent )
     if network ~= nil or network_unavailable then
         return network
     end
 
-    network = Network( "dreamwork.mcp", true )
+    network = net_Message( "dreamwork.mcp", true )
     network.timeout = CLIENT_RESULT_TIMEOUT + 5
     network.limit = MAX_SCREENSHOT_BYTES + 64 * 1024
     return network
@@ -605,7 +609,7 @@ end
 ---@type fun( callback: fun( ok: boolean, payload: string ) ) | nil
 local capture_screenshot
 
-if LUA_CLIENT or LUA_MENU then
+if lua_client or lua_menu then
 
     local game_screenshot = std.game.screenshot
 
@@ -856,15 +860,15 @@ if LUA_HOST then
 
     bridge.returnResult = mcp.returnResult
 
-    --- Server only, client execs over `std.Network`.
+    --- Server only, client execs over `net.Message`.
     ---@type fun( code: string, target: string, request_id: string? ): boolean, string?
     local send_exec_to_client
 
-    --- Server only, client screenshots over `std.Network`.
+    --- Server only, client screenshots over `net.Message`.
     ---@type fun( command: table )
     local request_screenshot
 
-    if LUA_SERVER then
+    if lua_server then
 
         local glua_player = dreamwork_engine.requireLibrary( "player" )
         local glua_ents = dreamwork_engine.requireLibrary( "ents" )
@@ -1195,7 +1199,7 @@ if LUA_HOST then
             return
         end
 
-        if LUA_MENU then
+        if lua_menu then
             if tool == "screenshot" then
                 if raw_type( request_id ) ~= "string" or request_id == "" then
                     error( "screenshot request is missing its id", 2 )
@@ -1296,7 +1300,7 @@ if LUA_HOST then
         end
     end
 
-    if LUA_SERVER then
+    if lua_server then
 
         ---@param reader dreamwork.std.BinaryReader
         ---@param sender dreamwork.std.Client | nil
@@ -1482,7 +1486,7 @@ if LUA_HOST then
     --- [SERVER AND MENU]
     ---
     --- Applies the effective enabled state without writing the `mcp_enabled` override.
-    --- Follows the override when set, otherwise `std.DEVELOPER`.
+    --- Follows the override when set, otherwise debug mode.
     ---
     ---@return boolean success
     function mcp.sync()
@@ -1660,7 +1664,7 @@ if LUA_HOST then
 
 end
 
-if LUA_CLIENT then
+if lua_client then
 
     --- Request id of the client Lua exec awaiting `mcp.returnResult` / a result payload.
     ---@type string | nil
@@ -1850,7 +1854,7 @@ if LUA_CLIENT then
         end )
     end
 
-    ---@param channel dreamwork.std.Network
+    ---@param channel dreamwork.std.net.Message
     local function attach_client_receiver( channel )
         -- networks are shared by name, drop the receivers of previous module loads
         channel:clear()

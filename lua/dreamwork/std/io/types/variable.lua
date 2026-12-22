@@ -9,8 +9,20 @@ local console_variableCreate = engine_console.variableCreate
 local console_variableRemove = engine_console.variableRemove
 local console_variableExists = engine_console.variableExists
 
+local ConsoleVariable = dreamwork_engine.ConsoleVariable
+
+local ConsoleVariable_GetName = ConsoleVariable.GetName
+local ConsoleVariable_GetHelpText = ConsoleVariable.GetHelpText
+
+local ConsoleVariable_GetFlags = ConsoleVariable.GetFlags
+local ConsoleVariable_IsFlagSet = ConsoleVariable.IsFlagSet
+
+local ConsoleVariable_GetDefault = ConsoleVariable.GetDefault
+local ConsoleVariable_GetMin, ConsoleVariable_GetMax = ConsoleVariable.GetMin, ConsoleVariable.GetMax
+
 local dreamwork_storage = dreamwork.storage
 local storage_variables = dreamwork_storage.variables
+
 
 local std = dreamwork.std
 
@@ -40,6 +52,10 @@ local class = std.class
 ---@class dreamwork.std.console
 local console = std.console
 
+local lua = std.lua
+local lua_menu = lua.menu
+local lua_server = lua.server
+
 local type = std.type
 local error = std.error
 local tostring = std.tostring
@@ -50,20 +66,6 @@ local Emitter = std.Emitter
 local Boolean = std.Boolean
 local String = std.String
 
-local LUA_SERVER = std.LUA_SERVER
-local LUA_MENU = std.LUA_MENU
-
-
-local ConsoleVariable = dreamwork_engine.ConsoleVariable
-
-local ConsoleVariable_GetName = ConsoleVariable.GetName
-local ConsoleVariable_GetHelpText = ConsoleVariable.GetHelpText
-
-local ConsoleVariable_GetFlags = ConsoleVariable.GetFlags
-local ConsoleVariable_IsFlagSet = ConsoleVariable.IsFlagSet
-
-local ConsoleVariable_GetDefault = ConsoleVariable.GetDefault
-local ConsoleVariable_GetMin, ConsoleVariable_GetMax = ConsoleVariable.GetMin, ConsoleVariable.GetMax
 
 ---@param value string | number
 ---@return number
@@ -291,7 +293,7 @@ local named_variables = {}
 ---@type fun( name: string, variable: dreamwork.std.console.Variable ) | nil
 local poll_variable
 
-if LUA_MENU then
+if lua_menu then
 
     local ConsoleVariable_GetString = ConsoleVariable.GetString
     local hook_call = engine_hook.call
@@ -480,7 +482,7 @@ function Variable:__init( options )
 
         cvar = console_variableCreate( name, default_string, flags, description, min, max )
 
-        if LUA_MENU and rbit_band( flags, 128 --[[ FCVAR_ARCHIVE ]] ) ~= 0 then
+        if lua_menu and rbit_band( flags, 128 --[[ FCVAR_ARCHIVE ]] ) ~= 0 then
             local saved = storage_variables.read( name )
             if saved ~= nil then
                 console_variableSetValue( name, saved )
@@ -706,7 +708,7 @@ do
     ---@param value dreamwork.std.console.VariableValue The value to set.
     ---@return boolean success `true` if the value was set (or the command to set it was sent), `false` otherwise.
     function VariableClass.set( name, value )
-        if rbit_band( get_flags( name ), 8192 ) ~= 0 and not LUA_SERVER then
+        if rbit_band( get_flags( name ), 8192 ) ~= 0 and not lua_server then
             error( "replicated convar is cannot be changed by client.", 2 )
         end
 
@@ -877,7 +879,7 @@ engine_hook.catch( "dreamwork.console.variable.change", "console.variable.change
     events:emit( variable, "change", variable, new_value )
     variable_values[ variable ] = new_value
 
-    if LUA_MENU and rbit_band( variable_flags[ variable ], 128 --[[ FCVAR_ARCHIVE ]] ) ~= 0 then
+    if lua_menu and rbit_band( variable_flags[ variable ], 128 --[[ FCVAR_ARCHIVE ]] ) ~= 0 then
         local cvar = variable_cvars[ variable ]
         if cvar ~= nil and ConsoleVariable_GetDefault( cvar ) == new_string then
             storage_variables.delete( name )

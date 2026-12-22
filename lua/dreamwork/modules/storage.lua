@@ -28,7 +28,6 @@ local json = std.json
 local json_encode, json_decode = json.encode, json.decode
 
 local sqlite = std.sqlite
-local SQLiteBlob = sqlite.Blob
 local sqlite_cast = sqlite.cast
 local sqlite_queryFirst = sqlite.queryFirst
 local sqlite_transaction = sqlite.transaction
@@ -38,111 +37,13 @@ local time = std.time
 local time_now = time.now
 local time_tick = time.tick
 
+local lua = std.lua
+
 local error = std.error
 local pcall = std.pcall
 local assert = std.assert
 local tonumber = std.tonumber
 
-local LUA_MENU = std.LUA_MENU
-
-do
-
-    ---@type table<string, dreamwork.std.sqlite.ColumnType>
-    local value_types = { value = "blob" }
-
-    ---@type table<string, string>
-    local cache = {}
-
-    --- [SHARED AND MENU]
-    ---
-    --- Returns the value stored under the specified key.
-    ---
-    --- The value is read from the cache, on a miss it is loaded from the database and cached.
-    ---
-    ---@param key string The key of the value.
-    ---@return string | nil value The stored value, or `nil` if the key does not exist.
-    ---@nodiscard
-    function storage.read( key )
-        ---@type string
-        local value = cache[ key ]
-        if value ~= nil then
-            return value
-        end
-
-        local row = sqlite_cast( sqlite_queryFirst( "SELECT hex( value ) AS value FROM 'dreamwork.storage' WHERE key=?", key ), value_types )
-        if row == nil then
-            return nil
-        end
-
-        local row_value = raw_tostring( row.value )
-        cache[ key ] = row_value
-
-        ---@type string
-        return row_value
-    end
-
-    --- [SHARED AND MENU]
-    ---
-    --- Stores the value under the specified key, replacing the previous one.
-    ---
-    --- Values are stored as blobs, so they may contain any bytes.
-    ---
-    ---@param key string The key of the value.
-    ---@param value string The value to store.
-    function storage.write( key, value )
-        sqlite_query( "INSERT INTO 'dreamwork.storage' (key, value) VALUES (?, ?) ON CONFLICT( key ) DO UPDATE SET value = excluded.value", key, SQLiteBlob( value ) )
-        cache[ key ] = value
-    end
-
-    --- [SHARED AND MENU]
-    ---
-    --- Removes the value stored under the specified key, does nothing if the key does not exist.
-    ---
-    ---@param key string The key of the value.
-    function storage.delete( key )
-        sqlite_query( "DELETE FROM 'dreamwork.storage' WHERE key=?", key )
-        cache[ key ] = nil
-    end
-
-    --- [SHARED AND MENU]
-    ---
-    --- Empties the in-memory cache, values are loaded from the database again on demand.
-    ---
-    function storage.clearCache()
-        cache = {}
-    end
-
-end
-
---- [SHARED AND MENU]
----
---- Returns the value stored under the specified key, deserialized from JSON.
----
---- Raises a `DecodeError` if the stored value is not valid JSON.
----
----@param key string The key of the value.
----@return dreamwork.std.json.Value | nil value The value, or `nil` if the key does not exist.
----@nodiscard
-function storage.readJSON( key )
-    local value = storage.read( key )
-    if value == nil then
-        return nil
-    end
-
-    return json_decode( value )
-end
-
---- [SHARED AND MENU]
----
---- Stores the value under the specified key, serialized as JSON.
----
---- Raises an `EncodeError` if the value cannot be serialized.
----
----@param key string The key of the value.
----@param value dreamwork.std.json.Value The value to encode and store.
-function storage.writeJSON( key, value )
-    storage.write( key, json_encode( value ) )
-end
 
 do
 
@@ -836,7 +737,128 @@ do
 
 end
 
-if LUA_MENU then
+do
+
+    --- [SHARED AND MENU]
+    ---
+    --- The files downloaded by `dreamwork.engine.downloadMaterialFile`, by their URLs: the name of the cached file and the download time.
+    ---
+    ---@class dreamwork.storage.materials
+    local materials = {}
+    storage.materials = materials
+
+    ---@type table<string, dreamwork.std.sqlite.ColumnType>
+    local record_types = { timestamp = "number" }
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns the record of the downloaded file.
+    ---
+    ---@param url string The URL of the file.
+    ---@return dreamwork.storage.materials.Record | nil record The record, or `nil` if the URL was not downloaded.
+    ---@nodiscard
+    function materials.read( url )
+        ---@type dreamwork.storage.materials.Record | nil
+        return sqlite_cast( sqlite_queryFirst( "SELECT file_name, timestamp FROM 'dreamwork.storage.materials' WHERE url=? LIMIT 1", url ), record_types )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Stores the cached file of the URL, marked as downloaded now.
+    ---
+    ---@param url string The URL of the file.
+    ---@param file_name string The name of the cached file, with its extension.
+    function materials.write( url, file_name )
+        sqlite_query( "INSERT INTO 'dreamwork.storage.materials' (url, file_name, timestamp) VALUES (?, ?, ?) ON CONFLICT( url ) DO UPDATE SET file_name = excluded.file_name, timestamp = excluded.timestamp", url, file_name, time_now( "ms", false ) )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Removes the record of the URL, does nothing if the URL was not downloaded.
+    ---
+    ---@param url string The URL of the file.
+    function materials.delete( url )
+        sqlite_query( "DELETE FROM 'dreamwork.storage.materials' WHERE url=?", url )
+    end
+
+end
+
+do
+
+    --- [SHARED AND MENU]
+    ---
+    --- The modules of `dreamwork.worklets` stored on the disk, by the names of the worklets,
+    --- and the last resolved GitHub releases of their sources, used when the GitHub API can't be reached.
+    ---
+    ---@class dreamwork.storage.worklets
+    local worklets = {}
+    storage.worklets = worklets
+
+    ---@type table<string, dreamwork.std.sqlite.ColumnType>
+    local record_types = { checksum = "number", timestamp = "number" }
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns the record of the stored module of the worklet.
+    ---
+    ---@param name string The name of the worklet.
+    ---@return dreamwork.storage.worklets.Record | nil record The record, or `nil` if the worklet has no stored module.
+    ---@nodiscard
+    function worklets.read( name )
+        ---@type dreamwork.storage.worklets.Record | nil
+        return sqlite_cast( sqlite_queryFirst( "SELECT url, checksum, timestamp FROM 'dreamwork.storage.worklets' WHERE name=? LIMIT 1", name ), record_types )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Stores the record of the module of the worklet, marked as downloaded now.
+    ---
+    ---@param name string The name of the worklet.
+    ---@param url string The URL the module was downloaded from.
+    ---@param checksum integer The CRC-32 of the module.
+    function worklets.write( name, url, checksum )
+        sqlite_query( "INSERT INTO 'dreamwork.storage.worklets' (name, url, checksum, timestamp) VALUES (?, ?, ?, ?) ON CONFLICT( name ) DO UPDATE SET url = excluded.url, checksum = excluded.checksum, timestamp = excluded.timestamp", name, url, checksum, time_now( "ms", false ) )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Removes the record of the module of the worklet, does nothing if the worklet has no stored module.
+    ---
+    ---@param name string The name of the worklet.
+    function worklets.delete( name )
+        sqlite_query( "DELETE FROM 'dreamwork.storage.worklets' WHERE name=?", name )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Returns the last resolved release of a GitHub source.
+    ---
+    ---@param repository string The repository, `owner/name`.
+    ---@param asset string The name of the release asset.
+    ---@param version string | nil The version range of the source, `nil` for the latest release.
+    ---@return dreamwork.storage.worklets.Release | nil release The release, or `nil` if the source was never resolved.
+    ---@nodiscard
+    function worklets.readRelease( repository, asset, version )
+        ---@type dreamwork.storage.worklets.Release | nil
+        return sqlite_queryFirst( "SELECT url, tag FROM 'dreamwork.storage.worklets.releases' WHERE repository=? AND asset=? AND version=? LIMIT 1", repository, asset, version or "" )
+    end
+
+    --- [SHARED AND MENU]
+    ---
+    --- Stores the resolved release of a GitHub source, replacing the previous one.
+    ---
+    ---@param repository string The repository, `owner/name`.
+    ---@param asset string The name of the release asset.
+    ---@param version string | nil The version range of the source, `nil` for the latest release.
+    ---@param url string The download URL of the asset.
+    ---@param tag string The tag of the release.
+    function worklets.writeRelease( repository, asset, version, url, tag )
+        sqlite_query( "INSERT INTO 'dreamwork.storage.worklets.releases' (repository, asset, version, url, tag) VALUES (?, ?, ?, ?, ?) ON CONFLICT( repository, asset, version ) DO UPDATE SET url = excluded.url, tag = excluded.tag", repository, asset, version or "", url, tag )
+    end
+
+end
+
+if lua.menu then
 
     --- [MENU]
     ---
@@ -911,9 +933,6 @@ do
         {
             name = "0.1.0",
             queries = {
-                -- key-value store
-                "CREATE TABLE 'dreamwork.storage' (key TEXT UNIQUE, value BLOB)",
-
                 -- http_cache add primary key
                 [[
                     CREATE TABLE 'dreamwork.storage.http' (
@@ -982,13 +1001,42 @@ do
                         timestamp INTEGER NOT NULL,
                         lifetime INTEGER NOT NULL CHECK(lifetime >= 0)
                     )
+                ]],
+
+                -- downloaded files of `dreamwork.engine.downloadMaterialFile`, were `material.url:` keys of the key-value store
+                [[
+                    CREATE TABLE 'dreamwork.storage.materials' (
+                        url TEXT PRIMARY KEY,
+                        file_name TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )
+                ]],
+
+                -- `dreamwork.worklets` modules and GitHub releases, were JSON `dreamwork.worklets.*` keys of the key-value store
+                [[
+                    CREATE TABLE 'dreamwork.storage.worklets' (
+                        name TEXT PRIMARY KEY,
+                        url TEXT NOT NULL,
+                        checksum INTEGER NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )
+                ]],
+                [[
+                    CREATE TABLE 'dreamwork.storage.worklets.releases' (
+                        repository TEXT NOT NULL,
+                        asset TEXT NOT NULL,
+                        version TEXT NOT NULL,
+                        url TEXT NOT NULL,
+                        tag TEXT NOT NULL,
+                        PRIMARY KEY ( repository, asset, version )
+                    )
                 ]]
             }
         }
     }
 
     -- console variables saved by `storage.variables`, the engine does not save them in the menu
-    if LUA_MENU then
+    if lua.menu then
         migrations[ #migrations + 1 ] = {
             name = "0.1.0-menu",
             queries = {
@@ -1197,7 +1245,7 @@ function storage.init()
 
     storage.migrate()
 
-    if LUA_MENU then
+    if lua.menu then
         storage.variables.init()
     end
 

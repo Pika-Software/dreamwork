@@ -1,6 +1,5 @@
 ---@class dreamwork.engine
 local dreamwork_engine = dreamwork.engine
-local std = dreamwork.std
 
 local vfs = dreamwork.vfs
 local vfs_getInfo = vfs.getInfo
@@ -8,6 +7,16 @@ local vfs_isFile = vfs.isFile
 local vfs_readFile = vfs.readFile
 local vfs_writeFile = vfs.writeFile
 local vfs_createDirectory = vfs.createDirectory
+
+local storage_materials = dreamwork.storage.materials
+local storage_materials_read = storage_materials.read
+local storage_materials_write = storage_materials.write
+
+local cleanup = dreamwork.cleanup
+local cleanup_access = cleanup.access
+local cleanup_registerCache = cleanup.registerCache
+
+local std = dreamwork.std
 
 local debug = std.debug
 local debug_getupvalues = debug.getupvalues
@@ -31,33 +40,32 @@ local string_format = string.format
 local table = std.table
 local table_concat = table.concat
 
+local coroutine = std.coroutine
+local coroutine_isyieldable = coroutine.isyieldable
+
 local path = std.path
 local path_getExtension = path.getExtension
 
-local SHA256_digest = std.crypto.SHA256.digest
+local crypto = std.crypto
 
-local time_now = std.time.now
+local crypto_SHA256 = crypto.SHA256
+local SHA256_digest = crypto_SHA256.digest
 
-local http_get = std.http.client.get
+local time = std.time
+local time_now = time.now
 
-local storage = dreamwork.storage
-local storage_read = storage.read
-local storage_write = storage.write
+local http = std.http
+local http_Error = http.Error
+local http_client = http.client
+local http_get = http_client.get
 
-local cleanup = dreamwork.cleanup
-local cleanup_access = cleanup.access
-local cleanup_registerCache = cleanup.registerCache
-
-local raw_tonumber = raw.tonumber
-
-local HTTPError = std.HTTPError
-local ValueError = std.ValueError
+local lua = std.lua
+local lua_menu = lua.menu
 
 local error = std.error
 
-local LUA_MENU = std.LUA_MENU
+local ValueError = std.ValueError
 
-local coroutine_isyieldable = std.coroutine.isyieldable
 
 --- The error of writes in the menu outside of a coroutine.
 local MENU_WRITE_ERROR = "the menu writes files only from a coroutine, call this from one ( e.g. `std.futures.run` ) or use a cached file"
@@ -72,7 +80,7 @@ local READ_ONLY_ERROR = "files can not be written here ( the menu without HolyLi
 local glua_Material = Material
 
 --- The supported bits of `dreamwork.std.MaterialParameters`, the menu has no `VertexLitGeneric` ( `1` ).
-local PARAMETERS_MASK = LUA_MENU and 126 or 127
+local PARAMETERS_MASK = lua_menu and 126 or 127
 
 --- The engine `Material` without the keyword parsing of the Lua wrapper, takes a string of 7 flag bits.
 ---
@@ -116,7 +124,7 @@ for parameters = 0, 127, 1 do
     local chars = {}
 
     for i = 1, 7, 1 do
-        chars[ i ] = rbit_band( parameters, 2 ^ (i - 1) ) == 0 and "0" or "1"
+        chars[ i ] = (rbit_band( parameters, 2 ^ (i - 1) ) == 0) and "0" or "1"
     end
 
     bit_strings[ parameters ] = table_concat( chars, "", 1, 7 )
@@ -144,18 +152,18 @@ end
 
 --- [SHARED AND MENU]
 ---
---- The engine `IMaterial` of every `dreamwork.std.Material`.
+--- The engine `IMaterial` of every `dreamwork.std.gfx.Material`.
 ---
----@type table<dreamwork.std.Material, garrysmod.Material>
+---@type table<dreamwork.std.gfx.Material, garrysmod.Material>
 local material_handles = {}
 gc_setTableRules( material_handles, true, false )
 dreamwork_engine.material_handles = material_handles
 
 --- [SHARED AND MENU]
 ---
---- The engine `ITexture` of every `dreamwork.std.Texture`.
+--- The engine `ITexture` of every `dreamwork.std.gfx.Texture`.
 ---
----@type table<dreamwork.std.Texture, garrysmod.Texture>
+---@type table<dreamwork.std.gfx.Texture, garrysmod.Texture>
 local texture_handles = {}
 gc_setTableRules( texture_handles, true, false )
 dreamwork_engine.texture_handles = texture_handles
@@ -193,7 +201,7 @@ local function cacheData( data, extension, stack_level )
     if created then
         if not DATA_WRITABLE then
             error( READ_ONLY_ERROR, stack_level + 1 )
-        elseif LUA_MENU and not coroutine_isyieldable() then
+        elseif lua_menu and not coroutine_isyieldable() then
             error( MENU_WRITE_ERROR, stack_level + 1 )
         end
 
@@ -250,7 +258,7 @@ end
 function dreamwork_engine.writeMaterialFile( name, data, extension, stack_level )
     if not DATA_WRITABLE then
         error( READ_ONLY_ERROR, (stack_level or 1) + 1 )
-    elseif LUA_MENU and not coroutine_isyieldable() then
+    elseif lua_menu and not coroutine_isyieldable() then
         error( MENU_WRITE_ERROR, (stack_level or 1) + 1 )
     end
 
@@ -353,12 +361,12 @@ end
 --- Downloads an image or texture and returns its engine path, relative to `materials/`.
 ---
 --- The file is cached in `/garrysmod/data/dreamwork/cache/materials` under the SHA-256 hash of its data,
---- `dreamwork.storage` remembers the cached file of the URL, so cached URLs are loaded without a request.
+--- `dreamwork.storage.materials` remembers the cached file of the URL, so cached URLs are loaded without a request.
 --- A changed file gets a new path, so the engine does not reuse the material of the old one.
 ---
 --- The type is found by the signature of the data: `.png`, `.jpg` ( and GIF ) and `.vtf` are supported.
 ---
---- Raises `HTTPError` if the request fails, `ValueError` if the data is not an image or texture.
+--- Raises `http.Error` if the request fails, `ValueError` if the data is not an image or texture.
 ---
 ---@param url string The URL of the file.
 ---@param lifetime number? The number of seconds a cached file is used for before it is downloaded again, forever by default.
@@ -369,15 +377,13 @@ end
 function dreamwork_engine.downloadMaterialFile( url, lifetime, stack_level )
     stack_level = (stack_level or 1) + 1
 
-    local key = "material.url:" .. url
-
-    -- `{file_name} {unix_time}`
-    local entry = storage_read( key )
-    if entry ~= nil then
-        local file_name, extension, saved_at = string_match( entry, "^(%x+%.(%a+)) (%d+)$" )
-        if file_name ~= nil then
+    local record = storage_materials_read( url )
+    if record ~= nil then
+        local file_name = record.file_name
+        local extension = string_match( file_name, "^%x+%.(%a+)$" )
+        if extension ~= nil then
             local cache_path = CACHE_DIRECTORY .. "/" .. file_name
-            if vfs_isFile( cache_path ) and (lifetime == nil or time_now() - (raw_tonumber( saved_at ) or 0) < lifetime) then
+            if vfs_isFile( cache_path ) and (lifetime == nil or time_now( "ms", false ) - record.timestamp < lifetime * 1000) then
                 useCachedFile( cache_path, false )
                 return getCachePath( file_name, extension ), extension
             end
@@ -388,7 +394,7 @@ function dreamwork_engine.downloadMaterialFile( url, lifetime, stack_level )
 
     local status = response.status
     if status < 200 or status > 299 then
-        error( HTTPError( status, url ), stack_level )
+        error( http_Error( status, url ), stack_level )
     end
 
     local data = response.body
@@ -401,7 +407,7 @@ function dreamwork_engine.downloadMaterialFile( url, lifetime, stack_level )
     ---@cast extension string
 
     local file_name = cacheData( data, extension, stack_level )
-    storage_write( key, file_name .. " " .. time_now() )
+    storage_materials_write( url, file_name )
 
     return getCachePath( file_name, extension ), extension
 end

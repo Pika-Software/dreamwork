@@ -1,10 +1,13 @@
----@class dreamwork.std
 local std = dreamwork.std
+
+---@class dreamwork.std.steam
+local steam = std.steam
 
 local string = std.string
 local string_format = string.format
 
 local class = std.class
+
 
 --- [SHARED AND MENU]
 ---
@@ -14,14 +17,14 @@ local class = std.class
 --- `nil` when Steam didn't report one.
 ---
 --- ```lua
---- std.SteamError( 16 ) -- "Steam EResult 16: Operation timed out"
---- std.SteamError( 16, "player info request timed out" ) -- "player info request timed out (EResult 16: Operation timed out)"
---- std.SteamError( nil, "steam is not available" ) -- "steam is not available"
---- std.SteamError.Messages[ 15 ] -- "Access is denied"
+--- std.steam.Error( 16 ) -- "Steam EResult 16: Operation timed out"
+--- std.steam.Error( 16, "player info request timed out" ) -- "player info request timed out (EResult 16: Operation timed out)"
+--- std.steam.Error( nil, "steam is not available" ) -- "steam is not available"
+--- std.steam.Error.Messages[ 15 ] -- "Access is denied"
 --- ```
 ---
----@class dreamwork.std.SteamError : dreamwork.std.Error
----@field __class dreamwork.std.SteamErrorClass
+---@class dreamwork.std.steam.Error : dreamwork.std.Error
+---@field __class dreamwork.std.steam.ErrorClass
 ---@field __parent dreamwork.std.Error
 ---@field message string | nil The reason of the failure.
 ---@field result integer | nil The Steam `EResult` code, `nil` if Steam didn't report one.
@@ -199,14 +202,14 @@ end
 
 --- [SHARED AND MENU]
 ---
---- The class used to create new `SteamError` instances.
+--- The class used to create new `steam.Error` instances.
 ---
 --- ```lua
---- print( tostring( std.SteamError( 16 ) ) ) -- Steam EResult 16: Operation timed out
+--- print( tostring( std.steam.Error( 16 ) ) ) -- Steam EResult 16: Operation timed out
 --- ```
 ---
----@class dreamwork.std.SteamErrorClass : dreamwork.std.SteamError, dreamwork.std.ErrorClass
----@field __base dreamwork.std.SteamError
+---@class dreamwork.std.steam.ErrorClass : dreamwork.std.steam.Error, dreamwork.std.ErrorClass
+---@field __base dreamwork.std.steam.Error
 ---@field __parent dreamwork.std.ErrorClass
----@overload fun( result: ( integer | nil ), message: ( string | nil ) ): dreamwork.std.SteamError
-std.SteamError = class.create( SteamError )
+---@overload fun( result: ( integer | nil ), message: ( string | nil ) ): dreamwork.std.steam.Error
+steam.Error = class.create( SteamError )

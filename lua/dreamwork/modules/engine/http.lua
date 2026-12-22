@@ -32,7 +32,7 @@ local glua_timer = dreamwork_engine.requireLibrary( "timer" )
 ---@field ClientName "reqwest" | "chttp" | "garrysmod" | "" The name of the loaded HTTP client, empty if none was found.
 ---@field UserAgent string The default `User-Agent` header value, applied by `std.http.client` to requests that don't set one.
 local http = {
-    UserAgent = "DreamWork/" .. dreamwork.Version .. " - Garry's Mod/" .. std.GAME_VERSION
+    UserAgent = "DreamWork/" .. dreamwork.Version .. " - Garry's Mod/" .. std.game.version
 }
 
 dreamwork_engine.http = http

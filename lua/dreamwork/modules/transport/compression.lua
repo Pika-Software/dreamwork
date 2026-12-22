@@ -40,16 +40,21 @@ local console = std.console
 local console_Variable = console.Variable
 
 local crypto = std.crypto
+
 local crypto_SHA1 = crypto.SHA1
 local SHA1_digest = crypto_SHA1.digest
 
-local CRC32 = std.CRC32
+local checksum = std.checksum
+
+local CRC32 = checksum.CRC32
 local CRC32_digest = CRC32.digest
 
-local gzip = std.gzip
-local deflate = std.deflate
+local compress = std.compress
 
-local lzma = std.lzma
+local gzip = compress.gzip
+local deflate = compress.deflate
+
+local lzma = compress.lzma
 local lzma_compress = lzma.compress
 
 local Future = std.Future
@@ -194,7 +199,7 @@ end
 
 --- Compresses the data with the stream compressor, a part every tick.
 ---
----@param compressor dreamwork.std.deflate.Compressor
+---@param compressor dreamwork.std.compress.deflate.Compressor
 ---@param data string
 ---@return string compressed_data
 ---@async

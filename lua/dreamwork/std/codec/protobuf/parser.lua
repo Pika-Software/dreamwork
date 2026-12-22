@@ -20,42 +20,42 @@ local math_huge, math_nan = math.huge, math.nan
 
 local error = std.error
 
----@class dreamwork.std.protobuf
-local protobuf = std.protobuf
+---@class dreamwork.std.codec.protobuf
+local protobuf = std.codec.protobuf
 
 --- [SHARED AND MENU]
 ---
 --- The parsed `.proto` file, see `protobuf.parseSchema`.
 ---
----@class dreamwork.std.protobuf.FileDescriptor
+---@class dreamwork.std.codec.protobuf.FileDescriptor
 ---@field name string The name of the file, imports refer to it by this name.
 ---@field ["package"] string The protobuf package, `""` if the file has none.
 ---@field syntax "proto2" | "proto3" The syntax of the file.
----@field imports dreamwork.std.protobuf.ImportDescriptor[] The imported files.
----@field messages dreamwork.std.protobuf.MessageDescriptor[] The top-level messages.
----@field enums dreamwork.std.protobuf.EnumDescriptor[] The top-level enums.
+---@field imports dreamwork.std.codec.protobuf.ImportDescriptor[] The imported files.
+---@field messages dreamwork.std.codec.protobuf.MessageDescriptor[] The top-level messages.
+---@field enums dreamwork.std.codec.protobuf.EnumDescriptor[] The top-level enums.
 
 --- [SHARED AND MENU]
 ---
----@class dreamwork.std.protobuf.ImportDescriptor
+---@class dreamwork.std.codec.protobuf.ImportDescriptor
 ---@field path string The imported file name.
 ---@field ["public"] boolean `true` for `import public`.
 ---@field weak boolean `true` for `import weak`.
 
 --- [SHARED AND MENU]
 ---
----@class dreamwork.std.protobuf.MessageDescriptor
+---@class dreamwork.std.codec.protobuf.MessageDescriptor
 ---@field name string The short name.
 ---@field full_name string The name with the protobuf package and the parent messages, e.g. `my_pkg.Outer.Inner`.
----@field fields dreamwork.std.protobuf.FieldDescriptor[] The fields in declaration order.
+---@field fields dreamwork.std.codec.protobuf.FieldDescriptor[] The fields in declaration order.
 ---@field oneofs string[] The names of the `oneof` groups, `FieldDescriptor.oneof` is an index in it.
----@field messages dreamwork.std.protobuf.MessageDescriptor[] The nested messages, including the generated `map` entries.
----@field enums dreamwork.std.protobuf.EnumDescriptor[] The nested enums.
+---@field messages dreamwork.std.codec.protobuf.MessageDescriptor[] The nested messages, including the generated `map` entries.
+---@field enums dreamwork.std.codec.protobuf.EnumDescriptor[] The nested enums.
 ---@field map_entry boolean `true` for the generated `map<K, V>` entry messages.
 
 --- [SHARED AND MENU]
 ---
----@class dreamwork.std.protobuf.FieldDescriptor
+---@class dreamwork.std.codec.protobuf.FieldDescriptor
 ---@field name string The name of the field.
 ---@field number integer The field number.
 ---@field label "optional" | "required" | "repeated" | nil The label, `nil` for proto3 fields without one.
@@ -64,11 +64,11 @@ local protobuf = std.protobuf
 ---@field oneof integer | nil The index in `MessageDescriptor.oneofs`.
 ---@field packed boolean | nil The `packed` option, `nil` if not set.
 ---@field default any The `default` option of proto2 fields, already converted to its type when possible.
----@field resolved dreamwork.std.protobuf.Type | dreamwork.std.protobuf.Enum | string | nil The type of generated fields (`protobuf.list`, ...), set instead of resolving `type_name`.
+---@field resolved dreamwork.std.codec.protobuf.Type | dreamwork.std.codec.protobuf.Enum | string | nil The type of generated fields (`protobuf.list`, ...), set instead of resolving `type_name`.
 
 --- [SHARED AND MENU]
 ---
----@class dreamwork.std.protobuf.EnumDescriptor
+---@class dreamwork.std.codec.protobuf.EnumDescriptor
 ---@field name string The short name.
 ---@field full_name string The name with the protobuf package and the parent messages.
 ---@field values { name: string, number: integer }[] The values in declaration order.
@@ -676,7 +676,7 @@ end
 
 --- Converts the `default` option of a proto2 field to its type.
 ---
----@param field dreamwork.std.protobuf.FieldDescriptor
+---@param field dreamwork.std.codec.protobuf.FieldDescriptor
 ---@param value any
 ---@param line integer
 ---@return any
@@ -708,11 +708,11 @@ local syntax = "proto3"
 local parse_message
 
 ---@param scope string
----@return dreamwork.std.protobuf.EnumDescriptor
+---@return dreamwork.std.codec.protobuf.EnumDescriptor
 local function parse_enum( scope )
     local name = expect_identifier( "an enum name" )
 
-    ---@type dreamwork.std.protobuf.EnumDescriptor
+    ---@type dreamwork.std.codec.protobuf.EnumDescriptor
     local descriptor = {
         name = name,
         full_name = scope == "" and name or (scope .. "." .. name),
@@ -768,7 +768,7 @@ local function to_camel_case( name )
     return (string_gsub( (string_gsub( name, "^%l", string_upper )), "_(%w)", string_upper ))
 end
 
----@param descriptor dreamwork.std.protobuf.MessageDescriptor
+---@param descriptor dreamwork.std.codec.protobuf.MessageDescriptor
 ---@param label "optional" | "required" | "repeated" | nil
 ---@param oneof integer | nil
 ---@param line integer
@@ -805,7 +805,7 @@ local function parse_field( descriptor, label, oneof, line )
         local entry_name = to_camel_case( name ) .. "Entry"
         local entry_full_name = descriptor.full_name .. "." .. entry_name
 
-        ---@type dreamwork.std.protobuf.MessageDescriptor
+        ---@type dreamwork.std.codec.protobuf.MessageDescriptor
         local entry = {
             name = entry_name,
             full_name = entry_full_name,
@@ -845,7 +845,7 @@ local function parse_field( descriptor, label, oneof, line )
     local number = expect_integer()
     check_field_number( number, line )
 
-    ---@type dreamwork.std.protobuf.FieldDescriptor
+    ---@type dreamwork.std.codec.protobuf.FieldDescriptor
     local field = {
         name = name,
         number = number,
@@ -876,7 +876,7 @@ local function parse_field( descriptor, label, oneof, line )
     fields[ #fields + 1 ] = field
 end
 
----@param descriptor dreamwork.std.protobuf.MessageDescriptor
+---@param descriptor dreamwork.std.codec.protobuf.MessageDescriptor
 ---@param line integer
 local function parse_oneof( descriptor, line )
     local name = expect_identifier( "a oneof name" )
@@ -914,12 +914,12 @@ local function parse_oneof( descriptor, line )
 end
 
 ---@param scope string
----@return dreamwork.std.protobuf.MessageDescriptor
+---@return dreamwork.std.codec.protobuf.MessageDescriptor
 function parse_message( scope )
     local name = expect_identifier( "a message name" )
     local full_name = scope == "" and name or (scope .. "." .. name)
 
-    ---@type dreamwork.std.protobuf.MessageDescriptor
+    ---@type dreamwork.std.codec.protobuf.MessageDescriptor
     local descriptor = {
         name = name,
         full_name = full_name,
@@ -1007,7 +1007,7 @@ end
 ---
 ---@param source string The text of the file.
 ---@param file_name string? The file name used in errors, `"<string>"` by default.
----@return dreamwork.std.protobuf.FileDescriptor descriptor The parsed file.
+---@return dreamwork.std.codec.protobuf.FileDescriptor descriptor The parsed file.
 ---@nodiscard
 function protobuf.parseSchema( source, file_name )
     current_file = file_name or "<string>"
@@ -1015,7 +1015,7 @@ function protobuf.parseSchema( source, file_name )
 
     syntax = "proto2"
 
-    ---@type dreamwork.std.protobuf.FileDescriptor
+    ---@type dreamwork.std.codec.protobuf.FileDescriptor
     local descriptor = {
         name = current_file,
         package = "",

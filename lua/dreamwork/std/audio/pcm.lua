@@ -8,7 +8,7 @@ local string_char = string.char
 local table = std.table
 local table_concat = table.concat
 local math = std.math
-local ffi = std.ffi
+local ffi = std.jit.ffi
 
 local error = std.error
 local ValueError = std.ValueError

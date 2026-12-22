@@ -5,6 +5,7 @@ local crypto = std.crypto
 
 local class = std.class
 
+
 --- [SHARED AND MENU]
 ---
 --- An incremental SHA-384 hasher.
@@ -21,7 +22,7 @@ local class = std.class
 ---@class dreamwork.std.crypto.SHA384 : dreamwork.std.crypto.SHA512
 ---@field __class dreamwork.std.crypto.SHA384Class
 ---@field protected initial_state integer[] The initial hash state as `hi, lo` pairs, overridden by SHA384.
-local SHA384 = class.base( "SHA384", false, crypto.SHA512 )
+local SHA384 = class.base( "crypto.SHA384", false, crypto.SHA512 )
 
 --- [SHARED AND MENU]
 ---

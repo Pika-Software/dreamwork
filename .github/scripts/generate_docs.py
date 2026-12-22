@@ -13,7 +13,8 @@ inherits `: Object`.
 The site works from `file://` too, nothing is fetched at runtime.
 
 Usage: generate_docs.py --input <meta root> --output <docs dir>
-       [--repo-url <url>] [--source-ref <branch>] [--base-path </repo>] [--strict] [--verbose]
+       [--repo-url <url>] [--source-ref <branch>] [--version <tag>] [--base-path </repo>]
+       [--strict] [--verbose]
 """
 
 from __future__ import annotations
@@ -1159,12 +1160,21 @@ class Site:
         aliases: list[AliasInfo],
         repo_url: str,
         source_ref: str,
+        version: str = "",
+        style: str = "html",
+        source_map: dict | None = None,
     ):
         self.libraries = libraries
         self.classes = classes
         self.aliases = {a.name: a for a in sorted(aliases, key=lambda a: a.name.lower())}
         self.repo_url = repo_url.rstrip("/")
         self.source_ref = source_ref
+        self.source_map = source_map or {}
+        self.version = version
+
+        # html: `class/net.Message.html` files, starlight: `class/net.message/` routes
+        self.style = style
+        self.index_href = "index.html" if style == "html" else ""
 
         self.pages: dict[str, Page] = {}
         used_paths: set[str] = set()
@@ -1178,7 +1188,12 @@ class Site:
                 candidate = f"{slug}-{n}"
 
             used_paths.add(f"{directory}/{candidate}".lower())
-            return f"{directory}/{candidate}.html"
+            if style == "html":
+                return f"{directory}/{candidate}.html"
+
+            # files starting with `_` are skipped by the content loader
+            route = "globals" if name == "_G" else candidate.lower().lstrip("_")
+            return f"{directory}/{route}/"
 
         self.type_links: dict[str, str] = {}  # type name -> href (root relative)
         self.symbol_links: dict[str, str] = {}  # `lib.fn`, `Class:method` -> href
@@ -1194,14 +1209,14 @@ class Site:
                 if name in self.pages:  # library and type share the name, the library wins
                     continue
 
-                self.pages[name] = Page(name, "class" if info.is_class else "type",
+                self.pages[name] = Page(name, "class" if info.is_class else "struct",
                                         page_path("class", name), name, first_sentence(info.description))
 
         if self.aliases:
-            self.pages["@aliases"] = Page("@aliases", "aliases", "aliases.html", "Aliases")
+            self.pages["@aliases"] = Page("@aliases", "aliases", "aliases.html" if style == "html" else "aliases/", "Aliases")
 
         for name, page in self.pages.items():
-            if page.kind in ("library", "class", "type"):
+            if page.kind in ("library", "class", "struct"):
                 self.type_links[name] = page.href
                 self.symbol_links[name] = page.href
 
@@ -1214,7 +1229,7 @@ class Site:
                     self.subclasses[parent].append(name)
 
         for name in self.aliases:
-            self.type_links.setdefault(name, f"aliases.html#{alias_anchor(name)}")
+            self.type_links.setdefault(name, f"{self.pages['@aliases'].href}#{alias_anchor(name)}")
 
         for lib in libraries.values():
             page = self.pages[lib.name]
@@ -1227,7 +1242,7 @@ class Site:
 
         for name, info in classes.items():
             page = self.pages.get(name)
-            if page is None or page.kind not in ("class", "type"):
+            if page is None or page.kind not in ("class", "struct"):
                 continue
 
             for fn in info.methods + info.statics:
@@ -1246,7 +1261,8 @@ class Site:
     # -- categories -----------------------------------------------------------
 
     def assign_categories(self) -> None:
-        """Category = `std/<dir>/` of the defining file, `_meta/<dir>/` files count for the same dir.
+        """Category = category of the nearest parent page (`http.Error` goes with `http`), for top
+        level names `std/<dir>/` of the defining file, `_meta/<dir>/` files count for the same dir.
 
         Pages without a usable source (hand-written `_meta/x.lua`, `_core`) take the category of
         the nearest parent page, then of their members, then of their children. A top level file
@@ -1254,7 +1270,7 @@ class Site:
         """
         sources: dict[str, tuple[str, list[str]]] = {}
         for name, page in self.pages.items():
-            if page.kind not in ("library", "class", "type"):
+            if page.kind not in ("library", "class", "struct"):
                 continue
 
             info = self.libraries.get(name) if page.kind == "library" else self.classes.get(name)
@@ -1295,7 +1311,9 @@ class Site:
             if name in resolved:
                 return resolved[name]
 
-            category = "internal" if name.split(".")[0] in INTERNAL_ROOTS else intrinsic(name)
+            # a namespaced page follows its library, wherever it is defined:
+            # `http.Error` lives in `std/types/error.lua` but belongs with `http`
+            category = "internal" if name.split(".")[0] in INTERNAL_ROOTS else None
             if category is None:
                 segments = name.split(".")
                 for depth in range(len(segments) - 1, 0, -1):
@@ -1303,6 +1321,9 @@ class Site:
                     if parent in self.pages and parent in sources:
                         category = resolve(parent)
                         break
+
+            if category is None:
+                category = intrinsic(name)
 
             if category is None:
                 prefix = name + "."
@@ -1377,11 +1398,31 @@ class Site:
 
     # -- links ----------------------------------------------------------------
 
-    def source_link(self, source: str, line: int) -> str:
-        if not self.repo_url or not source:
-            return ""
+    def source_location(self, source: str, line: int) -> tuple[str, int] | None:
+        """The real file and line of a meta definition, None without a source map entry."""
+        entry = self.source_map.get(source)
+        if entry is None:
+            return None
 
-        return f"{self.repo_url}/blob/{self.source_ref}/library/{source}#L{line}"
+        lines = entry["lines"]
+        # undocumented blank lines map to 0, the definition is the next mapped line
+        for index in range(max(line - 1, 0), len(lines)):
+            if lines[index]:
+                return entry["source"], lines[index]
+
+        return entry["source"], 1
+
+    def source_link(self, source: str, line: int) -> tuple[str, str] | None:
+        """(url, label) of the definition in the repository."""
+        if not self.repo_url or not source:
+            return None
+
+        location = self.source_location(source, line)
+        if location is None:
+            return f"{self.repo_url}/blob/{self.source_ref}/library/{source}#L{line}", f"{source}:{line}"
+
+        path, real_line = location
+        return f"{self.repo_url}/blob/{self.source_ref}/{path}#L{real_line}", f"{path.rsplit('/', 1)[-1]}:{real_line}"
 
     def type_href(self, name: str) -> str | None:
         name = strip_generic(name).rstrip("?").removesuffix("[]")
@@ -1404,6 +1445,14 @@ class Site:
             return None
 
         return self.symbol_links.get(text) or self.type_links.get(text)
+
+
+# `</>`, the source link icon
+SOURCE_ICON = (
+    '<svg class="src-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" '
+    'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"/></svg>'
+)
 
 
 def member_anchor(fn: Function) -> str:
@@ -1709,6 +1758,18 @@ def first_sentence(text: str, limit: int = 160) -> str:
 REALM_KINDS = {"SHARED": "shared", "SERVER": "server", "CLIENT": "client", "MENU": "menu"}
 
 
+# signatures longer than this put every parameter on its own line
+SIGNATURE_WIDTH = 88
+
+
+def short_signature(fn: Function) -> str:
+    """`(name, data?) -> string` for the summary tables, the types are in the member block."""
+    params = ", ".join(p.name + ("?" if p.optional else "") for p in fn.params)
+    returns = ", ".join(strip_generic(r.type) for r in fn.returns)
+    text = f"({params})" + (f" → {returns}" if returns else "")
+    return text if len(text) <= 64 else text[:63] + "…"
+
+
 def realm_badges(realm: str) -> str:
     if not realm:
         return ""
@@ -1763,7 +1824,7 @@ class Renderer:
                     classes.append("open")
 
                 icon = ""
-                if node.page and node.page.kind in ("class", "type"):
+                if node.page and node.page.kind in ("class", "struct"):
                     icon = f'<span class="nav-icon nav-{node.page.kind}">{"C" if node.page.kind == "class" else "T"}</span>'
 
                 label = f"{icon}<span>{escape(node.segment)}</span>"
@@ -1842,6 +1903,18 @@ class Renderer:
         if self.site.repo_url:
             repo = f'<a class="top-link" href="{escape(self.site.repo_url)}" rel="noopener noreferrer">GitHub</a>'
 
+        # the released version, links to its release page when the repository is known
+        version = ""
+        footer = "Generated from the dreamwork <code>meta</code> branch."
+        if self.site.version:
+            label = escape(self.site.version)
+            footer = f"Generated from dreamwork <code>{label}</code>."
+            if self.site.repo_url:
+                release = f"{self.site.repo_url}/releases/tag/{self.site.version}"
+                version = f'<a class="version-badge" href="{escape(release)}" rel="noopener noreferrer" title="Release notes">{label}</a>'
+            else:
+                version = f'<span class="version-badge">{label}</span>'
+
         description = escape(page.summary if page and page.summary else "dreamwork API reference")
 
         return f"""<!DOCTYPE html>
@@ -1863,7 +1936,7 @@ class Renderer:
     <kbd class="search-kbd">Ctrl K</kbd>
     <div id="search-results" class="search-results" role="listbox"></div>
   </div>
-  <div class="top-actions">{repo}<button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode"></button></div>
+  <div class="top-actions">{version}{repo}<button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode"></button></div>
 </header>
 <div class="layout">
 <nav class="sidebar" id="sidebar" aria-label="API navigation">{self.nav_html(base, active)}</nav>
@@ -1872,7 +1945,7 @@ class Renderer:
 {body}
 </article>
 {pager}
-<footer class="page-foot">Generated from the dreamwork <code>meta</code> branch.</footer>
+<footer class="page-foot">{footer}</footer>
 </main>
 {toc_html}
 </div>
@@ -1880,6 +1953,10 @@ class Renderer:
 </body>
 </html>
 """
+
+    def base_for(self, href: str) -> str:
+        """Prefix that turns a site relative href into a link from the page at `href`."""
+        return "../" * href.count("/")
 
     def write(self, page: Page | None, href: str, title: str, body: str, toc: list[TocEntry]) -> None:
         base = "../" * href.count("/")
@@ -1895,10 +1972,11 @@ class Renderer:
     # -- pieces ---------------------------------------------------------------
 
     def crumbs(self, name: str, base: str, kind: str) -> str:
-        parts = [f'<a href="{base}index.html">Docs</a>']
+        index = escape(base + self.site.index_href)
+        parts = [f'<a href="{index}">API</a>']
         page = self.site.pages.get(name)
         if page is not None and page.category:
-            parts.append(f'<a href="{base}index.html#cat-{page.category}">{escape(category_title(page.category))}</a>')
+            parts.append(f'<a href="{index}#cat-{page.category}">{escape(category_title(page.category))}</a>')
 
         segments = name.split(".")
         for depth in range(1, len(segments)):
@@ -1908,7 +1986,8 @@ class Renderer:
             parts.append(f'<a href="{escape(base + page.href)}">{label}</a>' if page else f"<span>{label}</span>")
 
         parts.append(f"<span>{escape(segments[-1])}</span>")
-        return f'<div class="crumbs"><span class="crumb-kind">{escape(kind)}</span>{" / ".join(parts)}</div>'
+        # the kind is the badge under the title, not repeated here
+        return f'<div class="crumbs">{" / ".join(parts)}</div>'
 
     def signature(self, fn: Function, base: str, display: str | None = None, keyword: bool = True) -> str:
         params = []
@@ -1929,7 +2008,11 @@ class Renderer:
         if keyword:
             prefix += '<span class="hl-k">function</span> '
 
-        return f'<pre class="sig"><code>{prefix}<span class="s-name">{name}</span>({", ".join(params)}){returns}</code></pre>'
+        joined = ", ".join(params)
+        if len(params) > 1 and len(html_text(prefix + name + joined + returns)) > SIGNATURE_WIDTH:
+            joined = "\n" + ",\n".join("    " + p for p in params) + "\n"
+
+        return f'<pre class="sig"><code>{prefix}<span class="s-name">{name}</span>({joined}){returns}</code></pre>'
 
     def overload_sig(self, name: str, overload: str, base: str, keyword: bool = True) -> str:
         parsed = parse_fun_type(overload)
@@ -1979,8 +2062,15 @@ class Renderer:
         return f'<div class="sub-title">See also</div><ul class="see">{"".join(items)}</ul>'
 
     def source_link(self, source: str, line: int) -> str:
-        url = self.site.source_link(source, line)
-        return f'<a class="src-link" href="{escape(url)}" rel="noopener noreferrer" title="View definition">source</a>' if url else ""
+        link = self.site.source_link(source, line)
+        if link is None:
+            return ""
+
+        url, label = link
+        return (
+            f'<a class="src-link" href="{escape(url)}" rel="noopener noreferrer" title="View the source on GitHub">'
+            f"{SOURCE_ICON}<span>{escape(label)}</span></a>"
+        )
 
     def deprecated_note(self, deprecated: str | None, base: str) -> str:
         if deprecated is None:
@@ -1989,9 +2079,10 @@ class Renderer:
         text = md_inline(self.site, deprecated, base) if deprecated else "This API is deprecated and may be removed."
         return f'<blockquote class="hint hint-warning"><p><strong>Deprecated.</strong> {text}</p></blockquote>'
 
-    def function_block(self, fn: Function, base: str, display_name: str | None = None) -> str:
+    def function_block(self, fn: Function, base: str, display_name: str | None = None, kind: str | None = None) -> str:
         anchor = member_anchor(fn)
-        tags = [realm_badges(fn.realm)]
+        kind = kind or fn.kind
+        tags = [badge(kind, f"b-fn b-{kind}"), realm_badges(fn.realm)]
         if fn.async_:
             tags.append(badge("async", "b-async"))
         if fn.nodiscard:
@@ -2073,7 +2164,8 @@ class Renderer:
             return ""
 
         rows = "".join(
-            f'<tr><td><a class="code-link" href="#{escape(member_anchor(fn))}"><code>{escape(display(fn))}</code></a></td>'
+            f'<tr><td><a class="code-link" href="#{escape(member_anchor(fn))}"><code>{escape(display(fn))}</code></a>'
+            f'<div class="sum-sig">{escape(short_signature(fn))}</div></td>'
             f"<td>{escape(first_sentence(fn.description, 120))}</td></tr>"
             for fn in fns
         )
@@ -2099,7 +2191,7 @@ class Renderer:
     def library_page(self, lib: LibraryInfo) -> None:
         site = self.site
         page = site.pages[lib.name]
-        base = "../"
+        base = self.base_for(page.href)
         is_globals = lib.name == "_G"
         toc: list[TocEntry] = []
 
@@ -2111,7 +2203,7 @@ class Renderer:
              if p.kind == "library" and p.name.rsplit(".", 1)[0] == lib.name and "." in p.name),
             key=str.lower,
         )
-        nested = [n for n in lib.nested_classes if n in site.pages and site.pages[n].kind in ("class", "type")]
+        nested = [n for n in lib.nested_classes if n in site.pages and site.pages[n].kind in ("class", "struct")]
 
         sections = []
         if children:
@@ -2119,8 +2211,8 @@ class Renderer:
             sections.append(f'<h2 id="modules">Modules</h2>{self.cards(children, base)}')
 
         if nested:
-            toc.append(TocEntry("classes", "Classes & types"))
-            sections.append(f'<h2 id="classes">Classes &amp; types</h2>{self.cards(nested, base)}')
+            toc.append(TocEntry("classes", "Classes & structs"))
+            sections.append(f'<h2 id="classes">Classes &amp; structs</h2>{self.cards(nested, base)}')
 
         if fields:
             toc.append(TocEntry("fields", "Constants" if is_globals else "Fields"))
@@ -2137,7 +2229,8 @@ class Renderer:
             sections.append(
                 '<h2 id="functions">Functions</h2>'
                 + self.summary_table(lib.functions, base)
-                + "".join(self.function_block(fn, base) for fn in lib.functions)
+                # library functions are plain functions, `static` is for class tables
+                + "".join(self.function_block(fn, base, kind="function") for fn in lib.functions)
             )
             for fn in lib.functions:
                 toc.append(TocEntry(member_anchor(fn), fn.name, 3))
@@ -2178,7 +2271,7 @@ class Renderer:
 
             queue.extend(parent_info.parents)
             page = site.pages.get(parent)
-            if page is None or page.kind not in ("class", "type"):
+            if page is None or page.kind not in ("class", "struct"):
                 continue
 
             names = []
@@ -2232,14 +2325,19 @@ class Renderer:
     def class_page(self, info: ClassInfo) -> None:
         site = self.site
         page = site.pages[info.name]
-        base = "../"
+        base = self.base_for(page.href)
         toc: list[TocEntry] = []
         sections = []
 
         methods = sorted((m for m in info.methods if m.visibility == "public"), key=lambda f: f.name.lower())
         statics = sorted((s for s in info.statics if s.visibility == "public"), key=lambda f: f.name.lower())
         typing = ("__class", "__base", "__parent") if info.name not in ("Object", "Class") else ()
-        all_fields = [f for f in info.fields if f.visibility == "public" and f.name.rstrip("?") not in typing]
+        functions = {fn.name for fn in methods + statics}
+        all_fields = [
+            f for f in info.fields
+            if f.visibility == "public" and f.name.rstrip("?") not in typing
+            and not (f.name in functions and f.type.startswith("fun("))  # `is: fun(...)` next to the static `is`
+        ]
         events = [f for f in all_fields if strip_generic(f.type) in EVENT_TYPES]
         fields = [f for f in all_fields if f not in events]
 
@@ -2298,7 +2396,7 @@ class Renderer:
             links = ", ".join(f'<a href="{escape(base + site.pages[n].href)}">{escape(n)}</a>' for n in subclasses)
             sections.append(f'<h2 id="subclasses">Subclasses</h2><p class="subclasses">{links}</p>')
 
-        kind = "class" if info.is_class else "type"
+        kind = "class" if info.is_class else "struct"
         for m in methods:
             self.add_search(m.name, f"{info.name}:{m.name}", "method", f"{page.href}#{member_anchor(m)}", m.description)
         for s in statics:
@@ -2307,7 +2405,7 @@ class Renderer:
             self.add_search(f.name, f"{info.name}.{f.name}", "event" if f in events else "field",
                             f"{page.href}#{field_anchor(f.name)}", f.description)
 
-        tags = [badge(kind, "b-class" if info.is_class else "b-type"), realm_badges(info.realm)]
+        tags = [badge(kind, "b-class" if info.is_class else "b-struct"), realm_badges(info.realm)]
         if info.deprecated is not None:
             tags.append(badge("deprecated", "b-warn"))
 
@@ -2326,7 +2424,7 @@ class Renderer:
     def aliases_page(self) -> None:
         site = self.site
         page = site.pages["@aliases"]
-        base = ""
+        base = self.base_for(page.href)
         blocks = []
         for alias in site.aliases.values():
             anchor = alias_anchor(alias.name)
@@ -2344,7 +2442,7 @@ class Renderer:
                 f'<div class="member-tags">{self.source_link(alias.source, alias.line)}</div></div>'
                 f"{definition}{render_markdown(site, alias.description, base)}{variants}</section>"
             )
-            self.add_search(alias.name, alias.name, "alias", f"aliases.html#{anchor}", alias.description)
+            self.add_search(alias.name, alias.name, "alias", f"{page.href}#{anchor}", alias.description)
 
         body = f"""
 {self.crumbs("Aliases", base, "reference")}
@@ -2356,11 +2454,11 @@ class Renderer:
 
     def index_page(self) -> None:
         site = self.site
-        base = ""
+        base = self.base_for(site.index_href)
         top_libs = sorted((p.name for p in site.pages.values()
                            if p.kind == "library" and "." not in p.name and p.name not in INTERNAL_ROOTS), key=str.lower)
         classes = sorted((p.name for p in site.pages.values() if p.kind == "class"), key=str.lower)
-        types = [p for p in site.pages.values() if p.kind == "type"]
+        types = [p for p in site.pages.values() if p.kind == "struct"]
         functions = sum(1 for e in self.search if e["k"] in ("function", "method", "static"))
 
         globals_card = self.cards(["_G"], base) if "_G" in site.pages else ""
@@ -2388,7 +2486,7 @@ class Renderer:
                 counts[member.kind] += 1
 
             stats = ", ".join(f"{counts[k]} {one if counts[k] == 1 else many}" for k, one, many in
-                              (("library", "library", "libraries"), ("class", "class", "classes"), ("type", "type", "types"))
+                              (("library", "library", "libraries"), ("class", "class", "classes"), ("struct", "struct", "structs"))
                               if counts[k])
             title = category_title(category)
             sections.append(
@@ -2401,7 +2499,7 @@ class Renderer:
         body = f"""
 <div class="hero">
   <h1>dreamwork API</h1>
-  <p class="lead">Reference for the dreamwork <code>std</code> environment: libraries, classes (callable tables that construct objects), data types, functions and events.</p>
+  <p class="lead">Reference for the dreamwork <code>std</code> environment: libraries, classes (callable tables that construct objects), structs (plain tables with known fields), functions and events.</p>
   <div class="stats">
     <div><strong>{len(top_libs)}</strong><span>libraries</span></div>
     <div><strong>{len(classes)}</strong><span>classes</span></div>
@@ -2420,7 +2518,7 @@ Every entry shows the realms it is available in:
 <div class="prose"><p>Classes inherit from <code>Object</code> and are created by calling the class table, e.g. <code>Queue()</code>.</p></div>
 {sections}
 """
-        self.write(None, "index.html", "API", body, toc)
+        self.write(None, site.index_href, "API", body, toc)
 
     def not_found_page(self, base_path: str) -> None:
         # GitHub Pages serves 404.html for a missing path at any depth, so links are site absolute
@@ -2453,7 +2551,7 @@ Every entry shows the realms it is available in:
 
         for name, info in self.site.classes.items():
             page = self.site.pages.get(name)
-            if page is not None and page.kind in ("class", "type"):
+            if page is not None and page.kind in ("class", "struct"):
                 self.class_page(info)
                 if verbose:
                     print(f"  {page.kind} {name}")
@@ -2495,6 +2593,180 @@ Every entry shows the realms it is available in:
 
 
 # ---------------------------------------------------------------------------
+# Starlight
+# ---------------------------------------------------------------------------
+
+H1_RE = re.compile(r"<h1>.*?</h1>", re.S)
+H2_RE = re.compile(r'<h2 id="([^"]+)">(.*?)</h2>', re.S)
+H3_RE = re.compile(r'<h3><a class="anchor" href="#([^"]+)"[^>]*>#</a>(.*?)</h3>', re.S)
+SECTION_ID_RE = re.compile(r'(<section class="member") id="[^"]+"')
+PRE_RE = re.compile(r"<pre\b.*?</pre>", re.S)
+CAT_COUNT_RE = re.compile(r'\s*<span class="cat-count">(.*?)</span>', re.S)
+TAG_RE = re.compile(r"<[^>]+>")
+
+
+def html_text(fragment: str) -> str:
+    return html.unescape(TAG_RE.sub("", fragment)).strip()
+
+
+def yaml_string(text: str) -> str:
+    # a JSON string is a valid YAML flow scalar
+    return json.dumps(text, ensure_ascii=False)
+
+
+class StarlightRenderer(Renderer):
+    """Writes the pages as Markdown for a Starlight content collection.
+
+    The bodies are the HTML of the classic renderer, only the section and member
+    headings become Markdown headings with `{#id}` attributes, so Starlight builds
+    the table of contents and Pagefind indexes every member under its old anchor.
+    """
+
+    def __init__(self, site: Site, out: Path, base_path: str, route: str, sidebar: Path | None):
+        super().__init__(site, out)
+        self.route = route.strip("/")
+        self.base = "/".join(part for part in (base_path.strip("/"), self.route) if part)
+        self.base = "/" + self.base + "/" if self.base else "/"
+        self.sidebar_path = sidebar
+        self.pages_written = 0
+
+    def base_for(self, href: str) -> str:
+        return self.base
+
+    def slug(self, href: str) -> str:
+        return "/".join(part for part in (self.route, href.strip("/")) if part)
+
+    @staticmethod
+    def markdown_body(body: str) -> str:
+        """HTML blocks end at blank lines, so every HTML run is kept free of them."""
+        body = H1_RE.sub("", body, count=1)
+        body = SECTION_ID_RE.sub(r"\1", body)
+        body = PRE_RE.sub(lambda m: m.group(0).replace("\n", "&#10;"), body)
+
+        def h2(match: re.Match[str]) -> str:
+            count = CAT_COUNT_RE.search(match.group(2))
+            title = html_text(CAT_COUNT_RE.sub("", match.group(2)))
+            extra = f'\n<p class="cat-count">{count.group(1)}</p>\n' if count else ""
+            return f"\n\n## {title} {{#{match.group(1)}}}\n\n{extra}"
+
+        def h3(match: re.Match[str]) -> str:
+            return f"\n\n### `{html_text(match.group(2))}` {{#{match.group(1)}}}\n\n"
+
+        body = H3_RE.sub(h3, H2_RE.sub(h2, body))
+
+        out: list[str] = []
+        for chunk in re.split(r"(\n\n#{2,3} [^\n]+\n\n)", body):
+            if chunk.startswith("\n\n#"):
+                out.append(chunk)
+                continue
+
+            # no blank lines and no indentation, 4 spaces would turn a line into a code block
+            lines = [line.strip() for line in chunk.split("\n")]
+            out.append("\n".join(line for line in lines if line))
+
+        return '<div class="dw-api not-content">\n\n' + "".join(out).strip("\n") + "\n\n</div>\n"
+
+    def write(self, page: Page | None, href: str, title: str, body: str, toc: list[TocEntry]) -> None:
+        slug = self.slug(href)
+        summary = page.summary if page and page.summary else "dreamwork API reference"
+        front = [
+            "---",
+            f"title: {yaml_string(title if page else 'dreamwork API')}",
+            f"description: {yaml_string(summary)}",
+            f"slug: {yaml_string(slug)}",
+            "---",
+            "",
+        ]
+
+        target = self.out / ((href.strip("/") or "index") + ".md")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(front) + self.markdown_body(body), encoding="utf-8")
+        self.pages_written += 1
+
+    def sidebar(self) -> list[dict]:
+        site = self.site
+
+        def kind_badge(page: Page | None) -> dict | None:
+            if page is not None and page.kind in ("class", "struct"):
+                return {"text": page.kind, "variant": "default", "class": f"kind-{page.kind}"}
+
+            return None
+
+        def link(page: Page, label: str, badge: bool = True) -> dict:
+            item: dict = {"label": label, "slug": self.slug(page.href)}
+            if page.kind in ("library", "class", "struct") and page.name != label:
+                item["attrs"] = {"title": page.name}
+
+            kind = kind_badge(page) if badge else None
+            if kind is not None:
+                item["badge"] = kind
+
+            return item
+
+        def node_items(nodes: list[NavNode]) -> list[dict]:
+            items = []
+            for node in nodes:
+                children = node_items(list(node.children.values()))
+                if not children:
+                    if node.page is not None:
+                        items.append(link(node.page, node.segment))
+                    continue
+
+                # the kind badge goes on the group, its overview link stays plain
+                group_items = [link(node.page, "Overview", badge=False)] if node.page is not None else []
+                group: dict = {"label": node.segment, "collapsed": True, "items": group_items + children}
+                kind = kind_badge(node.page)
+                if kind is not None:
+                    group["badge"] = kind
+
+                items.append(group)
+
+            return items
+
+        top: list[dict] = [{"label": "Overview", "slug": self.slug(site.index_href)}]
+        for name, label in (("_G", "Globals"), ("@aliases", "Aliases")):
+            if name in site.pages:
+                top.append(link(site.pages[name], label))
+
+        # the categories live inside the API group, next to its overview pages
+        for key, nodes in site.nav_roots.items():
+            if nodes:
+                top.append({"label": category_title(key), "collapsed": True, "items": node_items(nodes)})
+
+        return [{"label": "API", "items": top}]
+
+    def run(self, verbose: bool, base_path: str = "") -> None:
+        if self.out.exists():
+            shutil.rmtree(self.out)
+
+        self.out.mkdir(parents=True)
+
+        for page in self.site.pages.values():
+            self.add_search(page.title, page.title if page.kind != "globals" else "_G", page.kind, page.href, page.summary)
+
+        for lib in self.site.libraries.values():
+            self.library_page(lib)
+
+        for name, info in self.site.classes.items():
+            page = self.site.pages.get(name)
+            if page is not None and page.kind in ("class", "struct"):
+                self.class_page(info)
+
+        if self.site.aliases:
+            self.aliases_page()
+
+        self.index_page()
+
+        if self.sidebar_path is not None:
+            self.sidebar_path.parent.mkdir(parents=True, exist_ok=True)
+            self.sidebar_path.write_text(json.dumps(self.sidebar(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    def check_links(self) -> list[str]:
+        # the links are checked on the built site, see check_site.py
+        return []
+
+
+# ---------------------------------------------------------------------------
 # Assets
 # ---------------------------------------------------------------------------
 
@@ -2518,6 +2790,12 @@ STYLE_CSS = r"""
   --hl-c: #8a94a3;
   --hl-f: #4b3fd1;
   --t-prim: #0e7490;
+  --kind-class: #4f5bb8;
+  --kind-class-bg: #e7e9ff;
+  --kind-struct: #a4466f;
+  --kind-struct-bg: #fde6f0;
+  --kind-static: #1f7a68;
+  --kind-static-bg: #ddf5ef;
   --realm-server: #2563eb;
   --realm-client: #d97706;
   --realm-menu: #059669;
@@ -2550,6 +2828,12 @@ STYLE_CSS = r"""
   --hl-c: #6b7385;
   --hl-f: #a5b4fc;
   --t-prim: #67d4e8;
+  --kind-class: #c5cbff;
+  --kind-class-bg: rgba(170, 180, 255, 0.16);
+  --kind-struct: #ffc4dd;
+  --kind-struct-bg: rgba(255, 170, 205, 0.14);
+  --kind-static: #a6e3d4;
+  --kind-static-bg: rgba(130, 220, 200, 0.13);
   --realm-server: #60a5fa;
   --realm-client: #fbbf24;
   --realm-menu: #34d399;
@@ -2654,6 +2938,17 @@ kbd {
 .search-empty { padding: 0.75rem; color: var(--text-muted); font-size: 0.85rem; }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
 .top-link { font-size: 0.88rem; color: var(--text-soft); font-weight: 500; }
+.version-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+a.version-badge:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
 .theme-toggle, .menu-toggle {
   width: 34px; height: 34px;
   border: 1px solid var(--border);
@@ -2736,7 +3031,6 @@ kbd {
 /* page */
 .crumbs { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .crumbs a { color: var(--text-muted); }
-.crumb-kind { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--accent); margin-right: 0.4rem; }
 h1 { font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.025em; margin: 0 0 0.6rem; font-weight: 700; word-break: break-word; }
 h2 { font-size: 1.4rem; letter-spacing: -0.015em; margin: 2.6rem 0 0.9rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); font-weight: 650; }
 .cat-count { font-size: 0.8rem; font-weight: 400; color: var(--text-muted); margin-left: 0.4rem; letter-spacing: 0; }
@@ -2744,8 +3038,11 @@ h3 { font-size: 1.05rem; margin: 0; font-family: var(--font-mono); font-weight: 
 .page-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 1rem; }
 .badge { display: inline-block; font-size: 0.7rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--bg-code); color: var(--text-muted); border: 1px solid var(--border); line-height: 1.5; }
 .b-lib { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-.b-class { color: var(--realm-server); background: rgba(37, 99, 235, 0.1); border-color: transparent; }
-.b-type { color: var(--realm-menu); background: rgba(5, 150, 105, 0.1); border-color: transparent; }
+.b-class { color: var(--kind-class); background: var(--kind-class-bg); border-color: transparent; }
+.b-struct { color: var(--kind-struct); background: var(--kind-struct-bg); border-color: transparent; }
+.b-fn { border-color: transparent; }
+.b-method { color: var(--kind-class); background: var(--kind-class-bg); }
+.b-static { color: var(--kind-static); background: var(--kind-static-bg); }
 .b-event { color: var(--realm-client); }
 .b-async { color: var(--realm-shared); }
 .b-warn { color: #b91c1c; background: rgba(220, 38, 38, 0.1); border-color: transparent; }
@@ -2757,7 +3054,9 @@ h3 { font-size: 1.05rem; margin: 0; font-family: var(--font-mono); font-weight: 
 .realm-menu { color: var(--realm-menu); }
 .realm-shared { color: var(--realm-shared); }
 td .realms { margin-left: 0.4rem; }
-.src-link { font-size: 0.75rem; color: var(--text-muted); margin-left: 0.25rem; }
+.src-link { display: inline-flex; align-items: center; gap: 0.3rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-left: 0.25rem; padding: 0.05rem 0.45rem; border: 1px solid var(--border); border-radius: 6px; }
+.src-link:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.src-icon { flex: none; }
 .ancestry { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-muted); margin: 0 0 1rem; }
 .ancestry strong { color: var(--text); }
 .mixins { font-size: 0.82rem; }
@@ -2832,7 +3131,9 @@ table.api thead th, .prose table th { font-size: 0.7rem; text-transform: upperca
 table.api td:first-child { white-space: nowrap; }
 table.api td:nth-child(2) { min-width: 6.5rem; }
 table.api tr:target { background: var(--accent-soft); }
-table.summary td:first-child { width: 1%; }
+table.summary { table-layout: fixed; }
+table.summary td:first-child { width: 36%; white-space: normal; overflow-wrap: anywhere; }
+.sum-sig { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem; }
 table.summary td { padding: 0.4rem 0.7rem; }
 
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.75rem; margin: 0.75rem 0 1.5rem; }
@@ -2840,8 +3141,8 @@ table.summary td { padding: 0.4rem 0.7rem; }
 .card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-1px); }
 .card-kind { font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .k-library, .k-globals { color: var(--accent); }
-.k-class { color: var(--realm-server); }
-.k-type { color: var(--realm-menu); }
+.k-class { color: var(--kind-class); }
+.k-struct { color: var(--kind-struct); }
 .card-title { font-family: var(--font-mono); font-weight: 600; margin: 0.15rem 0 0.25rem; word-break: break-word; }
 .card-sum { font-size: 0.82rem; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -3145,15 +3446,28 @@ def main() -> int:
     parser.add_argument("--input", required=True, type=Path, help="meta branch root (contains library/)")
     parser.add_argument("--output", required=True, type=Path, help="directory for the static site")
     parser.add_argument("--repo-url", default="", help="repository URL for source links, e.g. https://github.com/owner/repo")
-    parser.add_argument("--source-ref", default="meta", help="branch of the meta files for source links")
+    parser.add_argument("--source-ref", default="main", help="branch, tag or commit of the source links")
+    parser.add_argument("--version", default="", help="released version shown in the header, e.g. the tag v1.2.3")
     parser.add_argument("--base-path", default="", help="URL path the site is served from, e.g. /repo (for 404.html)")
+    parser.add_argument("--format", choices=("html", "starlight"), default="html",
+                        help="html: standalone site, starlight: Markdown pages for website/src/content/docs")
+    parser.add_argument("--route", default="api", help="starlight: URL path of the API pages inside the site")
+    parser.add_argument("--sidebar", type=Path, help="starlight: where to write the sidebar JSON")
     parser.add_argument("--strict", action="store_true", help="fail on broken internal links")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
     classes, libraries, aliases = collect(args.input)
-    site = Site(libraries, classes, aliases, args.repo_url, args.source_ref)
-    renderer = Renderer(site, args.output)
+    # written by generate_meta.py: meta file lines -> lines of lua/ and meta/
+    source_map_path = args.input / "sourcemap.json"
+    source_map = json.loads(source_map_path.read_text(encoding="utf-8")) if source_map_path.is_file() else {}
+
+    site = Site(libraries, classes, aliases, args.repo_url, args.source_ref, args.version, args.format, source_map)
+    if args.format == "starlight":
+        renderer = StarlightRenderer(site, args.output, args.base_path, args.route, args.sidebar)
+    else:
+        renderer = Renderer(site, args.output)
+
     renderer.run(args.verbose, args.base_path)
 
     kinds = defaultdict(int)
@@ -3161,7 +3475,7 @@ def main() -> int:
         kinds[page.kind] += 1
 
     print(
-        f"docs: {kinds['library']} libraries, {kinds['class']} classes, {kinds['type']} types, "
+        f"docs: {kinds['library']} libraries, {kinds['class']} classes, {kinds['struct']} structs, "
         f"{len(site.aliases)} aliases, {len(renderer.search)} search entries -> {args.output}"
     )
 

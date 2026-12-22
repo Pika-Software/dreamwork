@@ -33,10 +33,10 @@ local loadbinary = std.loadbinary
 
 --- [CLIENT AND MENU]
 ---
---- WebClient backend handle: a headless `std.WebClient` that runs the browser `WebSocket`.
+--- WebClient backend handle: a headless `web.Client` that runs the browser `WebSocket`.
 ---
 ---@class dreamwork.engine.websocket.WebClientHandle
----@field client dreamwork.std.WebClient The client hosting the browser socket.
+---@field client dreamwork.std.web.Client The client hosting the browser socket.
 ---@field closed boolean `true` once the socket was closed, every later callback is ignored.
 
 --- [SHARED AND MENU]
@@ -57,7 +57,7 @@ local loadbinary = std.loadbinary
 --- [SHARED AND MENU]
 ---
 --- WebSocket engine, wraps the best available backend:
---- `gwsockets`, `tungstenite`, or a `std.WebClient` / browser fallback on client and menu.
+--- `gwsockets`, `tungstenite`, or a `web.Client` / browser fallback on client and menu.
 ---
 ---@class dreamwork.engine.websocket
 ---@field BackendName "gwsockets" | "tungstenite" | "webclient" | "" The name of the loaded WebSocket backend, empty if none was found.
@@ -263,12 +263,14 @@ elseif loadbinary( "tungstenite" ) and tungstenite ~= nil and tungstenite.connec
 
     backend_name = "tungstenite"
 
-    --- Backend: browser WebSocket inside a headless `std.WebClient` (client / menu)
-elseif std.WebClient ~= nil then
+    --- Backend: browser WebSocket inside a headless `web.Client` (client / menu)
+elseif std.web.Client ~= nil then
 
-    local WebClient = std.WebClient
+    local WebClient = std.web.Client
 
-    local base64 = std.base64
+    local codec = std.codec
+
+    local base64 = codec.base64
     local base64_encode = base64.encode
     local base64_decode = base64.decode
 
@@ -282,6 +284,7 @@ elseif std.WebClient ~= nil then
             for (var i = 0; i < bytes.length; i += 0x8000) {
                 str += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
             }
+
             return btoa(str);
         }
 
@@ -312,7 +315,7 @@ elseif std.WebClient ~= nil then
     --- Destroys the client unless it is already gone and drops its listeners,
     --- the `"destroy"` handler references the client through the socket handle.
     ---
-    ---@param client dreamwork.std.WebClient
+    ---@param client dreamwork.std.web.Client
     local function destroy_client( client )
         if not client:isClosed() then
             client:close()

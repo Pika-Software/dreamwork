@@ -28,7 +28,7 @@ local class = std.class
 
 local BigIntegerClass = std.BigInteger
 local toBigInteger = std.toBigInteger
-local isBigInteger = std.isBigInteger
+local isBigInteger = std.BigInteger.is
 
 
 --- [SHARED AND MENU]
@@ -67,6 +67,7 @@ local BigFixed = class.base( "BigFixed", false, nil )
 --- ```
 ---
 ---@class dreamwork.std.BigFixedClass : dreamwork.std.BigFixed, dreamwork.std.Class
+---@field is fun( value: any ): boolean Returns `true` if the value is a `BigFixed`.
 ---@field __base dreamwork.std.BigFixed
 ---@field DEFAULT_SCALE integer
 ---@overload fun( value: ( dreamwork.std.BigFixed | dreamwork.std.BigInteger | string | number | nil ), scale: ( integer | nil ) ): dreamwork.std.BigFixed
@@ -87,7 +88,7 @@ local function isBigFixed( value )
     return debug_getmetatable( value ) == BigFixed
 end
 
-std.isBigFixed = isBigFixed
+BigFixedClass.is = isBigFixed
 
 --- powers of ten ( cached, read-only - never pass these to a mutating method )
 ---@type table<integer, dreamwork.std.BigInteger>

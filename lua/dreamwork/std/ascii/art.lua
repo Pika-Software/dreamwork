@@ -21,7 +21,7 @@ local string_format = string.format
 local table = std.table
 local table_concat = table.concat
 
-local unicode = std.unicode
+local unicode = std.codec.unicode
 local unicode_wrap = unicode.wrap
 local unicode_displayWidth = unicode.displayWidth
 
@@ -289,7 +289,7 @@ art.schemes = {
 --- Replacing this field changes the default for later calls.
 ---
 ---@type dreamwork.std.ascii.art.Scheme
-art.scheme = (std.LUA_SERVER and server.dedicated) and art.schemes.light or art.schemes.ascii
+art.scheme = (std.lua.server and server.dedicated) and art.schemes.light or art.schemes.ascii
 
 --- [SHARED AND MENU]
 ---
@@ -503,7 +503,7 @@ end
 --- This is `unicode.displayWidth` with invalid UTF-8 counted as U+FFFD, which is
 --- the same measure `art.pad`, `art.box` and `art.grid` use.
 ---
----@see dreamwork.std.unicode.displayWidth
+---@see dreamwork.std.codec.unicode.displayWidth
 ---
 ---@param text string The text to measure.
 ---@return integer width The width of `text` in columns.
@@ -547,7 +547,7 @@ end
 ---
 --- When `width` is `nil` or less than `1`, the text is only split on newlines.
 ---
----@see dreamwork.std.unicode.wrap
+---@see dreamwork.std.codec.unicode.wrap
 ---
 ---@param text string The text to wrap.
 ---@param width integer? The maximum width of a line, in columns.

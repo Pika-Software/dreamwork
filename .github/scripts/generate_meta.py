@@ -535,6 +535,7 @@ CLASS_PARENTS = re.compile(r"^(\s*@class\s+(?:\([^)]*\)\s*)?)([^\s:]+)(\s*:\s*)(
 @dataclass
 class Doc:
     lines: list[str]
+    line: int = 0  # source line of the first doc line
 
     @property
     def class_name(self) -> str | None:
@@ -739,6 +740,7 @@ class Item:
     value: object = None  # str or ClassLocal
     declares: ClassLocal | None = None
     rendered_doc: list[str] | None = None  # for synthesized docs
+    line: int = 0  # source line of the definition, for the source map
 
     @property
     def documented(self) -> bool:
@@ -866,6 +868,7 @@ class FileExtractor:
                     target=Target([match.group(2)]),
                     value="nil",
                     rendered_doc=rendered,
+                    line=doc.line + doc.lines.index(line),
                 )
             )
 
@@ -1135,9 +1138,13 @@ class FileExtractor:
             if doc is not None and doc.is_private:
                 continue
 
+            first_new = len(self.items)
             self.handle_assign(
                 Target(target.path + [token.value], target.owner), rhs, doc
             )
+            for item in self.items[first_new:]:
+                if item.line == 0:
+                    item.line = token.line
 
     # -- driver -------------------------------------------------------------
 
@@ -1159,9 +1166,9 @@ class FileExtractor:
                 end += 1
 
             if end in token_lines:
-                blocks[end] = Doc(lines)
+                blocks[end] = Doc(lines, line)
             else:
-                floating.append((line, Doc(lines)))
+                floating.append((line, Doc(lines, line)))
 
         events: list[tuple[int, int, object]] = [
             (line, 0, doc) for line, doc in floating
@@ -1182,29 +1189,36 @@ class FileExtractor:
 
         events.sort(key=lambda event: (event[0], event[1]))
 
-        for _, _, payload in events:
-            if isinstance(payload, Doc):
-                self.emit_floating(payload)
-                continue
-
-            if isinstance(payload, int):
-                doc = self.nested_docs.pop(payload, None)
-                if doc is not None:
-                    self.emit_floating(doc)
-
-                continue
-
-            index, doc = payload
-            statement = parse_statement(tokens, index)
-            if statement is None:
-                if doc is not None:
-                    self.emit_floating(doc)
-
-                continue
-
-            self.handle(statement, doc)
+        for event_line, _, payload in events:
+            first_new = len(self.items)
+            self.dispatch(tokens, payload)
+            for item in self.items[first_new:]:
+                if item.line == 0:
+                    item.line = event_line
 
         return self.items
+
+    def dispatch(self, tokens: list[Token], payload: object):
+        if isinstance(payload, Doc):
+            self.emit_floating(payload)
+            return
+
+        if isinstance(payload, int):
+            doc = self.nested_docs.pop(payload, None)
+            if doc is not None:
+                self.emit_floating(doc)
+
+            return
+
+        index, doc = payload
+        statement = parse_statement(tokens, index)
+        if statement is None:
+            if doc is not None:
+                self.emit_floating(doc)
+
+            return
+
+        self.handle(statement, doc)
 
 
 # ---------------------------------------------------------------------------
@@ -1306,11 +1320,36 @@ def copy_meta(path: Path, target: Path):
         for line in text.split("\n")
     ]
 
+    kept = [
+        number
+        for number, line in enumerate(lines, 1)
+        if not DROPPED_TAG.match(line.lstrip()[3:])
+    ]
+
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        "\n".join(line for line in lines if not DROPPED_TAG.match(line.lstrip()[3:])),
-        encoding="utf-8",
+    target.write_text("\n".join(lines[number - 1] for number in kept), encoding="utf-8")
+    return kept
+
+
+def item_source_lines(item: Item, text: str) -> list[int]:
+    """Source line of every line of a rendered item, docs map to their own lines."""
+    count = text.count("\n") + 1
+    has_code = (
+        item.declares is not None
+        or item.params is not None
+        or item.target is not None
+        or item.code is not None
     )
+    doc_line = item.doc.line if item.doc is not None and item.rendered_doc is None else 0
+
+    result = []
+    for k in range(count):
+        if doc_line and not (has_code and k == count - 1):
+            result.append(doc_line + k)
+        else:
+            result.append(item.line)
+
+    return result
 
 
 def generate(
@@ -1322,6 +1361,7 @@ def generate(
 
     stats = {"dropped_docs": 0, "skipped_expressions": 0}
     files: list[tuple[str, list[Item]]] = []
+    sources: dict[str, str] = {}  # meta file -> repository path
 
     for path in sorted(lua_root.rglob("*.lua")):
         std_file = std_root in path.parents
@@ -1335,6 +1375,7 @@ def generate(
         items = extractor.run(path.read_text(encoding="utf-8"))
         resolve_local_names(items, extractor.class_locals)
         files.append((name, items))
+        sources[name] = str(path.relative_to(source_root))
 
     library = output / "library"
     if library.exists():
@@ -1342,10 +1383,22 @@ def generate(
 
     written = 0
 
+    # meta line -> source line, the docs link the definitions to the real source
+    source_map: dict[str, dict] = {}
+
     for name, items in deduplicate(files):
-        texts = [text for text in map(Item.render, items) if text]
-        if not texts:
+        rendered = [(item, text) for item in items if (text := item.render())]
+        if not rendered:
             continue
+
+        texts = [text for _, text in rendered]
+        lines = [0] * HEADER.count("\n")
+        for index, (item, text) in enumerate(rendered):
+            if index:
+                lines.append(0)
+            lines += item_source_lines(item, text)
+
+        source_map[name] = {"source": sources[name], "lines": lines}
 
         target = library / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1364,8 +1417,15 @@ def generate(
 
     for path, target in hand_written:
         if path.is_file():
-            copy_meta(path, target)
+            source_map[str(target.relative_to(library))] = {
+                "source": str(path.relative_to(source_root)),
+                "lines": copy_meta(path, target),
+            }
             written += 1
+
+    (output / "sourcemap.json").write_text(
+        json.dumps(source_map, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
 
     config = {
         "$schema": "https://raw.githubusercontent.com/LuaLS/LLS-Addons/main/schemas/addon_config.schema.json",
