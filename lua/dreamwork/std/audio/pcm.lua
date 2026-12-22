@@ -4,6 +4,9 @@ local std = dreamwork.std
 local class = std.class
 local bytepack = std.bytepack
 local string = std.string
+local string_char = string.char
+local table = std.table
+local table_concat = table.concat
 local math = std.math
 local ffi = std.ffi
 
@@ -383,6 +386,41 @@ local ENCODERS = {
     float32 = bytepack.writeFloatLE,
 }
 
+-- C arrays can be copied into a string as they are, if their memory layout is the same as the byte layout
+local CAN_COPY_BUFFER = ffi ~= nil and ffi.string ~= nil and ffi.abi("le")
+
+--- [SHARED AND MENU]
+---
+--- Get all samples as a byte string, in the sample format of the audio object.
+---
+--- The bytes are little-endian and interleaved, `frame_count * bytes_per_frame` bytes in total.
+--- It is the reverse of `PCM.fromBytes`.
+---@return string bytes
+---@nodiscard
+function PCM:toBytes()
+    local sample_count = self.frame_count * self.channels
+    if sample_count == 0 then
+        return ""
+    end
+
+    local sample_format = self.sample_format
+    local samples = self.samples
+
+    -- `int24` is stored as `int32_t`, so it always has to be encoded
+    if CAN_COPY_BUFFER and sample_format ~= "int24" then
+        return ffi.string(samples, sample_count * BYTES_PER_SAMPLE[sample_format])
+    end
+
+    local encode = ENCODERS[sample_format]
+
+    local parts = {}
+    for i = 1, sample_count do
+        parts[i] = string_char(encode(samples[i - 1]))
+    end
+
+    return table_concat(parts, "", 1, sample_count)
+end
+
 --- [SHARED AND MENU]
 ---
 --- Get the samples of a single channel as a byte string, in the sample format of the audio object.
@@ -402,7 +440,6 @@ function PCM:getChannelBytes(channel)
     local frame_count = self.frame_count
     local samples = self.samples
     local encode = ENCODERS[self.sample_format]
-    local string_char = string.char
 
     local parts = {}
 
@@ -412,7 +449,7 @@ function PCM:getChannelBytes(channel)
         index = index + channels
     end
 
-    return std.table.concat(parts, "", 1, frame_count)
+    return table_concat(parts, "", 1, frame_count)
 end
 
 --- [SHARED AND MENU]
