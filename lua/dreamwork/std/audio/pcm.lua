@@ -438,6 +438,26 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Get all samples as an interleaved Lua table.
+---
+--- The table is 1-indexed and holds `frame_count * channels` samples: `[L1 R1 L2 R2 ...]` for 2 channels.
+--- It is a new plain Lua table on every storage backend, changing it does not affect the audio object.
+--- It is the reverse of `PCM.fromTable`.
+---@return number[] samples
+---@nodiscard
+function PCM:toTable()
+    local samples = self.samples
+    local result = {}
+
+    for i = 1, self.frame_count * self.channels do
+        result[i] = samples[i - 1]
+    end
+
+    return result
+end
+
+--- [SHARED AND MENU]
+---
 --- Get the samples of a single channel as a byte string, in the sample format of the audio object.
 ---
 --- The bytes are little-endian, one sample per frame, `frame_count * bytes_per_sample` bytes in total.
