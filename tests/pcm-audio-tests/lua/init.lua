@@ -711,6 +711,61 @@ local function run_tests(backend, PCM)
         check("special floats", PCM.fromBytes(special, { sample_format = "float32" }):clone():toBytes(), special)
     end)
 
+    group("slice", function()
+        for i = 1, FORMAT_COUNT, 1 do
+            local sample_format = FORMATS[i]
+            local frame_size = SIZE[sample_format] * 3
+            local params = { sample_rate = 44100, channels = 3, sample_format = sample_format }
+
+            local original = PCM.fromBytes(random_bytes(sample_format, frame_size * 200), params)
+            local bytes = original:toBytes()
+            local slice = original:slice(51, 150)
+
+            check("rate " .. sample_format, slice:getSampleRate(), 44100)
+            check("channels " .. sample_format, slice:getChannelCount(), 3)
+            check("format " .. sample_format, slice:getSampleFormat(), sample_format)
+            check("frames " .. sample_format, slice:getFrameCount(), 100)
+            check("samples " .. sample_format, slice:toBytes() == std.string.sub(bytes, 50 * frame_size + 1, 150 * frame_size), true)
+            check("whole audio " .. sample_format, original:slice(1, 200):toBytes() == bytes, true)
+
+            slice:setSample(1, 1, slice:getSample(1, 1) == 1 and 0 or 1)
+            check("original is unchanged " .. sample_format, original:toBytes() == bytes, true)
+        end
+
+        local pcm = PCM.fromTable({ 11, 12, 21, 22, 31, 32 }, stereo)
+        check("first frame", join(pcm:slice(1, 1):toTable()), "11,12")
+        check("last frame", join(pcm:slice(3, 3):toTable()), "31,32")
+        check("both ends are included", join(pcm:slice(2, 3):toTable()), "21,22,31,32")
+        check("slice of a slice", join(pcm:slice(2, 3):slice(2, 2):toTable()), "31,32")
+
+        local invalid = {
+            { "start 0", ValueError, "start_frame must be in range from 1 to 3", 0, 2 },
+            { "start -1", ValueError, "start_frame must be in range from 1 to 3", -1, 2 },
+            { "start 4", ValueError, "start_frame must be in range from 1 to 3", 4, 4 },
+            { "end 4", ValueError, "end_frame must be in range from 2 to 3", 2, 4 },
+            { "end before start", ValueError, "end_frame must be in range from 2 to 3", 2, 1 },
+            { "start 1.5", TypeError, "slice", 1.5, 2 },
+            { "start nil", TypeError, "slice", nil, 2 },
+            { "start string", TypeError, "slice", "1", 2 },
+            { "end 2.5", TypeError, "slice", 1, 2.5 },
+            { "end nil", TypeError, "slice", 1, nil },
+            { "end NaN", TypeError, "slice", 1, NAN },
+        }
+
+        for i = 1, #invalid, 1 do
+            local case = invalid[i]
+            check_error(case[1], case[2], case[3], function()
+                local v = pcm:slice(case[4], case[5])
+                return v
+            end)
+        end
+
+        check_error("empty audio", ValueError, "start_frame", function()
+            local v = PCM():slice(1, 1)
+            return v
+        end)
+    end)
+
     group("speed", function()
         local seconds = SPEED_TEST_SECONDS
         local bytes = string_rep(random_bytes("int16", 48000 * 4), seconds)

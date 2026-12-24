@@ -272,7 +272,7 @@ end
 ---
 --- Get the samples of a single channel as a separate (deinterleaved) Lua table.
 ---
---- The table is 1-indexed and holds one sample per frame: `samples[1]` to `samples[frame_count]`.
+--- The table holds one sample per frame.
 --- It is a plain Lua table on every storage backend.
 ---@param channel integer
 ---@return number[] samples
@@ -305,7 +305,7 @@ end
 --- Replace the samples of a single channel with a separate (deinterleaved) Lua table;
 --- the reverse of `PCM:getChannel`.
 ---
---- `samples` must be a 1-indexed table with exactly one sample per frame: `samples[1]` to `samples[frame_count]`.
+--- `samples` must have exactly one sample per frame.
 --- Values are rounded and clamped the same way as in `PCM:setSample`.
 ---
 --- Every value is checked before anything is written, so on error the audio object is left unchanged.
@@ -469,7 +469,7 @@ end
 ---
 --- Get all samples as an interleaved Lua table.
 ---
---- The table is 1-indexed and holds `frame_count * channels` samples: `[L1 R1 L2 R2 ...]` for 2 channels.
+--- The table holds `frame_count * channels` samples: `[L1 R1 L2 R2 ...]` for 2 channels.
 --- It is a new plain Lua table on every storage backend, changing it does not affect the audio object.
 --- It is the reverse of `PCM.fromTable`.
 ---@return number[] samples
@@ -485,6 +485,30 @@ function PCM:toTable()
     return result
 end
 
+--- Copies a range of frames into a new audio object with the same parameters.
+---@param pcm dreamwork.std.audio.PCM
+---@param start_frame integer
+---@param frame_count integer
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+local function copy_frames(pcm, start_frame, frame_count)
+    local channels = pcm.channels
+    local sample_count = frame_count * channels
+    local source = pcm.samples
+    local target = new_buffer(sample_count, pcm.sample_format)
+
+    local offset = (start_frame - 1) * channels
+    for i = 0, sample_count - 1 do
+        target[i] = source[offset + i]
+    end
+
+    local copy = class.new(PCM)
+    copy.sample_rate, copy.channels, copy.sample_format = pcm.sample_rate, channels, pcm.sample_format
+    copy.samples = target
+    copy.frame_count = frame_count
+    return copy
+end
+
 --- [SHARED AND MENU]
 ---
 --- Create an independent copy of the audio object with the same parameters and samples.
@@ -493,20 +517,41 @@ end
 ---@return dreamwork.std.audio.PCM
 ---@nodiscard
 function PCM:clone()
-    local sample_format = self.sample_format
-    local sample_count = self.frame_count * self.channels
-    local source = self.samples
-    local target = new_buffer(sample_count, sample_format)
+    return copy_frames(self, 1, self.frame_count)
+end
 
-    for i = 0, sample_count - 1 do
-        target[i] = source[i]
+--- [SHARED AND MENU]
+---
+--- Copy the frames from `start_frame` to `end_frame` into a new independent audio object with the same parameters.
+---
+--- Both frames are included.
+--- Frames outside of the audio object and an `end_frame` before `start_frame` are errors.
+---@param start_frame integer
+---@param end_frame integer
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+function PCM:slice(start_frame, end_frame)
+    if not std.isInteger(start_frame) then
+        error(TypeError(2, start_frame, "integer", "start_frame", "slice"), 2)
     end
 
-    local pcm = class.new(PCM)
-    pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, self.channels, sample_format
-    pcm.samples = target
-    pcm.frame_count = self.frame_count
-    return pcm
+    local frame_count = self.frame_count
+    if start_frame < 1 or start_frame > frame_count then
+        error(ValueError(start_frame, string.format("start_frame must be in range from 1 to %d", frame_count)), 2)
+    end
+
+    if not std.isInteger(end_frame) then
+        error(TypeError(3, end_frame, "integer", "end_frame", "slice"), 2)
+    end
+
+    if end_frame < start_frame or end_frame > frame_count then
+        error(
+            ValueError(end_frame, string.format("end_frame must be in range from %d to %d", start_frame, frame_count)),
+            2
+        )
+    end
+
+    return copy_frames(self, start_frame, end_frame - start_frame + 1)
 end
 
 ---@return dreamwork.std.audio.PCM
