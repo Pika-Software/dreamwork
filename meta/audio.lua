@@ -1,11 +1,15 @@
 ---@meta dreamwork.std.audio
 
+--- How a single sample is stored: unsigned 8-bit, signed 16, 24 and 32-bit integers or 32-bit floats.
 ---@alias dreamwork.std.audio.PCM.SampleFormat "uint8"|"int16"|"int24"|"int32"|"float32"
+
+--- The internal 0-indexed storage of samples: a plain table or a C array if FFI is available.
 ---@alias dreamwork.std.audio.PCM.Buffer number[] | ffi.cdata*
 
+--- The parameters of a new audio object, missing ones get their defaults.
 ---@class dreamwork.std.audio.PCM.Parameters
----@field sample_rate? integer Sample rate in Hz. Defaults to 48000Hz.
----@field channels? integer Number of channels. Defaults to 1 (mono.)
+---@field sample_rate? integer Sample rate in Hz. Defaults to 48000 Hz.
+---@field channels? integer Number of channels. Defaults to 1 (mono).
 ---@field sample_format? dreamwork.std.audio.PCM.SampleFormat Sample format. Defaults to int16.
 
 --- The interface of audio codecs. A codec keeps no state between calls.

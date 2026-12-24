@@ -21,7 +21,28 @@ std.audio = audio
 
 --- [SHARED AND MENU]
 ---
---- A single intermediate format for audio. TODO: expand the docs.
+--- Raw (uncompressed) audio: samples with their sample rate, number of channels and sample format.
+---
+--- It is the common format between codecs and consumers of audio: codecs decode files into it and encode files from it,
+--- see `dreamwork.std.audio.Codec`, and its bytes can be sent over the network or passed to libraries like Steam Audio.
+---
+--- ```lua
+--- local PCM = std.audio.PCM
+---
+--- local pcm = PCM.fromBytes( bytes, { sample_rate = 44100, channels = 2, sample_format = "int16" } )
+--- print( pcm:getFrameCount(), pcm:getDuration() )
+---
+--- local mono = pcm:toMono():toFormat( "float32" )
+--- local mono_bytes = mono:toBytes()
+--- ```
+---
+--- **Layout.** A frame is one sample of every channel at the same moment. Samples are interleaved, `[L R L R ...]`
+--- for 2 channels, and little-endian in byte strings.
+---
+--- **Silence.** Each sample format has a neutral value that means silence: `128` for `uint8`, `0` for all others.
+---
+--- **Storage.** Samples are kept in a C array if FFI is available and in a plain table otherwise,
+--- results are the same with both.
 ---
 --- **Indexing.** Frames and channels are numbered from 1 in every method, like Lua tables:
 --- frame `1` is the first frame, channel `1` is the first (left) channel.
@@ -78,7 +99,7 @@ else
     end
 end
 
----@return integer frames
+---@return integer frame_count
 ---@nodiscard
 ---@protected
 function PCM:__len()
@@ -106,14 +127,29 @@ function PCM:__tostring()
     return self:__represent()
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the sample rate, the number of frames per second.
+---@return integer sample_rate The sample rate in Hz.
+---@nodiscard
 function PCM:getSampleRate()
     return self.sample_rate
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the number of channels.
+---@return integer channels
+---@nodiscard
 function PCM:getChannelCount()
     return self.channels
 end
 
+--- [SHARED AND MENU]
+---
+--- Get the sample format.
+---@return dreamwork.std.audio.PCM.SampleFormat sample_format
+---@nodiscard
 function PCM:getSampleFormat()
     return self.sample_format
 end
@@ -129,8 +165,8 @@ local BYTES_PER_SAMPLE = {
 
 --- [SHARED AND MENU]
 ---
---- Get the size of a single sample in bytes.
----@return integer
+--- Get the size of a single sample in bytes, as in `PCM:toBytes`.
+---@return integer byte_count
 ---@nodiscard
 function PCM:getBytesPerSample()
     return BYTES_PER_SAMPLE[self.sample_format]
@@ -138,8 +174,8 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Get the size of a single frame in bytes.
----@return integer
+--- Get the size of a single frame in bytes: one sample of every channel.
+---@return integer byte_count
 ---@nodiscard
 function PCM:getBytesPerFrame()
     return BYTES_PER_SAMPLE[self.sample_format] * self.channels
@@ -147,8 +183,8 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Get the total number of frames in the audio object.
----@return integer
+--- Get the total number of frames in the audio object, `std.len` returns the same.
+---@return integer frame_count
 ---@nodiscard
 function PCM:getFrameCount()
     return self.frame_count
@@ -156,8 +192,8 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Get the duration of an audio in seconds.
----@return number
+--- Get the duration of the audio in seconds.
+---@return number seconds
 ---@nodiscard
 function PCM:getDuration()
     return self.frame_count / self.sample_rate
@@ -193,9 +229,11 @@ end
 --- [SHARED AND MENU]
 ---
 --- Get a single sample from the audio object.
+---
+--- Throws `ValueError` if there is no such frame or channel.
 ---@param frame integer
 ---@param channel integer
----@return number value
+---@return number value The value in the range of the sample format.
 ---@nodiscard
 function PCM:getSample(frame, channel)
     return self.samples[resolve_index(self, frame, channel, "getSample")]
@@ -204,6 +242,7 @@ end
 local math_floor = math.floor
 local math_min, math_max = math.min, math.max
 
+--- The lowest and the highest value of each format.
 ---@type table<dreamwork.std.audio.PCM.SampleFormat, number[]>
 local RANGES = {
     uint8 = { 0, 255 },
@@ -241,6 +280,7 @@ local SCALES = {
 ---
 ---@param value number
 ---@param sample_format dreamwork.std.audio.PCM.SampleFormat
+---@param level? integer The error level if the value is not a number, counted from this function.
 ---@return number
 local function normalize(value, sample_format, level)
     if std.raw.type(value) ~= "number" or value ~= value then -- `value ~= value` is true only for NaN
@@ -262,9 +302,16 @@ local function normalize(value, sample_format, level)
 end
 
 --- [SHARED AND MENU]
+---
+--- Set a single sample of the audio object.
+---
+--- The value is rounded to the nearest integer (integer formats) and clamped to the range of the sample format,
+--- `[-1, 1]` for `float32`.
+---
+--- Throws `ValueError` if there is no such frame or channel.
 ---@param frame integer
 ---@param channel integer
----@param value number
+---@param value number The value in the range of the sample format, NaN is an error.
 function PCM:setSample(frame, channel, value)
     self.samples[resolve_index(self, frame, channel, "setSample")] = normalize(value, self.sample_format, 3)
 end
@@ -274,7 +321,7 @@ end
 --- Get the samples of a single channel as a separate (deinterleaved) Lua table.
 ---
 --- The table holds one sample per frame.
---- It is a plain Lua table on every storage backend.
+--- It is a new plain Lua table on every storage backend, changing it does not affect the audio object.
 ---@param channel integer
 ---@return number[] samples
 ---@nodiscard
@@ -311,7 +358,7 @@ end
 ---
 --- Every value is checked before anything is written, so on error the audio object is left unchanged.
 ---@param channel integer
----@param samples number[]
+---@param samples number[] The new values of the channel, one per frame.
 function PCM:setChannel(channel, samples)
     if not std.isInteger(channel) then
         error(TypeError(2, channel, "integer", "channel", "setChannel"), 2)
@@ -356,6 +403,7 @@ function PCM:setChannel(channel, samples)
     end
 end
 
+--- Checks the parameters and fills the missing ones with defaults.
 ---@param params? dreamwork.std.audio.PCM.Parameters
 ---@param level integer The error level that points at the user's code, counted from this function.
 ---@return integer sample_rate
@@ -398,6 +446,7 @@ function PCM:__init(params)
     self.frame_count = 0
 end
 
+--- Functions that turn the bytes of a single sample into its value.
 ---@type table<dreamwork.std.audio.PCM.SampleFormat, fun(...: integer): number>
 local DECODERS = {
     uint8 = bytepack.readUInt8,
@@ -407,6 +456,7 @@ local DECODERS = {
     float32 = bytepack.readFloatLE,
 }
 
+--- Functions that turn the value of a single sample into its bytes.
 ---@type table<dreamwork.std.audio.PCM.SampleFormat, fun(value: number): ...: integer>
 local ENCODERS = {
     uint8 = bytepack.writeUInt8,
@@ -457,7 +507,7 @@ end
 ---
 --- Writes the same bytes as `PCM:toBytes`, without the parameters or the number of frames.
 --- It is the reverse of `PCM.fromReader`.
----@param writer dreamwork.std.BinaryWriter
+---@param writer dreamwork.std.BinaryWriter The writer, its cursor doesn't have to be aligned to a byte.
 function PCM:toWriter(writer)
     if not std.isInstance(writer, std.BinaryWriter) then
         error(TypeError(2, writer, "BinaryWriter", "writer", "toWriter"), 2)
@@ -527,8 +577,8 @@ end
 ---
 --- Both frames are included.
 --- Frames outside of the audio object and an `end_frame` before `start_frame` are errors.
----@param start_frame integer
----@param end_frame integer
+---@param start_frame integer The first frame to copy.
+---@param end_frame integer The last frame to copy.
 ---@return dreamwork.std.audio.PCM
 ---@nodiscard
 function PCM:slice(start_frame, end_frame)
@@ -842,10 +892,13 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Create a new audio object from a sequence of bytes.
----@param bytes string
----@param params? dreamwork.std.audio.PCM.Parameters
----@return dreamwork.std.audio.PCM
+--- Create a new audio object from a byte string; the reverse of `PCM:toBytes`.
+---
+--- Values are stored as they are, without clamping. The length must be a multiple of the frame size.
+---@param bytes string Little-endian interleaved samples in the given sample format.
+---@param params? dreamwork.std.audio.PCM.Parameters The sample rate, number of channels and sample format.
+---@return dreamwork.std.audio.PCM pcm
+---@nodiscard
 function PCMClass.fromBytes(bytes, params)
     local pcm = class.new(PCM)
     pcm.sample_rate, pcm.channels, pcm.sample_format = parse_params(params, 3)
@@ -879,11 +932,14 @@ end
 --- Create a new audio object from the next frames of a `BinaryReader`.
 ---
 --- Reads little-endian interleaved samples at the current position and moves the cursor past them.
---- The cursor is not moved on error.
----@param reader dreamwork.std.BinaryReader
+--- The cursor is not moved on error. It is the reverse of `PCM:toWriter`.
+---
+--- Throws `EndOfFileError` if there are fewer frames left than `frame_count`.
+---@param reader dreamwork.std.BinaryReader The reader, its cursor doesn't have to be aligned to a byte.
 ---@param frame_count? integer Number of frames to read. Defaults to all whole frames left.
----@param params? dreamwork.std.audio.PCM.Parameters
----@return dreamwork.std.audio.PCM
+---@param params? dreamwork.std.audio.PCM.Parameters The sample rate, number of channels and sample format.
+---@return dreamwork.std.audio.PCM pcm
+---@nodiscard
 function PCMClass.fromReader(reader, frame_count, params)
     if not std.isInstance(reader, std.BinaryReader) then
         error(TypeError(1, reader, "BinaryReader", "reader", "fromReader"), 2)
@@ -912,10 +968,14 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Create a new audio object from a table of numbers. Values outside of type range are clamped.
----@param samples number[]
----@param params? dreamwork.std.audio.PCM.Parameters
----@return dreamwork.std.audio.PCM
+--- Create a new audio object from a table of numbers; the reverse of `PCM:toTable`.
+---
+--- Values are rounded and clamped the same way as in `PCM:setSample`.
+--- The number of values must be a multiple of the number of channels. The table is copied.
+---@param samples number[] Interleaved samples: `[L1 R1 L2 R2 ...]` for 2 channels.
+---@param params? dreamwork.std.audio.PCM.Parameters The sample rate, number of channels and sample format.
+---@return dreamwork.std.audio.PCM pcm
+---@nodiscard
 function PCMClass.fromTable(samples, params)
     local pcm = class.new(PCM)
     pcm.sample_rate, pcm.channels, pcm.sample_format = parse_params(params, 3)
@@ -952,9 +1012,10 @@ end
 --- [SHARED AND MENU]
 ---
 --- Create a silent audio object with a length defined in frames.
----@param frames integer
----@param params? dreamwork.std.audio.PCM.Parameters
----@return dreamwork.std.audio.PCM
+---@param frames integer The number of frames, 0 creates an empty object.
+---@param params? dreamwork.std.audio.PCM.Parameters The sample rate, number of channels and sample format.
+---@return dreamwork.std.audio.PCM pcm
+---@nodiscard
 function PCMClass.silenceFrames(frames, params)
     if not (std.isInteger(frames) and frames >= 0) then
         std.error("frames must be a non-negative integer")
@@ -977,10 +1038,11 @@ end
 
 --- [SHARED AND MENU]
 ---
---- Create a silent audio object with a length defined in seconds.
----@param seconds number
----@param params? dreamwork.std.audio.PCM.Parameters
----@return dreamwork.std.audio.PCM
+--- Create a silent audio object with a length defined in seconds, rounded to the nearest frame.
+---@param seconds number The duration, must not be negative.
+---@param params? dreamwork.std.audio.PCM.Parameters The sample rate, number of channels and sample format.
+---@return dreamwork.std.audio.PCM pcm
+---@nodiscard
 function PCMClass.silenceSecs(seconds, params)
     local sample_rate = parse_params(params, 3)
     return PCMClass.silenceFrames(math.floor(seconds * sample_rate + 0.5), params)
