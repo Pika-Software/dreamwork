@@ -1,9 +1,9 @@
 -- Tests of `std.audio.PCM`, they run when the package loads and print the results to the console.
 --
--- Server with FFI (HolyLib): the FFI backend, then the table backend from a second copy of `pcm.lua` loaded without FFI.
+-- Server with FFI (HolyLib): the FFI backend, then the table backend from second copies of the audio files loaded without FFI.
 -- Server without FFI and client: the table backend only.
 
-local PCM_PATH = "/game/lua/dreamwork/std/audio/pcm.lua"
+local AUDIO_PATHS = { "/game/lua/dreamwork/std/audio/pcm.lua", "/game/lua/dreamwork/std/audio/wav.lua" }
 
 -- the client may be a 32-bit process, 60 seconds of audio in Lua tables is a lot of memory for it
 local SPEED_TEST_SECONDS = std.lua.server and 60 or 10
@@ -23,6 +23,7 @@ local os_clock = std.os.clock
 
 local BinaryReader, BinaryWriter = std.BinaryReader, std.BinaryWriter
 local TypeError, ValueError, EndOfFileError = std.TypeError, std.ValueError, std.EndOfFileError
+local DecodeError, EncodeError = std.DecodeError, std.EncodeError
 
 local FORMATS = { "uint8", "int16", "int24", "int32", "float32" }
 local FORMAT_COUNT = 5
@@ -77,11 +78,12 @@ local function join(samples)
 end
 
 ---@param backend string
----@param PCM dreamwork.std.audio.PCMClass
+---@param audio dreamwork.std.audio
 ---@return integer check_count
 ---@return integer fail_count
 ---@return string output Converted audio, must be equal on every backend.
-local function run_tests(backend, PCM)
+local function run_tests(backend, audio)
+    local PCM, wav = audio.PCM, audio.wav
     seed = 1
 
     local check_count, fail_count = 0, 0
@@ -837,6 +839,129 @@ local function run_tests(backend, PCM)
         check("unchanged after errors", join(pcm:toTable()), "1,2,3,4,5,6")
     end)
 
+    group("wav", function()
+        for i = 1, FORMAT_COUNT, 1 do
+            local sample_format = FORMATS[i]
+
+            for channels = 1, 3, 1 do
+                local name = sample_format .. " x" .. channels
+                local params = { sample_rate = 44100, channels = channels, sample_format = sample_format }
+
+                -- an odd number of frames, so uint8 and int24 need a padding byte
+                local pcm = PCM.fromBytes(random_bytes(sample_format, SIZE[sample_format] * channels * 101), params)
+                local samples = pcm:toBytes()
+                local bytes = wav.encode(pcm)
+                local decoded = wav.decode(bytes)
+
+                check("rate " .. name, decoded:getSampleRate(), 44100)
+                check("channels " .. name, decoded:getChannelCount(), channels)
+                check("format " .. name, decoded:getSampleFormat(), sample_format)
+                check("frames " .. name, decoded:getFrameCount(), 101)
+                check("samples " .. name, decoded:toBytes() == samples, true)
+                check("audio is unchanged " .. name, pcm:toBytes() == samples, true)
+                check("size is even " .. name, #bytes % 2, 0)
+                check("RIFF size " .. name, std.pack.readUInt32LE(bytes, 5), #bytes - 8)
+                check("empty " .. name, wav.decode(wav.encode(PCM(params))):getFrameCount(), 0)
+
+                output[#output + 1] = bytes
+            end
+        end
+
+        local u16, u32 = std.pack.writeUInt16LE, std.pack.writeUInt32LE
+
+        local function chunk(name, data)
+            return name .. u32(#data) .. data .. (#data % 2 == 0 and "" or "\0")
+        end
+
+        local function riff(...)
+            local content = "WAVE" .. table_concat({ ... })
+            return "RIFF" .. u32(#content) .. content
+        end
+
+        local function format(tag, channels, bits, frame_size, sample_rate)
+            sample_rate = sample_rate or 8000
+            frame_size = frame_size or channels * bits / 8
+            return u16(tag) .. u16(channels) .. u32(sample_rate) .. u32(sample_rate * frame_size) .. u16(frame_size) .. u16(bits)
+        end
+
+        -- the whole files, written by hand
+        check(
+            "int16 file",
+            wav.encode(PCM.fromTable({ 1, -2 }, { sample_rate = 8000, channels = 2 })),
+            "RIFF\40\0\0\0WAVEfmt \16\0\0\0\1\0\2\0\64\31\0\0\0\125\0\0\4\0\16\0data\4\0\0\0\1\0\254\255"
+        )
+        check(
+            "float32 file",
+            wav.encode(PCM.fromTable({ 1 }, { sample_rate = 8000, sample_format = "float32" })),
+            "RIFF\54\0\0\0WAVEfmt \18\0\0\0\3\0\1\0\64\31\0\0\0\125\0\0\4\0\32\0\0\0fact\4\0\0\0\1\0\0\0data\4\0\0\0\0\0\128\63"
+        )
+
+        local fmt = chunk("fmt ", format(1, 1, 16))
+        local data = chunk("data", "\1\0\2\0")
+
+        check("simple", join(wav.decode(riff(fmt, data)):toTable()), "1,2")
+        check("extra chunks", join(wav.decode(riff(chunk("LIST", "abc"), fmt, chunk("cue ", ""), chunk("junk", "x"), data, chunk("LIST", "end"))):toTable()), "1,2")
+        check("bytes after the end", join(wav.decode(riff(fmt, data) .. "\0\0\0"):toTable()), "1,2")
+        check("wrong RIFF size", join(wav.decode("RIFF\0\0\0\0WAVE" .. fmt .. data):toTable()), "1,2")
+        check("missing padding", join(wav.decode(riff(chunk("fmt ", format(1, 1, 8))) .. "data\1\0\0\0\7"):toTable()), "7")
+
+        local guid = "\0\0\0\0\16\0\128\0\0\170\0\56\155\113"
+        local function extensible(tag, bits)
+            return format(0xFFFE, 1, bits) .. u16(22) .. u16(bits) .. u32(4) .. u16(tag) .. guid
+        end
+
+        local int24 = wav.decode(riff(chunk("fmt ", extensible(1, 24)), chunk("data", "\255\255\255")))
+        check("extensible int24", int24:getSampleFormat(), "int24")
+        check("extensible int24 sample", int24:getSample(1, 1), -1)
+        check("extensible float32", wav.decode(riff(chunk("fmt ", extensible(3, 32)), chunk("data", ""))):getSampleFormat(), "float32")
+
+        local invalid = {
+            { "empty string", "invalid WAV signature", "" },
+            { "not a WAV", "invalid WAV signature", "ID3" .. string_rep("\0", 100) },
+            { "other RIFF", "invalid WAV signature", "RIFF\4\0\0\0AVI " },
+            { "no chunks", "format chunk is missing", riff() },
+            { "no samples", "samples are missing", riff(fmt) },
+            { "samples first", "before the format", riff(data, fmt) },
+            { "cut off samples", "chunk 'data' is cut off, expected 4 bytes, got 3", std.string.sub(riff(fmt, data), 1, -2) },
+            { "huge chunk", "expected 4294967295 bytes", riff(fmt, "data\255\255\255\255\1\0") },
+            { "short format", "at least 16 bytes, got 14", riff(chunk("fmt ", std.string.sub(format(1, 1, 16), 1, 14)), data) },
+            { "short extensible", "expected 40 bytes, got 16", riff(chunk("fmt ", format(0xFFFE, 1, 16)), data) },
+            { "unknown extensible", "unknown extensible sub-format", riff(chunk("fmt ", std.string.sub(extensible(1, 16), 1, -2) .. "\0"), data) },
+            { "ADPCM", "unsupported format 0x0002 with 4 bits", riff(chunk("fmt ", format(2, 1, 4, 1)), data) },
+            { "A-law", "unsupported format 0x0006 with 8 bits", riff(chunk("fmt ", format(6, 1, 8)), data) },
+            { "64-bit float", "unsupported format 0x0003 with 64 bits", riff(chunk("fmt ", format(3, 1, 64)), data) },
+            { "no channels", "number of channels", riff(chunk("fmt ", format(1, 0, 16)), data) },
+            { "no rate", "sample rate", riff(chunk("fmt ", format(1, 1, 16, 2, 0)), data) },
+            { "wrong frame size", "frame size must be 2 bytes, got 4", riff(chunk("fmt ", format(1, 1, 16, 4)), data) },
+            { "partial frame", "multiple of 2 bytes, got 3", riff(fmt, chunk("data", "\1\0\2")) },
+        }
+
+        for i = 1, #invalid, 1 do
+            local case = invalid[i]
+            check_error("decode " .. case[1], DecodeError, case[2], function()
+                local v = wav.decode(case[3])
+                return v
+            end)
+        end
+
+        check_error("decode number", TypeError, "decode", function()
+            local v = wav.decode(5)
+            return v
+        end)
+        check_error("encode string", TypeError, "encode", function()
+            local v = wav.encode("abc")
+            return v
+        end)
+        check_error("encode too many channels", EncodeError, "too many channels", function()
+            local v = wav.encode(PCM({ channels = 32768 }))
+            return v
+        end)
+        check_error("encode too high rate", EncodeError, "sample rate is too high", function()
+            local v = wav.encode(PCM({ sample_rate = 2147483648 }))
+            return v
+        end)
+    end)
+
     group("speed", function()
         local seconds = SPEED_TEST_SECONDS
         local bytes = string_rep(random_bytes("int16", 48000 * 4), seconds)
@@ -880,23 +1005,125 @@ local function run_tests(backend, PCM)
     return check_count, fail_count, table_concat(output)
 end
 
---- Runs a second copy of `pcm.lua` that does not see FFI, `std` itself is not changed.
+--- Runs second copies of the audio files that do not see FFI, `std` itself is not changed.
 local function load_table_backend()
     local fake_std = std.setmetatable({ jit = {} }, { __index = std })
 
-    std.loadfile(PCM_PATH, {
-        dreamwork = { std = fake_std },
-        tostring = tostring,
-        type = raw_type,
-    })()
+    for i = 1, #AUDIO_PATHS, 1 do
+        std.loadfile(AUDIO_PATHS[i], {
+            dreamwork = { std = fake_std },
+            tostring = tostring,
+            type = raw_type,
+        })()
+    end
 
-    return fake_std.audio.PCM
+    return fake_std.audio
+end
+
+--- Writes a second of tone in every sample format to `data/pcm_audio_tests/`, plays the files one by one
+--- and compares what the game says about them. The left channel plays first, then the right one.
+local function create_play_command()
+    local PCM, wav = std.audio.PCM, std.audio.wav
+
+    local DIRECTORY = "pcm_audio_tests/"
+    local RATE = 44100
+
+    -- packages do not see the globals of the game, so `sound` is taken from the global environment
+    local sound = std.getfenv(0).sound
+
+    -- the sound stops when its channel is garbage collected
+    local playing
+    local is_running = false
+
+    local function create_tone(sample_format)
+        local samples = {}
+        for frame = 1, RATE, 1 do
+            local is_left = frame <= RATE / 2
+            local value = std.math.sin(frame / RATE * 2 * std.math.pi * (is_left and 440 or 660)) * 0.2
+            samples[frame * 2 - 1] = is_left and value or 0
+            samples[frame * 2] = is_left and 0 or value
+        end
+
+        return PCM.fromTable(samples, { sample_rate = RATE, channels = 2, sample_format = "float32" }):toFormat(sample_format)
+    end
+
+    local function play(index)
+        playing = nil
+
+        local sample_format = FORMATS[index]
+        if sample_format == nil then
+            is_running = false
+            printf("[pcm-play] done")
+            return
+        end
+
+        local function fail(message)
+            printf("[pcm-play] FAIL %s: %s", sample_format, message)
+            play(index + 1)
+        end
+
+        local file_path = DIRECTORY .. sample_format .. ".wav"
+        local success, message = pcall(function()
+            local pcm = create_tone(sample_format)
+            local file = std.File("/garrysmod/data/" .. file_path)
+            file:write(wav.encode(pcm))
+
+            if wav.decode(file:read()):toBytes() ~= pcm:toBytes() then
+                std.error("the file read back is different")
+            end
+        end)
+
+        if not success then
+            fail(tostring(message))
+            return
+        end
+
+        sound.PlayFile("data/" .. file_path, "", function(channel, _, error_name)
+            if channel == nil then
+                fail("the game can't play it, " .. tostring(error_name))
+                return
+            end
+
+            playing = channel
+
+            local length, sample_rate = channel:GetLength(), channel:GetSamplingRate()
+            local is_right = length > 0.99 and length < 1.01 and sample_rate == RATE
+            printf(
+                "[pcm-play] %s %s: %.3f s, %d Hz, expected 1.000 s, %d Hz",
+                is_right and "OK" or "FAIL",
+                sample_format,
+                length,
+                sample_rate,
+                RATE
+            )
+
+            std.setTimeout(function()
+                play(index + 1)
+            end, 1.5)
+        end)
+    end
+
+    local command = std.console.Command({
+        name = "pcm_audio_play",
+        description = "Plays a WAV file in every sample format of std.audio.PCM.",
+    })
+
+    command:attach(function()
+        if sound == nil or sound.PlayFile == nil then
+            printf("[pcm-play] sound.PlayFile is not available")
+        elseif is_running then
+            printf("[pcm-play] already running")
+        else
+            is_running = true
+            play(1)
+        end
+    end)
 end
 
 printf("[pcm-tests] running on the %s", std.lua.realm)
 
 local has_ffi = std.jit.ffi ~= nil
-local _, fail_count, output = run_tests(has_ffi and "ffi" or "table", std.audio.PCM)
+local _, fail_count, output = run_tests(has_ffi and "ffi" or "table", std.audio)
 
 if has_ffi then
     local success, result = pcall(load_table_backend)
@@ -916,6 +1143,11 @@ if has_ffi then
     end
 else
     printf("[pcm-tests] FFI is not available, only the table backend was tested")
+end
+
+if std.lua.client then
+    create_play_command()
+    printf("[pcm-tests] type pcm_audio_play to hear the WAV files")
 end
 
 printf("[pcm-tests] %s", fail_count == 0 and "ALL PASSED" or (fail_count .. " FAILED"))
