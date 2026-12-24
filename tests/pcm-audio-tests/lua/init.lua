@@ -678,6 +678,39 @@ local function run_tests(backend, PCM)
         end)
     end)
 
+    group("clone", function()
+        for i = 1, FORMAT_COUNT, 1 do
+            local sample_format = FORMATS[i]
+            local params = { sample_rate = 44100, channels = 3, sample_format = sample_format }
+            local bytes = random_bytes(sample_format, SIZE[sample_format] * 3 * 200)
+
+            local original = PCM.fromBytes(bytes, params)
+            local clone = original:clone()
+
+            check("is a new object " .. sample_format, std.raw.equal(clone, original), false)
+            check("is a PCM " .. sample_format, isInstance(clone, PCM), true)
+            check("rate " .. sample_format, clone:getSampleRate(), 44100)
+            check("channels " .. sample_format, clone:getChannelCount(), 3)
+            check("format " .. sample_format, clone:getSampleFormat(), sample_format)
+            check("frames " .. sample_format, clone:getFrameCount(), 200)
+            check("samples " .. sample_format, clone:toBytes() == original:toBytes(), true)
+            check("std.copy " .. sample_format, std.copy(original):toBytes() == original:toBytes(), true)
+
+            local before = original:toBytes()
+            clone:setSample(1, 1, clone:getSample(1, 1) == 1 and 0 or 1)
+            check("clone is changed " .. sample_format, clone:toBytes() == before, false)
+            check("original is unchanged " .. sample_format, original:toBytes() == before, true)
+
+            local empty = PCM(params):clone()
+            check("empty " .. sample_format, empty:toBytes(), "")
+            check("empty channels " .. sample_format, empty:getChannelCount(), 3)
+        end
+
+        -- 1.5, inf, -inf are out of range, but must be kept
+        local special = "\0\0\192\63" .. "\0\0\128\127" .. "\0\0\128\255"
+        check("special floats", PCM.fromBytes(special, { sample_format = "float32" }):clone():toBytes(), special)
+    end)
+
     group("speed", function()
         local seconds = SPEED_TEST_SECONDS
         local bytes = string_rep(random_bytes("int16", 48000 * 4), seconds)

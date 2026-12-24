@@ -487,6 +487,37 @@ end
 
 --- [SHARED AND MENU]
 ---
+--- Create an independent copy of the audio object with the same parameters and samples.
+---
+--- Samples are copied as they are, without rounding or clamping. `std.copy` does the same.
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+function PCM:clone()
+    local sample_format = self.sample_format
+    local sample_count = self.frame_count * self.channels
+    local source = self.samples
+    local target = new_buffer(sample_count, sample_format)
+
+    for i = 0, sample_count - 1 do
+        target[i] = source[i]
+    end
+
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, self.channels, sample_format
+    pcm.samples = target
+    pcm.frame_count = self.frame_count
+    return pcm
+end
+
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+---@protected
+function PCM:__copy()
+    return self:clone()
+end
+
+--- [SHARED AND MENU]
+---
 --- Convert the samples to another sample format, returns a new audio object.
 ---
 --- Integer formats are scaled by powers of two around silence: `int16` to `float32` divides by 32768,
@@ -508,27 +539,25 @@ function PCM:toFormat(sample_format)
     end
 
     local source_format = self.sample_format
+    if source_format == sample_format then
+        return self:clone()
+    end
+
     local source = self.samples
     local sample_count = self.frame_count * self.channels
     local target = new_buffer(sample_count, sample_format)
 
-    if source_format == sample_format then
-        for i = 0, sample_count - 1 do
-            target[i] = source[i]
-        end
-    else
-        local factor = SCALES[sample_format] / SCALES[source_format]
-        local source_offset = SILENCE_VALUE[source_format]
-        local target_offset = SILENCE_VALUE[sample_format]
+    local factor = SCALES[sample_format] / SCALES[source_format]
+    local source_offset = SILENCE_VALUE[source_format]
+    local target_offset = SILENCE_VALUE[sample_format]
 
-        for i = 0, sample_count - 1 do
-            local value = source[i]
-            if value ~= value then -- true only for NaN
-                value = source_offset
-            end
-
-            target[i] = normalize((value - source_offset) * factor + target_offset, sample_format)
+    for i = 0, sample_count - 1 do
+        local value = source[i]
+        if value ~= value then -- true only for NaN
+            value = source_offset
         end
+
+        target[i] = normalize((value - source_offset) * factor + target_offset, sample_format)
     end
 
     local pcm = class.new(PCM)
@@ -548,7 +577,7 @@ end
 function PCM:toStereo()
     local channels = self.channels
     if channels == 2 then
-        return self:toFormat(self.sample_format)
+        return self:clone()
     elseif channels ~= 1 then
         error(ValueError(channels, "only mono and stereo audio can be converted to stereo"), 2)
     end
@@ -581,7 +610,7 @@ end
 function PCM:toMono()
     local channels = self.channels
     if channels == 1 then
-        return self:toFormat(self.sample_format)
+        return self:clone()
     elseif channels ~= 2 then
         error(ValueError(channels, "only mono and stereo audio can be converted to mono"), 2)
     end
