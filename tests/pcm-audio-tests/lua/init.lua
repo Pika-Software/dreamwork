@@ -766,6 +766,77 @@ local function run_tests(backend, PCM)
         end)
     end)
 
+    group("append", function()
+        for i = 1, FORMAT_COUNT, 1 do
+            local sample_format = FORMATS[i]
+            local params = { sample_rate = 44100, channels = 3, sample_format = sample_format }
+            local frame_size = SIZE[sample_format] * 3
+
+            -- chunks of different sizes, some of them are empty
+            local stream, chunks, frame_count = PCM(params), {}, 0
+            for index = 1, 100, 1 do
+                local chunk_frames = random_int(0, 40)
+                local chunk = PCM.fromBytes(random_bytes(sample_format, frame_size * chunk_frames), params)
+                chunks[index] = chunk:toBytes()
+                frame_count = frame_count + chunk_frames
+
+                stream:append(chunk)
+
+                if chunk:toBytes() ~= chunks[index] then
+                    check("chunk #" .. index .. " is unchanged " .. sample_format, false, true)
+                end
+            end
+
+            local bytes = table_concat(chunks)
+            check("stream frames " .. sample_format, stream:getFrameCount(), frame_count)
+            check("stream samples " .. sample_format, stream:toBytes() == bytes, true)
+            check("stream rate " .. sample_format, stream:getSampleRate(), 44100)
+
+            -- the buffer has spare space now, it must not get into other methods
+            check("clone " .. sample_format, stream:clone():toBytes() == bytes, true)
+            check("last frame " .. sample_format, stream:slice(frame_count, frame_count):toBytes() == std.string.sub(bytes, -frame_size), true)
+            check("table size " .. sample_format, #stream:toTable(), frame_count * 3)
+            check("channel size " .. sample_format, #stream:getChannel(3), frame_count)
+
+            local clone = stream:clone()
+            clone:append(clone)
+            check("append to itself " .. sample_format, clone:toBytes() == bytes .. bytes, true)
+            check("original is unchanged " .. sample_format, stream:toBytes() == bytes, true)
+        end
+
+        local pcm = PCM.fromTable({ 1, 2 }, stereo)
+        local other = PCM.fromTable({ 3, 4, 5, 6 }, stereo)
+        pcm:append(other)
+        other:setSample(1, 1, 9)
+        check("samples are copied", join(pcm:toTable()), "1,2,3,4,5,6")
+
+        pcm:append(PCM(stereo))
+        check("append empty", join(pcm:toTable()), "1,2,3,4,5,6")
+
+        local empty = PCM(stereo)
+        empty:append(empty)
+        check("append empty to itself", empty:getFrameCount(), 0)
+
+        local invalid = {
+            { "other rate", ValueError, "sample rate must be 48000 Hz, got 44100 Hz", PCM({ sample_rate = 44100, channels = 2 }) },
+            { "other channels", ValueError, "number of channels must be 2, got 1", PCM() },
+            { "other format", ValueError, "sample format must be int16, got uint8", PCM({ channels = 2, sample_format = "uint8" }) },
+            { "nil", TypeError, "append", nil },
+            { "table", TypeError, "append", {} },
+            { "bytes", TypeError, "append", "\1\0\2\0" },
+        }
+
+        for i = 1, #invalid, 1 do
+            local case = invalid[i]
+            check_error(case[1], case[2], case[3], function()
+                pcm:append(case[4])
+                return true
+            end)
+        end
+
+        check("unchanged after errors", join(pcm:toTable()), "1,2,3,4,5,6")
+    end)
+
     group("speed", function()
         local seconds = SPEED_TEST_SECONDS
         local bytes = string_rep(random_bytes("int16", 48000 * 4), seconds)

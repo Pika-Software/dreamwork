@@ -31,6 +31,7 @@ std.audio = audio
 ---@class dreamwork.std.audio.PCM : dreamwork.std.Object
 ---@field __class dreamwork.std.audio.PCMClass
 ---@field protected samples dreamwork.std.audio.PCM.Buffer Samples stored as numbers interleaved per channel. ([L R L R ...] for channels=2)
+---@field protected capacity? integer Used in FFI backend. Number of samples that fit into `samples`, set only after `PCM:append` has left spare space.
 ---@field protected frame_count integer Number of frames.
 ---@field protected sample_rate integer Sample rate in Hz.
 ---@field protected channels integer Number of channels.
@@ -559,6 +560,75 @@ end
 ---@protected
 function PCM:__copy()
     return self:clone()
+end
+
+--- [SHARED AND MENU]
+---
+--- Add the frames of another audio object to the end of this one. `other` is not changed.
+---
+--- Sample rate, number of channels and sample format of both objects must be equal, nothing is converted.
+---
+--- The internal buffer grows with spare space, so it is cheap to append incoming chunks one by one (e.g. voice).
+---@param other dreamwork.std.audio.PCM
+function PCM:append(other)
+    if not std.isInstance(other, PCMClass) then
+        error(TypeError(2, other, "PCM", "other", "append"), 2)
+    end
+
+    local channels = self.channels
+    local sample_format = self.sample_format
+
+    if other.sample_rate ~= self.sample_rate then
+        error(
+            ValueError(
+                other,
+                string.format("sample rate must be %d Hz, got %d Hz", self.sample_rate, other.sample_rate)
+            ),
+            2
+        )
+    end
+
+    if other.channels ~= channels then
+        error(ValueError(other, string.format("number of channels must be %d, got %d", channels, other.channels)), 2)
+    end
+
+    if other.sample_format ~= sample_format then
+        error(
+            ValueError(other, string.format("sample format must be %s, got %s", sample_format, other.sample_format)),
+            2
+        )
+    end
+
+    -- `other` can be the same object, so its values are read before anything is changed
+    local source = other.samples
+    local source_count = other.frame_count * channels
+    if source_count == 0 then
+        return
+    end
+
+    local sample_count = self.frame_count * channels
+    local new_count = sample_count + source_count
+    local target = self.samples
+
+    -- C arrays can't grow, so a bigger one is allocated; at least doubling it keeps such copies rare
+    if target == nil or (ffi ~= nil and new_count > (self.capacity or sample_count)) then
+        local capacity = math_max(new_count, sample_count * 2)
+        local buffer = new_buffer(capacity, sample_format)
+
+        for i = 0, sample_count - 1 do
+            buffer[i] = target[i]
+        end
+
+        target = buffer
+        self.samples = buffer
+        self.capacity = capacity
+    end
+
+    for i = 0, source_count - 1 do
+        target[sample_count + i] = source[i]
+    end
+
+    self.frame_count = self.frame_count + other.frame_count
 end
 
 --- [SHARED AND MENU]
