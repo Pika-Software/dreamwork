@@ -504,10 +504,7 @@ function PCM:toFormat(sample_format)
     end
 
     if BYTES_PER_SAMPLE[sample_format] == nil then
-        error(
-            ValueError(sample_format, 'sample_format must be "uint8", "int16", "int24", "int32" or "float32"'),
-            2
-        )
+        error(ValueError(sample_format, 'sample_format must be "uint8", "int16", "int24", "int32" or "float32"'), 2)
     end
 
     local source_format = self.sample_format
@@ -538,6 +535,85 @@ function PCM:toFormat(sample_format)
     pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, self.channels, sample_format
     pcm.samples = target
     pcm.frame_count = self.frame_count
+    return pcm
+end
+
+--- [SHARED AND MENU]
+---
+--- Convert mono audio to stereo, returns a new audio object with the samples duplicated into both channels.
+---
+--- Stereo audio is copied as it is, audio with more than 2 channels can't be converted.
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+function PCM:toStereo()
+    local channels = self.channels
+    if channels == 2 then
+        return self:toFormat(self.sample_format)
+    elseif channels ~= 1 then
+        error(ValueError(channels, "only mono and stereo audio can be converted to stereo"), 2)
+    end
+
+    local frame_count = self.frame_count
+    local source = self.samples
+    local target = new_buffer(frame_count * 2, self.sample_format)
+
+    for frame = 0, frame_count - 1 do
+        local value = source[frame]
+        target[frame * 2] = value
+        target[frame * 2 + 1] = value
+    end
+
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, 2, self.sample_format
+    pcm.samples = target
+    pcm.frame_count = frame_count
+    return pcm
+end
+
+--- [SHARED AND MENU]
+---
+--- Convert stereo audio to mono, returns a new audio object where each sample is the average of both channels.
+---
+--- Averages are rounded to the nearest value of the sample format, NaN becomes silence.
+--- Mono audio is copied as it is, audio with more than 2 channels can't be converted.
+---@return dreamwork.std.audio.PCM
+---@nodiscard
+function PCM:toMono()
+    local channels = self.channels
+    if channels == 1 then
+        return self:toFormat(self.sample_format)
+    elseif channels ~= 2 then
+        error(ValueError(channels, "only mono and stereo audio can be converted to mono"), 2)
+    end
+
+    local frame_count = self.frame_count
+    local sample_format = self.sample_format
+    local source = self.samples
+    local target = new_buffer(frame_count, sample_format)
+
+    -- an average can't be out of the range of its samples, so it is only rounded and never clamped
+    if sample_format ~= "float32" then
+        for frame = 0, frame_count - 1 do
+            target[frame] = math_floor((source[frame * 2] + source[frame * 2 + 1]) / 2 + 0.5)
+        end
+    else
+        for frame = 0, frame_count - 1 do
+            local value = (source[frame * 2] + source[frame * 2 + 1]) / 2
+            if value ~= value then -- true only for NaN
+                value = 0
+            elseif ffi == nil then
+                -- a C array rounds to a 32-bit float by itself
+                value = bytepack.readFloatLE(bytepack.writeFloatLE(value))
+            end
+
+            target[frame] = value
+        end
+    end
+
+    local pcm = class.new(PCM)
+    pcm.sample_rate, pcm.channels, pcm.sample_format = self.sample_rate, 1, sample_format
+    pcm.samples = target
+    pcm.frame_count = frame_count
     return pcm
 end
 
