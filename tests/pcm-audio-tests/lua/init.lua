@@ -1,9 +1,19 @@
 -- Tests of `std.audio.PCM`, they run when the package loads and print the results to the console.
 --
--- Server with FFI (HolyLib): the FFI backend, then the table backend from second copies of the audio files loaded without FFI.
+-- Server with FFI (HolyLib): the FFI backend, then the table backend from second copies of the audio files
+-- and the modules they use, loaded without FFI.
 -- Server without FFI and client: the table backend only.
 
-local AUDIO_PATHS = { "/game/lua/dreamwork/std/audio/pcm.lua", "/game/lua/dreamwork/std/audio/wav.lua" }
+-- the audio files and every module they use that depends on FFI, in the order of `loader.lua`
+local NO_FFI_PATHS = {
+    "codec/bytepack.lua",
+    "codec/base16.lua", -- used by `BinaryReader` and `BinaryWriter`
+    "codec/pack.lua", -- has no FFI code, but keeps functions of `bytepack`
+    "codec/types/binary_reader.lua",
+    "codec/types/binary_writer.lua",
+    "audio/pcm.lua",
+    "audio/wav.lua",
+}
 
 -- the client may be a 32-bit process, 60 seconds of audio in Lua tables is a lot of memory for it
 local SPEED_TEST_SECONDS = std.lua.server and 60 or 10
@@ -21,7 +31,6 @@ local string_find, string_format = std.string.find, std.string.format
 local table_concat = std.table.concat
 local os_clock = std.os.clock
 
-local BinaryReader, BinaryWriter = std.BinaryReader, std.BinaryWriter
 local TypeError, ValueError, EndOfFileError = std.TypeError, std.ValueError, std.EndOfFileError
 local DecodeError, EncodeError = std.DecodeError, std.EncodeError
 
@@ -78,12 +87,13 @@ local function join(samples)
 end
 
 ---@param backend string
----@param audio dreamwork.std.audio
+---@param std dreamwork.std The real `std` or the one without FFI.
 ---@return integer check_count
 ---@return integer fail_count
 ---@return string output Converted audio, must be equal on every backend.
-local function run_tests(backend, audio)
-    local PCM, wav = audio.PCM, audio.wav
+local function run_tests(backend, std)
+    local PCM, wav = std.audio.PCM, std.audio.wav
+    local BinaryReader, BinaryWriter = std.BinaryReader, std.BinaryWriter
     seed = 1
 
     local check_count, fail_count = 0, 0
@@ -1005,19 +1015,23 @@ local function run_tests(backend, audio)
     return check_count, fail_count, table_concat(output)
 end
 
---- Runs second copies of the audio files that do not see FFI, `std` itself is not changed.
-local function load_table_backend()
-    local fake_std = std.setmetatable({ jit = {} }, { __index = std })
+--- Returns a copy of `std` where the audio files and the modules they use were loaded without FFI, `std` itself is not changed.
+---@return dreamwork.std
+local function load_std_without_ffi()
+    local fake_std = std.setmetatable({
+        jit = {},
+        codec = std.setmetatable({}, { __index = std.codec }), -- `base16.lua` writes itself here
+    }, { __index = std })
 
-    for i = 1, #AUDIO_PATHS, 1 do
-        std.loadfile(AUDIO_PATHS[i], {
+    for i = 1, #NO_FFI_PATHS, 1 do
+        std.loadfile("/game/lua/dreamwork/std/" .. NO_FFI_PATHS[i], {
             dreamwork = { std = fake_std },
             tostring = tostring,
             type = raw_type,
         })()
     end
 
-    return fake_std.audio
+    return fake_std
 end
 
 --- Writes a second of tone in every sample format to `data/pcm_audio_tests/`, plays the files one by one
@@ -1123,10 +1137,10 @@ end
 printf("[pcm-tests] running on the %s", std.lua.realm)
 
 local has_ffi = std.jit.ffi ~= nil
-local _, fail_count, output = run_tests(has_ffi and "ffi" or "table", std.audio)
+local _, fail_count, output = run_tests(has_ffi and "ffi" or "table", std)
 
 if has_ffi then
-    local success, result = pcall(load_table_backend)
+    local success, result = pcall(load_std_without_ffi)
     if success then
         local _, table_fail_count, table_output = run_tests("table", result)
         fail_count = fail_count + table_fail_count
