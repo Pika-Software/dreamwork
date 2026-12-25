@@ -1134,7 +1134,29 @@ local function create_play_command()
     end)
 end
 
+--- Prints what the speed test results depend on. Lua does not know the name of the CPU,
+--- its cores and the memory are only known on servers with `gmsv_serverstat`.
+local function print_system_info()
+    local jit = std.jit
+    printf("[pcm-tests] platform: %s %s, %s, JIT %s, FFI %s", jit.os, jit.arch, jit.version, jit.status() and "on" or "off", jit.ffi and "on" or "off")
+
+    if not std.lua.server then return end
+
+    local hardware = std.server.hardware
+    if hardware.available then
+        printf(
+            "[pcm-tests] hardware: %d CPU cores (%d threads), %.1f GiB of memory",
+            hardware.physical_cores,
+            hardware.logical_cores,
+            hardware.total_memory / 1024 ^ 3
+        )
+    else
+        printf("[pcm-tests] hardware: unknown, install gmsv_serverstat to see it")
+    end
+end
+
 printf("[pcm-tests] running on the %s", std.lua.realm)
+print_system_info()
 
 local has_ffi = std.jit.ffi ~= nil
 local _, fail_count, output = run_tests(has_ffi and "ffi" or "table", std)
